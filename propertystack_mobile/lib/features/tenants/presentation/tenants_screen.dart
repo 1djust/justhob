@@ -13,6 +13,7 @@ import '../../auth/presentation/auth_notifier.dart';
 import '../data/tenants_repository.dart';
 import '../domain/tenant_model.dart';
 import 'tenants_notifier.dart';
+import '../../../../core/services/lifecycle_service.dart';
 
 class TenantsScreen extends ConsumerStatefulWidget {
   const TenantsScreen({super.key});
@@ -1354,7 +1355,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                           children: [
                             OutlinedButton.icon(
                               onPressed: () async {
-                                final file = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+                                final file = await LifecycleService.wrapSystemPicker(
+                                  () => picker.pickImage(source: ImageSource.gallery, imageQuality: 85),
+                                );
                                 if (file != null) {
                                   final bytes = await file.readAsBytes();
                                   setSheetState(() {
@@ -1374,7 +1377,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             const SizedBox(width: 12),
                             OutlinedButton.icon(
                               onPressed: () async {
-                                final file = await picker.pickImage(source: ImageSource.camera, imageQuality: 85);
+                                final file = await LifecycleService.wrapSystemPicker(
+                                  () => picker.pickImage(source: ImageSource.camera, imageQuality: 85),
+                                );
                                 if (file != null) {
                                   final bytes = await file.readAsBytes();
                                   setSheetState(() {

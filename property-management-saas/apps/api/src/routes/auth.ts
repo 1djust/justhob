@@ -1205,7 +1205,8 @@ export default async function authRoutes(fastify: FastifyInstance) {
   });
 
   // Check if email exists (for smart routing on frontend)
-  // Security: Always returns a consistent response to prevent user enumeration.
+  // Security: Always returns a uniform response to prevent user enumeration.
+  // The /get-started gateway page lets the user self-select their path instead.
   server.post<{ Body: Static<typeof CheckEmailBody> }>(
     "/check-email",
     { schema: { body: CheckEmailBody } },
@@ -1217,13 +1218,12 @@ export default async function authRoutes(fastify: FastifyInstance) {
       }
 
       // Security: Perform the lookup but NEVER reveal the result to the client.
-      // The frontend should treat all responses identically and attempt login regardless.
+      // Uniform response prevents user enumeration attacks.
       await prisma.user.findUnique({
         where: { email: email.toLowerCase().trim() },
         select: { id: true },
       });
 
-      // Security: Uniform response — no enumeration possible
       return reply.send({
         message: "If this email is registered, you will be directed to sign in.",
       });

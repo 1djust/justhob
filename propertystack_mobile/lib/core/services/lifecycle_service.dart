@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/auth/presentation/auth_notifier.dart';
@@ -13,6 +14,7 @@ final lifecycleServiceProvider = Provider<LifecycleService>((ref) {
 
 class LifecycleService extends WidgetsBindingObserver {
   final Ref _ref;
+  Timer? _logoutTimer;
 
   LifecycleService(this._ref);
 
@@ -36,7 +38,7 @@ class LifecycleService extends WidgetsBindingObserver {
       return await action();
     } finally {
       // Small debounce delay to ensure OS lifecycle transition settles back to resumed
-      await Future.delayed(const Duration(milliseconds: 600));
+      await Future.delayed(const Duration(milliseconds: 1000));
       setSystemPickerActive(false);
     }
   }
@@ -46,12 +48,23 @@ class LifecycleService extends WidgetsBindingObserver {
   }
 
   void dispose() {
+    _logoutTimer?.cancel();
+    _logoutTimer = null;
     WidgetsBinding.instance.removeObserver(this);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     debugPrint('[LifecycleService] State changed to: $state');
+
+    if (state == AppLifecycleState.resumed) {
+      if (_logoutTimer != null) {
+        debugPrint('[LifecycleService] App resumed before grace period elapsed. Cancelling auto-logout.');
+        _logoutTimer?.cancel();
+        _logoutTimer = null;
+      }
+      return;
+    }
     
     // Check if user is currently logged in before evaluating auto-logout
     final authState = _ref.read(authStateProvider);
@@ -69,8 +82,15 @@ class LifecycleService extends WidgetsBindingObserver {
         return;
       }
 
-      debugPrint('[LifecycleService] Security: App minimized or switched away. Triggering auto-logout.');
-      _performAutoLogout();
+      // If already scheduled, allow existing timer to continue
+      if (_logoutTimer != null) return;
+
+      debugPrint('[LifecycleService] Security: App minimized or switched away. Starting 3s auto-logout timer...');
+      _logoutTimer = Timer(const Duration(seconds: 3), () {
+        debugPrint('[LifecycleService] Security: Grace period elapsed. Triggering auto-logout.');
+        _performAutoLogout();
+        _logoutTimer = null;
+      });
     }
   }
 

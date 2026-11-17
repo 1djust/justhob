@@ -2124,12 +2124,12 @@ Tenant: ${cleanTenant}`;
         },
       });
 
-      // Send automated email to the manager
+      // Send automated email to the manager asynchronously
       const managerUser = await prisma.user.findUnique({
         where: { id: request.userId },
       });
       if (managerUser && managerUser.email) {
-        await sendEmail(
+        sendEmail(
           managerUser.email,
           "Legal Lease Request Submitted - Verification Pending",
           `Hello ${managerUser.name || "Manager"},\n\n` +
@@ -2139,7 +2139,9 @@ Tenant: ${cleanTenant}`;
             `- Service Fee (10%): ₦${feeAmount.toLocaleString()}\n\n` +
             `Our admin team is currently verifying your proof of payment. Once verified, the legal lease agreement document will be sent to your email (${managerUser.email}) within 48 hours.\n\n` +
             `Best regards,\nPropertyStack Support Team`,
-        );
+        ).catch((emailErr) => {
+          request.log.error({ err: emailErr }, "[LegalLeaseRequestEmailError]");
+        });
       }
 
       fastify.io

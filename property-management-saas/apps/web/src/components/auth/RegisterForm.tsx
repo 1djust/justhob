@@ -37,6 +37,15 @@ export function RegisterForm() {
   const [resendCooldown, setResendCooldown] = React.useState(60); // 60s cooldown
   const router = useRouter();
 
+  // Pre-fill email carried from the /get-started gateway via ?email= query param
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlEmail = params.get("email");
+    if (urlEmail) {
+      setEmail(urlEmail);
+    }
+  }, []);
+
   React.useEffect(() => {
     let interval: NodeJS.Timeout | null = null;
     if (success) {

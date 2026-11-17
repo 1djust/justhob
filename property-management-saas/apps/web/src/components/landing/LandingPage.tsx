@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import Image from "next/image";
-import { API_BASE_URL } from "@/lib/api";
 import {
   Building2,
   Users,
@@ -52,9 +51,10 @@ export function LandingPage() {
     if (!email) return;
     setLoading(true);
     try {
-      // Security: The API returns a uniform response to prevent user enumeration.
-      // Always route to login — the login page handles new/existing users gracefully.
-      router.push(`/login?email=${encodeURIComponent(email)}`);
+      // Route to the unified /get-started gateway — the user self-selects
+      // sign in or sign up there. No server-side email check needed here,
+      // which prevents user enumeration entirely.
+      router.push(`/get-started?email=${encodeURIComponent(email)}`);
     } finally {
       setLoading(false);
     }
@@ -279,7 +279,7 @@ export function LandingPage() {
                     disabled={loading}
                     className="bg-primary hover:bg-primary/90 text-white px-6 sm:px-8 py-3.5 sm:py-4 text-sm sm:text-base rounded-xl font-bold transition-all whitespace-nowrap shadow-lg shadow-primary/25 flex items-center justify-center disabled:opacity-70"
                   >
-                    {loading ? "Checking..." : "Get Started Free"}{" "}
+                    {loading ? "Loading..." : "Get Started Free"}{" "}
                     <ArrowRight className="ml-2 h-4 w-4 sm:h-5 sm:w-5" />
                   </button>
                 </form>

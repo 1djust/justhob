@@ -9,6 +9,7 @@ import '../../features/tenants/presentation/tenants_notifier.dart';
 import '../../features/properties/data/properties_repository.dart';
 import '../../features/properties/domain/property_model.dart';
 import '../../features/auth/presentation/auth_notifier.dart';
+import '../services/lifecycle_service.dart';
 
 class CreateLeaseBottomSheet extends ConsumerStatefulWidget {
   final String tenantId;
@@ -44,6 +45,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
   String? _proofBase64;
   String? _proofFileName;
   bool _isLoading = false;
+  String? _submitError;
   List<PropertyModel> _properties = [];
   List<dynamic> _units = [];
   bool _fetchingProperties = true;
@@ -127,11 +129,13 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
 
   Future<void> _pickAgreementDocument(ImageSource source) async {
     try {
-      final XFile? file = await _picker.pickImage(
-        source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 85,
+      final XFile? file = await LifecycleService.wrapSystemPicker(
+        () => _picker.pickImage(
+          source: source,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 85,
+        ),
       );
       if (file != null) {
         final bytes = await file.readAsBytes();
@@ -151,11 +155,13 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
 
   Future<void> _pickProofDocument(ImageSource source) async {
     try {
-      final XFile? file = await _picker.pickImage(
-        source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 85,
+      final XFile? file = await LifecycleService.wrapSystemPicker(
+        () => _picker.pickImage(
+          source: source,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 85,
+        ),
       );
       if (file != null) {
         final bytes = await file.readAsBytes();
@@ -175,28 +181,45 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
 
   Future<void> _submitLease() async {
     if (!_formKey.currentState!.validate() || _selectedPropertyId == null || _startDate == null) {
+      final msg = _selectedPropertyId == null
+          ? 'Please select a property.'
+          : _startDate == null
+              ? 'Please select a start date.'
+              : 'Please fill all required fields.';
+      setState(() => _submitError = msg);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill all required fields and select a property.')),
+        SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
       );
       return;
     }
 
     if (_selectedMode == 1 && _proofBase64 == null) {
+      const msg = 'Please attach proof of payment for the legal drafting service.';
+      setState(() => _submitError = msg);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please attach proof of payment for the legal drafting service.')),
+        const SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
       );
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _submitError = null;
+    });
 
     try {
       final authState = ref.read(authStateProvider);
       final user = authState.valueOrNull;
-      if (user == null) return;
+      if (user == null) {
+        setState(() => _submitError = 'User session not found. Please log in again.');
+        return;
+      }
 
       final managerWorkspace = user.workspaces.firstWhere(
         (m) => m.role == 'LANDLORD' || m.role == 'PROPERTY_MANAGER',
+        orElse: () => user.workspaces.isNotEmpty
+            ? user.workspaces.first
+            : throw Exception('No manager workspace found.'),
       );
 
       final rent = double.tryParse(_rentController.text.trim()) ?? 0.0;
@@ -230,11 +253,13 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
         ref.invalidate(tenantsProvider);
 
         if (mounted) {
+          final messenger = ScaffoldMessenger.of(context);
           Navigator.pop(context, true);
-          ScaffoldMessenger.of(context).showSnackBar(
+          messenger.showSnackBar(
             SnackBar(
               content: Text('Legal drafting request submitted for ${widget.tenantName}! Verification pending.'),
               backgroundColor: const Color(0xFF2563EB),
+              behavior: SnackBarBehavior.floating,
             ),
           );
         }
@@ -255,16 +280,26 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
         ref.invalidate(tenantsProvider);
 
         if (mounted) {
+          final messenger = ScaffoldMessenger.of(context);
           Navigator.pop(context, true);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Lease agreement created for ${widget.tenantName}!')),
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text('Lease agreement created for ${widget.tenantName}!'),
+              behavior: SnackBarBehavior.floating,
+            ),
           );
         }
       }
     } catch (e) {
       if (mounted) {
+        final cleanError = e.toString().replaceFirst('Exception: ', '');
+        setState(() => _submitError = cleanError);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed: $e')),
+          SnackBar(
+            content: Text('Failed: $cleanError'),
+            backgroundColor: const Color(0xFFDC2626),
+            behavior: SnackBarBehavior.floating,
+          ),
         );
       }
     } finally {
@@ -1013,6 +1048,35 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                     ],
                   ),
                 ),
+              ],
+              if (_submitError != null) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFFECACA)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.error_outline, color: Color(0xFFDC2626), size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _submitError!,
+                          style: const TextStyle(
+                            color: Color(0xFFB91C1C),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
               ],
               const SizedBox(height: 20),
 
