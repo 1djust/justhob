@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 import { renderEmailLayout, escapeHtml } from "./email-template";
 
 const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
@@ -41,7 +41,7 @@ const createTransporter = () => {
       console.log("---------------------------------");
       return { messageId: "mock-id" };
     },
-  } as unknown as nodemailer.Transporter;
+  } as unknown as Transporter;
 };
 
 const transporter = createTransporter();

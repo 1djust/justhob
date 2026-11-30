@@ -1,7 +1,6 @@
 import { FastifyInstance, FastifyPluginAsync } from "fastify";
-import fastifySocketIO from "fastify-socket.io";
 import fp from "fastify-plugin";
-import { Socket } from "socket.io";
+import { Server, Socket } from "socket.io";
 import { supabaseAdmin } from "../lib/supabase";
 import { prisma } from "../lib/database";
 
@@ -13,7 +12,7 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
     process.env.FRONTEND_URL,
   ].filter(Boolean) as string[];
 
-  fastify.register(fastifySocketIO, {
+  const io = new Server(fastify.server, {
     cors: {
       origin: allowedOrigins, // Restricted to known frontend domains
       methods: ["GET", "POST"],
@@ -21,10 +20,13 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
     },
   });
 
-  fastify.ready((err) => {
-    if (err) throw err;
+  fastify.decorate("io", io);
+  fastify.addHook("onClose", (_instance, done) => {
+    io.close();
+    done();
+  });
 
-    fastify.io.on("connection", async (socket: Socket) => {
+  io.on("connection", async (socket: Socket) => {
       // Authenticate socket connection
       const token = socket.handshake.auth.token;
 
@@ -215,7 +217,6 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
         console.log(`[Socket] User disconnected: ${userId}`);
       });
     });
-  });
 };
 
-export default fp(socketPlugin);
+export default fp(socketPlugin, { name: "socket-io" });

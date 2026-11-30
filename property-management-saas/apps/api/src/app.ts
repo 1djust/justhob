@@ -48,7 +48,7 @@ interface FastifyErrorWithMeta extends Error {
 export function buildApp() {
   const fastify = Fastify({
     logger: true,
-    trustProxy: 1, // Trust single reverse proxy hop (Render/Vercel) to prevent X-Forwarded-For spoofing
+    trustProxy: (_address: string, hop: number) => hop < 1, // Trust single reverse proxy hop (0-indexed in proxy-addr) to prevent X-Forwarded-For spoofing
     bodyLimit: 10 * 1024 * 1024, // 10MB for image uploads
   }).withTypeProvider<TypeBoxTypeProvider>();
 
@@ -234,7 +234,7 @@ export function buildApp() {
     const statusCode = err.statusCode || err.status || 500;
 
     // Extract error details safely
-    let errorMessage = error.message || "Internal Server Error";
+    let errorMessage = err.message || "Internal Server Error";
 
     // Sanitize raw Prisma and database connection errors for the frontend
     if (
@@ -289,7 +289,7 @@ export function buildApp() {
       }
 
       console.error(`[400 Error] ${request.method} ${request.url}:`, {
-        message: error.message,
+        message: err.message,
         body: sanitizedBody,
         params: request.params,
         query: request.query,

@@ -334,7 +334,7 @@ describe("OWASP Security Audit Regression Suite", () => {
 
     it("blocks TENANT from modifying or landlord-signing a lease", async () => {
       const updateRes = await app.inject({
-        method: "PUT",
+        method: "PATCH",
         url: `/api/workspaces/${workspaceId}/leases/${tenantALeaseId}`,
         headers: { authorization: `Bearer ${tenantBToken}` },
         payload: { yearlyRent: 1 },
