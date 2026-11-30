@@ -40,3 +40,5 @@ TEST_ACCOUNTS.md
 property-management-saas/users.json
 property-management-saas/users_data.json
 property-management-saas/users*.json
+property-management-saas/apps/api/test_e2e_api_speed.*
+property-management-saas/apps/api/test-route.*
