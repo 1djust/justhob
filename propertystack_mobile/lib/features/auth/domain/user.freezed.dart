@@ -23,6 +23,9 @@ mixin _$User {
   String get id => throw _privateConstructorUsedError;
   String get email => throw _privateConstructorUsedError;
   String? get name => throw _privateConstructorUsedError;
+  String? get address => throw _privateConstructorUsedError;
+  String? get occupation => throw _privateConstructorUsedError;
+  String? get signatureUrl => throw _privateConstructorUsedError;
   List<WorkspaceMember> get workspaces => throw _privateConstructorUsedError;
   bool get mustChangePassword => throw _privateConstructorUsedError;
   bool get isOnboarded => throw _privateConstructorUsedError;
@@ -51,6 +54,9 @@ abstract class $UserCopyWith<$Res> {
       {String id,
       String email,
       String? name,
+      String? address,
+      String? occupation,
+      String? signatureUrl,
       List<WorkspaceMember> workspaces,
       bool mustChangePassword,
       bool isOnboarded,
@@ -80,6 +86,9 @@ class _$UserCopyWithImpl<$Res, $Val extends User>
     Object? id = null,
     Object? email = null,
     Object? name = freezed,
+    Object? address = freezed,
+    Object? occupation = freezed,
+    Object? signatureUrl = freezed,
     Object? workspaces = null,
     Object? mustChangePassword = null,
     Object? isOnboarded = null,
@@ -102,6 +111,18 @@ class _$UserCopyWithImpl<$Res, $Val extends User>
       name: freezed == name
           ? _value.name
           : name // ignore: cast_nullable_to_non_nullable
+              as String?,
+      address: freezed == address
+          ? _value.address
+          : address // ignore: cast_nullable_to_non_nullable
+              as String?,
+      occupation: freezed == occupation
+          ? _value.occupation
+          : occupation // ignore: cast_nullable_to_non_nullable
+              as String?,
+      signatureUrl: freezed == signatureUrl
+          ? _value.signatureUrl
+          : signatureUrl // ignore: cast_nullable_to_non_nullable
               as String?,
       workspaces: null == workspaces
           ? _value.workspaces
@@ -154,6 +175,9 @@ abstract class _$$UserImplCopyWith<$Res> implements $UserCopyWith<$Res> {
       {String id,
       String email,
       String? name,
+      String? address,
+      String? occupation,
+      String? signatureUrl,
       List<WorkspaceMember> workspaces,
       bool mustChangePassword,
       bool isOnboarded,
@@ -180,6 +204,9 @@ class __$$UserImplCopyWithImpl<$Res>
     Object? id = null,
     Object? email = null,
     Object? name = freezed,
+    Object? address = freezed,
+    Object? occupation = freezed,
+    Object? signatureUrl = freezed,
     Object? workspaces = null,
     Object? mustChangePassword = null,
     Object? isOnboarded = null,
@@ -202,6 +229,18 @@ class __$$UserImplCopyWithImpl<$Res>
       name: freezed == name
           ? _value.name
           : name // ignore: cast_nullable_to_non_nullable
+              as String?,
+      address: freezed == address
+          ? _value.address
+          : address // ignore: cast_nullable_to_non_nullable
+              as String?,
+      occupation: freezed == occupation
+          ? _value.occupation
+          : occupation // ignore: cast_nullable_to_non_nullable
+              as String?,
+      signatureUrl: freezed == signatureUrl
+          ? _value.signatureUrl
+          : signatureUrl // ignore: cast_nullable_to_non_nullable
               as String?,
       workspaces: null == workspaces
           ? _value._workspaces
@@ -250,6 +289,9 @@ class _$UserImpl implements _User {
       {required this.id,
       required this.email,
       this.name,
+      this.address,
+      this.occupation,
+      this.signatureUrl,
       final List<WorkspaceMember> workspaces = const [],
       this.mustChangePassword = false,
       this.isOnboarded = true,
@@ -270,6 +312,12 @@ class _$UserImpl implements _User {
   final String email;
   @override
   final String? name;
+  @override
+  final String? address;
+  @override
+  final String? occupation;
+  @override
+  final String? signatureUrl;
   final List<WorkspaceMember> _workspaces;
   @override
   @JsonKey()
@@ -300,7 +348,7 @@ class _$UserImpl implements _User {
 
   @override
   String toString() {
-    return 'User(id: $id, email: $email, name: $name, workspaces: $workspaces, mustChangePassword: $mustChangePassword, isOnboarded: $isOnboarded, role: $role, globalRole: $globalRole, workspaceId: $workspaceId, bankCode: $bankCode, accountNumber: $accountNumber, accountName: $accountName)';
+    return 'User(id: $id, email: $email, name: $name, address: $address, occupation: $occupation, signatureUrl: $signatureUrl, workspaces: $workspaces, mustChangePassword: $mustChangePassword, isOnboarded: $isOnboarded, role: $role, globalRole: $globalRole, workspaceId: $workspaceId, bankCode: $bankCode, accountNumber: $accountNumber, accountName: $accountName)';
   }
 
   @override
@@ -311,6 +359,11 @@ class _$UserImpl implements _User {
             (identical(other.id, id) || other.id == id) &&
             (identical(other.email, email) || other.email == email) &&
             (identical(other.name, name) || other.name == name) &&
+            (identical(other.address, address) || other.address == address) &&
+            (identical(other.occupation, occupation) ||
+                other.occupation == occupation) &&
+            (identical(other.signatureUrl, signatureUrl) ||
+                other.signatureUrl == signatureUrl) &&
             const DeepCollectionEquality()
                 .equals(other._workspaces, _workspaces) &&
             (identical(other.mustChangePassword, mustChangePassword) ||
@@ -337,6 +390,9 @@ class _$UserImpl implements _User {
       id,
       email,
       name,
+      address,
+      occupation,
+      signatureUrl,
       const DeepCollectionEquality().hash(_workspaces),
       mustChangePassword,
       isOnboarded,
@@ -368,6 +424,9 @@ abstract class _User implements User {
       {required final String id,
       required final String email,
       final String? name,
+      final String? address,
+      final String? occupation,
+      final String? signatureUrl,
       final List<WorkspaceMember> workspaces,
       final bool mustChangePassword,
       final bool isOnboarded,
@@ -386,6 +445,12 @@ abstract class _User implements User {
   String get email;
   @override
   String? get name;
+  @override
+  String? get address;
+  @override
+  String? get occupation;
+  @override
+  String? get signatureUrl;
   @override
   List<WorkspaceMember> get workspaces;
   @override

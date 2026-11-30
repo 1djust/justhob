@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../domain/owner_model.dart';
 import 'owners_notifier.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class AddLandlordScreen extends ConsumerStatefulWidget {
   const AddLandlordScreen({super.key});
@@ -16,12 +16,13 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _occupationController = TextEditingController();
   final _passwordController = TextEditingController();
   final _accountNumberController = TextEditingController();
   final _accountNameController = TextEditingController();
 
   bool _obscurePassword = true;
-  String _selectedPayoutStrategy = 'DIRECT_TO_LANDLORD';
   String? _selectedBankCode;
   bool _isSubmitting = false;
 
@@ -29,6 +30,8 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _addressController.dispose();
+    _occupationController.dispose();
     _passwordController.dispose();
     _accountNumberController.dispose();
     _accountNameController.dispose();
@@ -49,13 +52,15 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
     setState(() => _isSubmitting = true);
 
     try {
-      final res = await ref.read(ownersProvider.notifier).addOwner(
+      await ref.read(ownersProvider.notifier).addOwner(
             name: name,
             email: email,
+            address: _addressController.text.trim(),
+            occupation: _occupationController.text.trim(),
             password: _passwordController.text.trim().isEmpty
-                ? 'TempPass123!'
+                ? null
                 : _passwordController.text.trim(),
-            payoutStrategy: _selectedPayoutStrategy,
+            payoutStrategy: 'MANAGER_COLLECTS',
             bankCode: _selectedBankCode,
             accountNumber: _accountNumberController.text.trim().isEmpty
                 ? null
@@ -67,19 +72,7 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
 
       if (!mounted) return;
       setState(() => _isSubmitting = false);
-
-      final inviteLink = res?['inviteLink'] as String?;
-      if (inviteLink != null && inviteLink.isNotEmpty) {
-        _showSuccessDialog(inviteLink);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Landlord added successfully!'),
-            backgroundColor: Color(0xFF16A34A),
-          ),
-        );
-        context.pop();
-      }
+      _showSuccessDialog(email);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
@@ -92,7 +85,7 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
     }
   }
 
-  void _showSuccessDialog(String inviteLink) {
+  void _showSuccessDialog(String recipientEmail) {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -100,7 +93,7 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: const [
-            Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 28),
+            Icon(Icons.mark_email_read_rounded, color: Color(0xFF16A34A), size: 28),
             SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -110,50 +103,17 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
             ),
           ],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Please copy the secure invite link below and send it to the landlord directly:',
-              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: SelectableText(
-                inviteLink,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontFamily: 'monospace',
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-            ),
-          ],
+        content: Text(
+          'Onboarding and sign-in instructions have been sent securely to $recipientEmail.',
+          style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.5),
         ),
         actions: [
-          OutlinedButton.icon(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: inviteLink));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Invite link copied to clipboard!')),
-              );
-            },
-            icon: const Icon(Icons.copy_rounded, size: 18),
-            label: const Text('Copy Link'),
-          ),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
               if (mounted) context.pop();
             },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.brandCobalt),
             child: const Text('Done', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
           ),
         ],
@@ -163,9 +123,8 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final infoText = _selectedPayoutStrategy == 'DIRECT_TO_LANDLORD'
-        ? 'Funds Protocol: Tenant pays to Landlord account, sends proof to you, and you verify receipt in the system.'
-        : 'Funds Protocol: Tenant pays to your account, sends proof, and you manually disburse to the Landlord later.';
+    const infoText =
+        'Tenants assigned to this landlord\'s properties will transfer rent to the bank account provided here (or your workspace default account). You confirm receipt and approve payments.';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -173,7 +132,7 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
         backgroundColor: const Color(0xFFF8FAFC),
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.brandNavy),
           onPressed: () => context.pop(),
         ),
         title: Column(
@@ -183,7 +142,7 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
+                color: AppTheme.brandNavy,
               ),
             ),
             SizedBox(height: 2),
@@ -283,6 +242,67 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
 
                 // Temporary Password
                 const Text(
+                  'Residential / House Address (Optional — landlord completes on 1st login if blank)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF334155),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _addressController,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    hintText: 'e.g. 12 Marina Boulevard, Lagos',
+                    hintStyle: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
+                    fillColor: Colors.white,
+                    filled: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                const Text(
+                  'Occupation (Optional — landlord completes on 1st login if blank)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF334155),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _occupationController,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(
+                    hintText: 'e.g. Business Owner, Civil Engineer',
+                    hintStyle: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
+                    fillColor: Colors.white,
+                    filled: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Temporary Password
+                const Text(
                   'Temporary Password',
                   style: TextStyle(
                     fontSize: 13,
@@ -322,14 +342,14 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Defaults to: TempPass123!',
+                  'Leave blank to auto-generate a secure password and email it to the landlord.',
                   style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
                 ),
                 const SizedBox(height: 28),
 
-                // Section 2: SETTLEMENT CONFIGURATION
+                // Section 2: RENT PAYMENT BANK ACCOUNT
                 const Text(
-                  'SETTLEMENT CONFIGURATION',
+                  'RENT PAYMENT BANK ACCOUNT',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w900,
@@ -338,47 +358,6 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-
-                // Payout Protocol
-                const Text(
-                  'Payout Protocol',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF334155),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                DropdownButtonFormField<String>(
-                  value: _selectedPayoutStrategy,
-                  decoration: InputDecoration(
-                    fillColor: Colors.white,
-                    filled: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                  ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'DIRECT_TO_LANDLORD',
-                      child: Text('Landlord Receives Directly'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'MANAGER_COLLECTS',
-                      child: Text('Manager Collects First'),
-                    ),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) setState(() => _selectedPayoutStrategy = val);
-                  },
-                ),
-                const SizedBox(height: 16),
 
                 // Receiving Bank
                 const Text(
@@ -489,7 +468,7 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.info_outline_rounded, color: Color(0xFF2563EB), size: 20),
+                      const Icon(Icons.info_outline_rounded, color: AppTheme.brandCobalt, size: 20),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -542,7 +521,7 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
                 child: ElevatedButton(
                   onPressed: _isSubmitting ? null : _submitForm,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: AppTheme.brandCobalt,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: _isSubmitting

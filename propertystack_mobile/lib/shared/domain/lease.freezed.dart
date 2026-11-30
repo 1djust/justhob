@@ -31,7 +31,10 @@ mixin _$Lease {
   String? get rejectionReason => throw _privateConstructorUsedError;
   String? get signatureUrl => throw _privateConstructorUsedError;
   String? get managerSignature => throw _privateConstructorUsedError;
+  String? get landlordSignature => throw _privateConstructorUsedError;
+  DateTime? get landlordSignedAt => throw _privateConstructorUsedError;
   String? get legalDocUrl => throw _privateConstructorUsedError;
+  String? get executedDocUrl => throw _privateConstructorUsedError;
   Property? get property => throw _privateConstructorUsedError;
   PaymentInfo? get paymentInfo => throw _privateConstructorUsedError;
   List<LeaseRenewalOffer>? get renewalOffers =>
@@ -63,7 +66,10 @@ abstract class $LeaseCopyWith<$Res> {
       String? rejectionReason,
       String? signatureUrl,
       String? managerSignature,
+      String? landlordSignature,
+      DateTime? landlordSignedAt,
       String? legalDocUrl,
+      String? executedDocUrl,
       Property? property,
       PaymentInfo? paymentInfo,
       List<LeaseRenewalOffer>? renewalOffers});
@@ -98,7 +104,10 @@ class _$LeaseCopyWithImpl<$Res, $Val extends Lease>
     Object? rejectionReason = freezed,
     Object? signatureUrl = freezed,
     Object? managerSignature = freezed,
+    Object? landlordSignature = freezed,
+    Object? landlordSignedAt = freezed,
     Object? legalDocUrl = freezed,
+    Object? executedDocUrl = freezed,
     Object? property = freezed,
     Object? paymentInfo = freezed,
     Object? renewalOffers = freezed,
@@ -148,9 +157,21 @@ class _$LeaseCopyWithImpl<$Res, $Val extends Lease>
           ? _value.managerSignature
           : managerSignature // ignore: cast_nullable_to_non_nullable
               as String?,
+      landlordSignature: freezed == landlordSignature
+          ? _value.landlordSignature
+          : landlordSignature // ignore: cast_nullable_to_non_nullable
+              as String?,
+      landlordSignedAt: freezed == landlordSignedAt
+          ? _value.landlordSignedAt
+          : landlordSignedAt // ignore: cast_nullable_to_non_nullable
+              as DateTime?,
       legalDocUrl: freezed == legalDocUrl
           ? _value.legalDocUrl
           : legalDocUrl // ignore: cast_nullable_to_non_nullable
+              as String?,
+      executedDocUrl: freezed == executedDocUrl
+          ? _value.executedDocUrl
+          : executedDocUrl // ignore: cast_nullable_to_non_nullable
               as String?,
       property: freezed == property
           ? _value.property
@@ -215,7 +236,10 @@ abstract class _$$LeaseImplCopyWith<$Res> implements $LeaseCopyWith<$Res> {
       String? rejectionReason,
       String? signatureUrl,
       String? managerSignature,
+      String? landlordSignature,
+      DateTime? landlordSignedAt,
       String? legalDocUrl,
+      String? executedDocUrl,
       Property? property,
       PaymentInfo? paymentInfo,
       List<LeaseRenewalOffer>? renewalOffers});
@@ -250,7 +274,10 @@ class __$$LeaseImplCopyWithImpl<$Res>
     Object? rejectionReason = freezed,
     Object? signatureUrl = freezed,
     Object? managerSignature = freezed,
+    Object? landlordSignature = freezed,
+    Object? landlordSignedAt = freezed,
     Object? legalDocUrl = freezed,
+    Object? executedDocUrl = freezed,
     Object? property = freezed,
     Object? paymentInfo = freezed,
     Object? renewalOffers = freezed,
@@ -300,9 +327,21 @@ class __$$LeaseImplCopyWithImpl<$Res>
           ? _value.managerSignature
           : managerSignature // ignore: cast_nullable_to_non_nullable
               as String?,
+      landlordSignature: freezed == landlordSignature
+          ? _value.landlordSignature
+          : landlordSignature // ignore: cast_nullable_to_non_nullable
+              as String?,
+      landlordSignedAt: freezed == landlordSignedAt
+          ? _value.landlordSignedAt
+          : landlordSignedAt // ignore: cast_nullable_to_non_nullable
+              as DateTime?,
       legalDocUrl: freezed == legalDocUrl
           ? _value.legalDocUrl
           : legalDocUrl // ignore: cast_nullable_to_non_nullable
+              as String?,
+      executedDocUrl: freezed == executedDocUrl
+          ? _value.executedDocUrl
+          : executedDocUrl // ignore: cast_nullable_to_non_nullable
               as String?,
       property: freezed == property
           ? _value.property
@@ -335,7 +374,10 @@ class _$LeaseImpl implements _Lease {
       this.rejectionReason,
       this.signatureUrl,
       this.managerSignature,
+      this.landlordSignature,
+      this.landlordSignedAt,
       this.legalDocUrl,
+      this.executedDocUrl,
       this.property,
       this.paymentInfo,
       final List<LeaseRenewalOffer>? renewalOffers})
@@ -367,7 +409,13 @@ class _$LeaseImpl implements _Lease {
   @override
   final String? managerSignature;
   @override
+  final String? landlordSignature;
+  @override
+  final DateTime? landlordSignedAt;
+  @override
   final String? legalDocUrl;
+  @override
+  final String? executedDocUrl;
   @override
   final Property? property;
   @override
@@ -384,7 +432,7 @@ class _$LeaseImpl implements _Lease {
 
   @override
   String toString() {
-    return 'Lease(id: $id, tenantId: $tenantId, propertyId: $propertyId, startDate: $startDate, endDate: $endDate, yearlyRent: $yearlyRent, status: $status, agreementText: $agreementText, rejectionReason: $rejectionReason, signatureUrl: $signatureUrl, managerSignature: $managerSignature, legalDocUrl: $legalDocUrl, property: $property, paymentInfo: $paymentInfo, renewalOffers: $renewalOffers)';
+    return 'Lease(id: $id, tenantId: $tenantId, propertyId: $propertyId, startDate: $startDate, endDate: $endDate, yearlyRent: $yearlyRent, status: $status, agreementText: $agreementText, rejectionReason: $rejectionReason, signatureUrl: $signatureUrl, managerSignature: $managerSignature, landlordSignature: $landlordSignature, landlordSignedAt: $landlordSignedAt, legalDocUrl: $legalDocUrl, executedDocUrl: $executedDocUrl, property: $property, paymentInfo: $paymentInfo, renewalOffers: $renewalOffers)';
   }
 
   @override
@@ -411,8 +459,14 @@ class _$LeaseImpl implements _Lease {
                 other.signatureUrl == signatureUrl) &&
             (identical(other.managerSignature, managerSignature) ||
                 other.managerSignature == managerSignature) &&
+            (identical(other.landlordSignature, landlordSignature) ||
+                other.landlordSignature == landlordSignature) &&
+            (identical(other.landlordSignedAt, landlordSignedAt) ||
+                other.landlordSignedAt == landlordSignedAt) &&
             (identical(other.legalDocUrl, legalDocUrl) ||
                 other.legalDocUrl == legalDocUrl) &&
+            (identical(other.executedDocUrl, executedDocUrl) ||
+                other.executedDocUrl == executedDocUrl) &&
             (identical(other.property, property) ||
                 other.property == property) &&
             (identical(other.paymentInfo, paymentInfo) ||
@@ -436,7 +490,10 @@ class _$LeaseImpl implements _Lease {
       rejectionReason,
       signatureUrl,
       managerSignature,
+      landlordSignature,
+      landlordSignedAt,
       legalDocUrl,
+      executedDocUrl,
       property,
       paymentInfo,
       const DeepCollectionEquality().hash(_renewalOffers));
@@ -470,7 +527,10 @@ abstract class _Lease implements Lease {
       final String? rejectionReason,
       final String? signatureUrl,
       final String? managerSignature,
+      final String? landlordSignature,
+      final DateTime? landlordSignedAt,
       final String? legalDocUrl,
+      final String? executedDocUrl,
       final Property? property,
       final PaymentInfo? paymentInfo,
       final List<LeaseRenewalOffer>? renewalOffers}) = _$LeaseImpl;
@@ -500,7 +560,13 @@ abstract class _Lease implements Lease {
   @override
   String? get managerSignature;
   @override
+  String? get landlordSignature;
+  @override
+  DateTime? get landlordSignedAt;
+  @override
   String? get legalDocUrl;
+  @override
+  String? get executedDocUrl;
   @override
   Property? get property;
   @override

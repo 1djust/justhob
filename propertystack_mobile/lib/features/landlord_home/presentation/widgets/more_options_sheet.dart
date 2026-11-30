@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 void showMoreOptionsSheet(BuildContext context) {
   showModalBottomSheet(
@@ -49,7 +50,7 @@ class MoreOptionsSheet extends StatelessWidget {
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w900,
-              color: Color(0xFF0F172A),
+              color: AppTheme.brandNavy,
               letterSpacing: -0.5,
             ),
           ),
@@ -71,7 +72,7 @@ class MoreOptionsSheet extends StatelessWidget {
             subtitle: 'Manage property owners & payout strategies',
             icon: Icons.supervisor_account_rounded,
             iconBgColor: const Color(0xFFEFF6FF),
-            iconColor: const Color(0xFF2563EB),
+            iconColor: AppTheme.brandCobalt,
             onTap: () {
               Navigator.pop(context);
               context.push('/landlord/owners');
@@ -186,7 +187,7 @@ class MoreOptionsSheet extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.brandNavy,
                     ),
                   ),
                   const SizedBox(height: 2),

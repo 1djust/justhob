@@ -12,6 +12,7 @@ import '../../../../core/widgets/header_action_icons.dart';
 import '../../auth/presentation/auth_notifier.dart';
 import '../domain/property_model.dart';
 import 'properties_notifier.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class PropertiesScreen extends ConsumerStatefulWidget {
   const PropertiesScreen({super.key});
@@ -84,7 +85,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                     children: [
                       Text(
                         'Filtered by: ${_selectedCategory != "All" ? _selectedCategory : ""}${_selectedOccupancy != "All" ? " • $_selectedOccupancy" : ""}${_selectedLocation != "All" ? " • $_selectedLocation" : ""}${_selectedSortBy != "Default" ? " • $_selectedSortBy" : ""}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF2563EB)),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.brandCobalt),
                       ),
                       GestureDetector(
                         onTap: () {
@@ -126,7 +127,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                   },
                   loading: () => const Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),
-                    child: Center(child: CircularProgressIndicator(color: Color(0xFF2563EB))),
+                    child: Center(child: CircularProgressIndicator(color: AppTheme.brandCobalt)),
                   ),
                   error: (err, stack) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 40),
@@ -158,7 +159,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ListTile(
-                    leading: const Icon(Icons.domain_add, color: Color(0xFF2563EB)),
+                    leading: const Icon(Icons.domain_add, color: AppTheme.brandCobalt),
                     title: const Text('Add New Property', style: TextStyle(fontWeight: FontWeight.bold)),
                     subtitle: const Text('Create a new building/estate with units'),
                     onTap: () {
@@ -186,7 +187,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
             ),
           );
         },
-        backgroundColor: const Color(0xFF2563EB),
+        backgroundColor: AppTheme.brandCobalt,
         elevation: 4,
         shape: const CircleBorder(),
         child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
@@ -280,7 +281,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                 style: const TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.brandNavy,
                   letterSpacing: -0.5,
                 ),
                 maxLines: 1,
@@ -335,7 +336,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                   _searchQuery = val;
                 });
               },
-              style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
+              style: const TextStyle(fontSize: 14, color: AppTheme.brandNavy),
               decoration: const InputDecoration(
                 hintText: 'Search properties...',
                 hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
@@ -353,14 +354,14 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: _hasActiveFilters ? const Color(0xFF2563EB) : Colors.white,
+            color: _hasActiveFilters ? AppTheme.brandCobalt : Colors.white,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: _hasActiveFilters ? const Color(0xFF2563EB) : const Color(0xFFE2E8F0),
+              color: _hasActiveFilters ? AppTheme.brandCobalt : const Color(0xFFE2E8F0),
             ),
             boxShadow: [
               BoxShadow(
-                color: _hasActiveFilters ? const Color(0xFF2563EB).withOpacity(0.3) : Colors.black.withAlpha(5),
+                color: _hasActiveFilters ? AppTheme.brandCobalt.withOpacity(0.3) : Colors.black.withAlpha(5),
                 blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
@@ -370,7 +371,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
             onPressed: () => _openFilterBottomSheet(properties),
             icon: Icon(
               Icons.tune_rounded,
-              color: _hasActiveFilters ? Colors.white : const Color(0xFF0F172A),
+              color: _hasActiveFilters ? Colors.white : AppTheme.brandNavy,
               size: 20,
             ),
           ),
@@ -405,10 +406,10 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                 decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFF2563EB) : Colors.white,
+                  color: isSelected ? AppTheme.brandCobalt : Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFE2E8F0),
+                    color: isSelected ? AppTheme.brandCobalt : const Color(0xFFE2E8F0),
                   ),
                   boxShadow: [
                     BoxShadow(
@@ -500,7 +501,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+                          color: AppTheme.brandNavy,
                           letterSpacing: -0.4,
                         ),
                         maxLines: 1,
@@ -635,7 +636,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF2563EB),
+                          color: AppTheme.brandCobalt,
                         ),
                       ),
                     ),

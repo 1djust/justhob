@@ -16,6 +16,8 @@ class _ManagerOnboardingScreenState
     extends ConsumerState<ManagerOnboardingScreen> {
   final _formKey = GlobalKey<FormState>();
   final _workspaceNameController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _occupationController = TextEditingController();
   final _phoneController = TextEditingController();
   final _bankCodeController = TextEditingController();
   final _accountNumberController = TextEditingController();
@@ -27,6 +29,8 @@ class _ManagerOnboardingScreenState
   @override
   void dispose() {
     _workspaceNameController.dispose();
+    _addressController.dispose();
+    _occupationController.dispose();
     _phoneController.dispose();
     _bankCodeController.dispose();
     _accountNumberController.dispose();
@@ -46,6 +50,8 @@ class _ManagerOnboardingScreenState
       final authRepo = ref.read(authRepositoryProvider);
       final updatedUser = await authRepo.onboardManager(
         workspaceName: _workspaceNameController.text.trim(),
+        address: _addressController.text.trim(),
+        occupation: _occupationController.text.trim(),
         phone: _phoneController.text.trim(),
         bankCode: _bankCodeController.text.trim(),
         accountNumber: _accountNumberController.text.trim(),
@@ -270,6 +276,56 @@ class _ManagerOnboardingScreenState
                         validator: (val) {
                           if (val == null || val.trim().length < 2) {
                             return 'Please enter a portfolio or company name';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      const Text(
+                        'Current House Address *',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _addressController,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          hintText: 'e.g. 15 Admiralty Way, Lekki, Lagos',
+                          prefixIcon: Icon(Icons.home_outlined, size: 20),
+                        ),
+                        validator: (val) {
+                          if (val == null || val.trim().length < 3) {
+                            return 'Please enter your current house address';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      const Text(
+                        'Occupation *',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _occupationController,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(
+                          hintText: 'e.g. Property Manager, Estate Surveyor',
+                          prefixIcon: Icon(Icons.work_outline_rounded, size: 20),
+                        ),
+                        validator: (val) {
+                          if (val == null || val.trim().length < 2) {
+                            return 'Please enter your occupation';
                           }
                           return null;
                         },

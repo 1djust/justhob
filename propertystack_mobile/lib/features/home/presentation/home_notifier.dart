@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../auth/domain/user.dart';
 import '../../auth/presentation/auth_notifier.dart';
 import '../data/tenant_repository.dart';
 import '../../../../shared/domain/tenant.dart';
@@ -23,18 +24,33 @@ class HomeNotifier extends StateNotifier<AsyncValue<Tenant?>> {
   final Ref _ref;
   StreamSubscription? _socketSubscription;
   Timer? _pollTimer;
+  int _requestVersion = 0;
 
   HomeNotifier(this._repository, this._ref) : super(const AsyncValue.loading()) {
     // Listen to auth state changes. When a user logs in, trigger _init().
     // Using listen() instead of watch() means this notifier is NOT recreated
     // when authState changes — only _init() is called.
-    _ref.listen<AsyncValue<dynamic>>(authStateProvider, (prev, next) {
+    _ref.listen<AsyncValue<User?>>(authStateProvider, (prev, next) {
+      if (next.isLoading) {
+        if (state.valueOrNull == null) {
+          state = const AsyncValue.loading();
+        }
+        return;
+      }
+
       final user = next.valueOrNull;
       if (user != null) {
-        _init();
+        final isNewSession =
+            prev?.valueOrNull?.id != user.id || state.valueOrNull == null;
+        if (isNewSession) {
+          state = const AsyncValue.loading();
+        }
+        _init(showLoading: isNewSession);
       } else if (next.hasValue && user == null) {
-        // Logged out — clear state
-        state = const AsyncValue.data(null);
+        // Logged out — invalidate in-flight fetches and reset to loading so
+        // the next login never flashes stale AsyncValue.data(null).
+        _requestVersion++;
+        state = const AsyncValue.loading();
       }
     }, fireImmediately: true);
     _listenToSocket();
@@ -89,33 +105,40 @@ class HomeNotifier extends StateNotifier<AsyncValue<Tenant?>> {
     await _init();
   }
 
-  Future<void> _init() async {
+  Future<void> _init({bool showLoading = false}) async {
+    final requestVersion = ++_requestVersion;
     try {
       // Read current auth user without watching (avoids rebuilding the notifier)
       final authState = _ref.read(authStateProvider);
       final user = authState.valueOrNull;
 
-      debugPrint("[HomeNotifier] auth user: ${user?.email}, workspaces: ${user?.workspaces.length}"); if (user == null) {
-        state = const AsyncValue.data(null);
+      debugPrint("[HomeNotifier] auth user: ${user?.email}, workspaces: ${user?.workspaces.length}");
+      if (user == null) {
+        state = const AsyncValue.loading();
         return;
       }
 
       // Find the first TENANT role in user's workspaces
-      final tenantMembers = user.workspaces.where((m) => m.role == 'TENANT'); debugPrint("[HomeNotifier] tenantMembers count: ${tenantMembers.length}");
+      final tenantMembers = user.workspaces.where((m) => m.role == 'TENANT');
+      debugPrint("[HomeNotifier] tenantMembers count: ${tenantMembers.length}");
       final tenantMember = tenantMembers.isNotEmpty ? tenantMembers.first : null;
 
-      debugPrint("[HomeNotifier] tenantMember found: ${tenantMember != null}"); if (tenantMember != null) {
+      debugPrint("[HomeNotifier] tenantMember found: ${tenantMember != null}");
+      if (tenantMember != null) {
+        if (showLoading || state.valueOrNull == null) {
+          state = const AsyncValue.loading();
+        }
         final tenant = await _repository.getTenantProfile();
-        if (!mounted) return;
+        if (!mounted || requestVersion != _requestVersion) return;
         SocketService().joinWorkspace(tenant.workspaceId);
         state = AsyncValue.data(tenant);
       } else {
-        if (!mounted) return;
+        if (!mounted || requestVersion != _requestVersion) return;
         state = const AsyncValue.data(null);
       }
     } catch (e, stack) {
       debugPrint('Caught error: $stack');
-      if (!mounted) return;
+      if (!mounted || requestVersion != _requestVersion) return;
       state = AsyncValue.error(e, stack);
     }
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../domain/property_model.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class PropertyDetailScreen extends ConsumerStatefulWidget {
   final PropertyModel property;
@@ -45,7 +46,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                     style: const TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.brandNavy,
                       letterSpacing: -0.5,
                     ),
                   ),
@@ -218,7 +219,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: isSelected ? const Color(0xFF2563EB) : Colors.transparent,
+                      color: isSelected ? AppTheme.brandCobalt : Colors.transparent,
                       width: 2.5,
                     ),
                   ),
@@ -229,7 +230,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+                    color: isSelected ? AppTheme.brandCobalt : const Color(0xFF64748B),
                   ),
                 ),
               ),
@@ -265,7 +266,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
               child: _buildOverviewMetricCard(
                 title: 'Occupancy',
                 value: '${property.occupancyPercentage}%',
-                valueColor: const Color(0xFF0F172A),
+                valueColor: AppTheme.brandNavy,
               ),
             ),
             const SizedBox(width: 12),
@@ -273,7 +274,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
               child: _buildOverviewMetricCard(
                 title: 'Total Units',
                 value: '${property.totalUnits}',
-                valueColor: const Color(0xFF0F172A),
+                valueColor: AppTheme.brandNavy,
               ),
             ),
             const SizedBox(width: 12),
@@ -281,7 +282,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
               child: _buildOverviewMetricCard(
                 title: 'Active Tenants',
                 value: '${property.activeLeasesCount}',
-                valueColor: const Color(0xFF2563EB),
+                valueColor: AppTheme.brandCobalt,
               ),
             ),
           ],
@@ -303,7 +304,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF0F172A),
+            color: AppTheme.brandNavy,
           ),
         ),
         SizedBox(height: 16),
@@ -395,7 +396,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                     width: 40,
                     height: 40,
                     decoration: const BoxDecoration(
-                      color: Color(0xFF2563EB),
+                      color: AppTheme.brandCobalt,
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
@@ -417,7 +418,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppTheme.brandNavy,
                         ),
                       ),
                       Text(
@@ -476,7 +477,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.brandNavy,
                 ),
               ),
               const SizedBox(height: 16),
@@ -500,7 +501,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('Total Portfolio Units', style: TextStyle(fontSize: 14, color: Color(0xFF64748B))),
-                  Text('${property.totalUnits} units', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                  Text('${property.totalUnits} units', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.brandNavy)),
                 ],
               ),
               const SizedBox(height: 16),
@@ -542,14 +543,14 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.edit_outlined, color: Color(0xFF2563EB)),
+              leading: const Icon(Icons.edit_outlined, color: AppTheme.brandCobalt),
               title: const Text('Edit Property Details'),
               onTap: () {
                 Navigator.pop(context);
               },
             ),
             ListTile(
-              leading: const Icon(Icons.add_home_work_outlined, color: Color(0xFF2563EB)),
+              leading: const Icon(Icons.add_home_work_outlined, color: AppTheme.brandCobalt),
               title: const Text('Manage Units'),
               onTap: () {
                 Navigator.pop(context);

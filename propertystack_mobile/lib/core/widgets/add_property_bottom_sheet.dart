@@ -8,6 +8,7 @@ import '../../features/properties/data/properties_repository.dart';
 import '../../features/properties/presentation/properties_notifier.dart';
 import '../../features/owners/presentation/owners_notifier.dart';
 import '../../features/auth/presentation/auth_notifier.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class AddPropertyBottomSheet extends ConsumerStatefulWidget {
   const AddPropertyBottomSheet({super.key});
@@ -93,14 +94,14 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
             children: [
               const Text(
                 'Property Picture',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
               ),
               const SizedBox(height: 14),
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: const BoxDecoration(color: Color(0xFFEFF6FF), shape: BoxShape.circle),
-                  child: const Icon(Icons.photo_camera_rounded, color: Color(0xFF2563EB)),
+                  child: const Icon(Icons.photo_camera_rounded, color: AppTheme.brandCobalt),
                 ),
                 title: const Text('Take Photo', style: TextStyle(fontWeight: FontWeight.w700)),
                 onTap: () {
@@ -112,7 +113,7 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: const BoxDecoration(color: Color(0xFFEFF6FF), shape: BoxShape.circle),
-                  child: const Icon(Icons.photo_library_rounded, color: Color(0xFF2563EB)),
+                  child: const Icon(Icons.photo_library_rounded, color: AppTheme.brandCobalt),
                 ),
                 title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w700)),
                 onTap: () {
@@ -275,7 +276,7 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
                     color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: _propertyImageFile != null ? const Color(0xFF2563EB) : const Color(0xFFCBD5E1),
+                      color: _propertyImageFile != null ? AppTheme.brandCobalt : const Color(0xFFCBD5E1),
                       width: _propertyImageFile != null ? 2 : 1.2,
                     ),
                   ),
@@ -325,7 +326,7 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
                                 color: Color(0xFFEFF6FF),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(Icons.add_a_photo_outlined, color: Color(0xFF2563EB), size: 20),
+                              child: const Icon(Icons.add_a_photo_outlined, color: AppTheme.brandCobalt, size: 20),
                             ),
                             const SizedBox(height: 8),
                             const Text(
@@ -461,7 +462,7 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _submitProperty,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: AppTheme.brandCobalt,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),

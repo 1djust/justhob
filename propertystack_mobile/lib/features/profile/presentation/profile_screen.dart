@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,6 +11,7 @@ import 'privacy_security_screen.dart';
 import 'help_support_screen.dart';
 import '../../../core/widgets/app_loading_indicator.dart';
 import '../../../core/utils/nigerian_banks.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -78,7 +80,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
+                color: AppTheme.brandNavy,
               ),
             ),
             const SizedBox(height: 16),
@@ -89,7 +91,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   color: Color(0xFFEFF6FF),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.photo_camera_rounded, color: Color(0xFF2563EB)),
+                child: const Icon(Icons.photo_camera_rounded, color: AppTheme.brandCobalt),
               ),
               title: const Text('Take Photo', style: TextStyle(fontWeight: FontWeight.w700)),
               onTap: () {
@@ -104,7 +106,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   color: Color(0xFFEFF6FF),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.photo_library_rounded, color: Color(0xFF2563EB)),
+                child: const Icon(Icons.photo_library_rounded, color: AppTheme.brandCobalt),
               ),
               title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w700)),
               onTap: () {
@@ -172,7 +174,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.brandNavy,
                     ),
                   ),
                   IconButton(
@@ -194,7 +196,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 textCapitalization: TextCapitalization.words,
                 decoration: InputDecoration(
                   labelText: 'Full Name',
-                  prefixIcon: const Icon(Icons.person_outline_rounded, color: Color(0xFF2563EB)),
+                  prefixIcon: const Icon(Icons.person_outline_rounded, color: AppTheme.brandCobalt),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                 ),
@@ -277,7 +279,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           }
                         },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: AppTheme.brandCobalt,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: isSaving
@@ -299,20 +301,193 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  void _showReadOnlyRentAccountModal() {
+    final user = ref.read(authStateProvider).valueOrNull;
+    final accNum = user?.accountNumber;
+    final accName = user?.accountName;
+    final bankName = NigerianBanks.getBankName(user?.bankCode);
+    final hasAccount = accNum != null && accNum.trim().isNotEmpty;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (modalContext) => Padding(
+        padding: EdgeInsets.only(
+          left: 24,
+          right: 24,
+          top: 24,
+          bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Rent Payment Account',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.brandNavy,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
+                  onPressed: () => Navigator.pop(modalContext),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Tenants transfer rent into this workspace account. Only your Property Manager can update these details.',
+              style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+            ),
+            const SizedBox(height: 18),
+            if (hasAccount)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppTheme.brandSkyTint,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppTheme.brandSkyBorder),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Bank',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                        Text(
+                          bankName != 'N/A' ? bankName : 'Bank',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.brandNavy,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Divider(height: 1, color: Color(0xFFDBEAFE)),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Account Number',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              accNum,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.6,
+                                color: AppTheme.brandNavy,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            InkWell(
+                              onTap: () {
+                                Clipboard.setData(ClipboardData(text: accNum));
+                                HapticFeedback.lightImpact();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Account number copied to clipboard'),
+                                    behavior: SnackBarBehavior.floating,
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                              },
+                              borderRadius: BorderRadius.circular(6),
+                              child: const Padding(
+                                padding: EdgeInsets.all(4),
+                                child: Icon(
+                                  Icons.copy_rounded,
+                                  size: 16,
+                                  color: AppTheme.brandCobalt,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Divider(height: 1, color: Color(0xFFDBEAFE)),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Account Name',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            accName?.isNotEmpty == true ? accName! : '—',
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.brandNavy,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              )
+            else
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: const Text(
+                  'Your Property Manager has not configured a workspace rent payment bank account yet.',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showPayoutBankModal() {
     final user = ref.read(authStateProvider).valueOrNull;
-    String? selectedBankCode = user?.bankCode;
-
-    // In case bankCode was stored as name, attempt reverse lookup
-    if (selectedBankCode != null && !NigerianBanks.bankMap.containsKey(selectedBankCode)) {
-      final match = NigerianBanks.bankMap.entries.firstWhere(
-        (e) => e.value.toLowerCase() == selectedBankCode!.toLowerCase(),
-        orElse: () => const MapEntry('', ''),
-      );
-      if (match.key.isNotEmpty) {
-        selectedBankCode = match.key;
-      }
-    }
+    String? selectedBankCode = NigerianBanks.normalizeBankCode(user?.bankCode);
 
     final accNumController = TextEditingController(text: user?.accountNumber ?? '');
     final accNameController = TextEditingController(text: user?.accountName ?? '');
@@ -340,11 +515,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    'Payout Bank Details',
+                    'Rent Collection Bank',
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.brandNavy,
                     ),
                   ),
                   IconButton(
@@ -355,7 +530,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Direct bank account for automated tenant rent disbursements.',
+                'Default bank account shown to tenants for rent transfers.',
                 style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
               ),
               const SizedBox(height: 18),
@@ -364,7 +539,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 isExpanded: true,
                 decoration: InputDecoration(
                   labelText: 'Bank Name',
-                  prefixIcon: const Icon(Icons.account_balance_rounded, color: Color(0xFF2563EB)),
+                  prefixIcon: const Icon(Icons.account_balance_rounded, color: AppTheme.brandCobalt),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                 ),
@@ -393,7 +568,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 decoration: InputDecoration(
                   labelText: 'NUBAN Account Number',
                   hintText: '10-digit account number',
-                  prefixIcon: const Icon(Icons.pin_rounded, color: Color(0xFF2563EB)),
+                  prefixIcon: const Icon(Icons.pin_rounded, color: AppTheme.brandCobalt),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   counterText: '',
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
@@ -406,7 +581,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 decoration: InputDecoration(
                   labelText: 'Account Holder Name',
                   hintText: 'Full name as on bank record',
-                  prefixIcon: const Icon(Icons.badge_outlined, color: Color(0xFF2563EB)),
+                  prefixIcon: const Icon(Icons.badge_outlined, color: AppTheme.brandCobalt),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                 ),
@@ -473,7 +648,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           }
                         },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: AppTheme.brandCobalt,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: isSaving
@@ -483,7 +658,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                         )
                       : const Text(
-                          'Save Payout Details',
+                          'Save Bank Account',
                           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
                         ),
                 ),
@@ -523,7 +698,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.brandNavy,
                 ),
               ),
               const SizedBox(height: 16),
@@ -585,7 +760,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           }
                         },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: AppTheme.brandCobalt,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: isSaving
@@ -669,7 +844,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             },
                             icon: const Icon(
                               Icons.arrow_back_ios_new_rounded,
-                              color: Color(0xFF0F172A),
+                              color: AppTheme.brandNavy,
                               size: 20,
                             ),
                             padding: EdgeInsets.zero,
@@ -682,7 +857,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w900,
-                            color: Color(0xFF0F172A),
+                            color: AppTheme.brandNavy,
                             letterSpacing: -0.8,
                           ),
                         ),
@@ -747,7 +922,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                               style: const TextStyle(
                                                 fontSize: 26,
                                                 fontWeight: FontWeight.w800,
-                                                color: Color(0xFF2563EB),
+                                                color: AppTheme.brandCobalt,
                                               ),
                                             ),
                                           ),
@@ -760,7 +935,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     width: 24,
                                     height: 24,
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF2563EB),
+                                      color: AppTheme.brandCobalt,
                                       shape: BoxShape.circle,
                                       border: Border.all(color: Colors.white, width: 2),
                                       boxShadow: [
@@ -793,7 +968,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   style: const TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.w800,
-                                    color: Color(0xFF0F172A),
+                                    color: AppTheme.brandNavy,
                                     letterSpacing: -0.4,
                                   ),
                                 ),
@@ -853,16 +1028,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       _SettingsRow(
                         icon: Icons.person_outline_rounded,
                         title: isLandlord ? 'Edit Landlord Details' : 'Edit Personal Details',
+                        isLast: !isManager && !isLandlord,
                         onTap: () => _showEditPersonalInfoModal(userName),
                       ),
-                      _SettingsRow(
-                        icon: Icons.account_balance_outlined,
-                        title: 'Payout Bank Account',
-                        trailingText: bankTrailingText,
-                        trailingColor: hasBankConfigured ? const Color(0xFF16A34A) : null,
-                        isLast: true,
-                        onTap: _showPayoutBankModal,
-                      ),
+                      if (isManager)
+                        _SettingsRow(
+                          icon: Icons.account_balance_outlined,
+                          title: 'Rent Collection Bank',
+                          trailingText: bankTrailingText,
+                          trailingColor: hasBankConfigured ? const Color(0xFF16A34A) : null,
+                          isLast: true,
+                          onTap: _showPayoutBankModal,
+                        )
+                      else if (isLandlord)
+                        _SettingsRow(
+                          icon: Icons.account_balance_outlined,
+                          title: 'Rent Collection Bank',
+                          trailingText: hasBankConfigured
+                              ? (bankName != 'N/A' ? bankName : 'Configured')
+                              : 'Not Configured',
+                          trailingColor: hasBankConfigured ? const Color(0xFF16A34A) : const Color(0xFF64748B),
+                          isLast: true,
+                          onTap: _showReadOnlyRentAccountModal,
+                        ),
                     ]),
                     const SizedBox(height: 24),
 
@@ -939,7 +1127,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         icon: isLandlord ? Icons.verified_user_outlined : Icons.delete_outline_rounded,
                         iconColor: isLandlord ? const Color(0xFF475569) : const Color(0xFFEF4444),
                         title: isLandlord ? 'Account Closure & Offboarding' : 'Delete Account',
-                        titleColor: isLandlord ? const Color(0xFF0F172A) : const Color(0xFFEF4444),
+                        titleColor: isLandlord ? AppTheme.brandNavy : const Color(0xFFEF4444),
                         trailingText: isLandlord ? 'Protected' : null,
                         trailingColor: isLandlord ? const Color(0xFF16A34A) : const Color(0xFFEF4444),
                         isLast: true,
@@ -1027,7 +1215,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           children: [
             const Text(
               'Appearance',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
             ),
             const SizedBox(height: 16),
             ...['Light Mode', 'Dark Mode', 'System Default'].map(
@@ -1035,7 +1223,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 title: Text(mode, style: const TextStyle(fontWeight: FontWeight.w600)),
                 value: mode,
                 groupValue: _selectedAppearance,
-                activeColor: const Color(0xFF2563EB),
+                activeColor: AppTheme.brandCobalt,
                 onChanged: (val) {
                   if (val != null) {
                     setState(() => _selectedAppearance = val);
@@ -1064,7 +1252,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           children: [
             const Text(
               'Language',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
             ),
             const SizedBox(height: 16),
             ...['English', 'French', 'Spanish'].map(
@@ -1072,7 +1260,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 title: Text(lang, style: const TextStyle(fontWeight: FontWeight.w600)),
                 value: lang,
                 groupValue: _selectedLanguage,
-                activeColor: const Color(0xFF2563EB),
+                activeColor: AppTheme.brandCobalt,
                 onChanged: (val) {
                   if (val != null) {
                     setState(() => _selectedLanguage = val);
@@ -1101,7 +1289,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           children: [
             const Text(
               'Operating Currency',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
             ),
             const SizedBox(height: 8),
             const Text(
@@ -1118,7 +1306,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               child: const Row(
                 children: [
-                  Icon(Icons.check_circle_rounded, color: Color(0xFF2563EB), size: 22),
+                  Icon(Icons.check_circle_rounded, color: AppTheme.brandCobalt, size: 22),
                   SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1146,7 +1334,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               child: ElevatedButton(
                 onPressed: () => Navigator.pop(context),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
+                  backgroundColor: AppTheme.brandCobalt,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: const Text('Got it', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
@@ -1164,7 +1352,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Preparing account data export (CSV/PDF)... Check your email shortly.'),
-        backgroundColor: Color(0xFF2563EB),
+        backgroundColor: AppTheme.brandCobalt,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -1228,7 +1416,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                     child: const Icon(
                       Icons.shield_outlined,
-                      color: Color(0xFF2563EB),
+                      color: AppTheme.brandCobalt,
                       size: 24,
                     ),
                   ),
@@ -1242,7 +1430,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
+                            color: AppTheme.brandNavy,
                           ),
                         ),
                         Text(
@@ -1306,7 +1494,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: AppTheme.brandCobalt,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
@@ -1370,7 +1558,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: const Color(0xFF2563EB)),
+        Icon(icon, size: 18, color: AppTheme.brandCobalt),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -1381,7 +1569,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.brandNavy,
                 ),
               ),
               const SizedBox(height: 2),
@@ -1443,7 +1631,7 @@ class _SettingsRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: titleColor ?? const Color(0xFF0F172A),
+                      color: titleColor ?? AppTheme.brandNavy,
                     ),
                   ),
                 ),

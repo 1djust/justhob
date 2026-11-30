@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class UnitItem {
   final String label; // e.g. "A1", "A2"
@@ -117,7 +118,7 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.brandNavy,
                   letterSpacing: -0.4,
                 ),
               ),
@@ -131,7 +132,7 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF2563EB),
+                    color: AppTheme.brandCobalt,
                   ),
                 ),
               ),
@@ -190,7 +191,7 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
             width: 44,
             height: 44,
             decoration: const BoxDecoration(
-              color: Color(0xFF2563EB),
+              color: AppTheme.brandCobalt,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
@@ -222,7 +223,7 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF0F172A),
+                    color: AppTheme.brandNavy,
                   ),
                   onChanged: (newType) {
                     if (newType != null) {
@@ -267,7 +268,7 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
 
   Widget _buildAddAnotherButton() {
     return CustomPaint(
-      painter: _DashedBorderPainter(color: const Color(0xFF2563EB), radius: 16),
+      painter: _DashedBorderPainter(color: AppTheme.brandCobalt, radius: 16),
       child: InkWell(
         onTap: _addUnit,
         borderRadius: BorderRadius.circular(16),
@@ -281,14 +282,14 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: const [
-              Icon(Icons.add_rounded, color: Color(0xFF2563EB), size: 20),
+              Icon(Icons.add_rounded, color: AppTheme.brandCobalt, size: 20),
               SizedBox(width: 8),
               Text(
                 '+ Add Another Unit',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF2563EB),
+                  color: AppTheme.brandCobalt,
                 ),
               ),
             ],

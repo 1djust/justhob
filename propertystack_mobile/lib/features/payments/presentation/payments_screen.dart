@@ -111,9 +111,9 @@ class PaymentsScreen extends ConsumerWidget {
         onPressed: () => _showSubmitProofSheet(context, ref),
         icon: const Icon(Icons.upload_file_rounded),
         label: const Text('Submit Proof'),
-        backgroundColor: AppTheme.textPrimary,
+        backgroundColor: AppTheme.navyOrCobalt(context),
         foregroundColor: Colors.white,
-        elevation: 3,
+        elevation: 2,
       ),
     );
   }
@@ -1492,8 +1492,6 @@ class _PaymentAccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDirect = paymentInfo.payoutStrategy == 'DIRECT_TO_LANDLORD';
-
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -1576,24 +1574,27 @@ class _PaymentAccountCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.white.withAlpha(127),
+              color: AppTheme.brandSkyTint,
               borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppTheme.brandSkyBorder),
             ),
-            child: Row(
+            child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  isDirect ? Icons.person_pin_rounded : Icons.business_center_rounded,
+                  Icons.verified_user_outlined,
                   size: 14,
-                  color: AppTheme.primaryColor,
+                  color: AppTheme.brandCobalt,
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  isDirect ? 'Pay directly to landlord' : 'Pay to property manager',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.primaryColor,
+                SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'Verified Rent Payment Account · Confirmed by Property Manager',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.brandNavy,
+                    ),
                   ),
                 ),
               ],

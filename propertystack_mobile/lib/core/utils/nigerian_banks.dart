@@ -41,12 +41,54 @@ class NigerianBanks {
     '51318': 'FairMoney Microfinance Bank',
   };
 
+  static const Map<String, String> _bankAliases = {
+    'opay': '999992',
+    'paycom': '999992',
+    'moniepoint': '50515',
+    'palmpay': '999991',
+    'kuda': '50211',
+    'gtb': '058',
+    'gtbank': '058',
+    'uba': '033',
+    'fcmb': '214',
+    'zenith': '057',
+    'access': '044',
+    'first bank': '011',
+    'wema': '035',
+    'sterling': '232',
+    'union': '032',
+    'ecobank': '050',
+    'stanbic': '221',
+    'fidelity': '070',
+    'polaris': '076',
+    'keystone': '082',
+  };
+
   /// Map of bank code to bank name
   static Map<String, String> get bankMap => _bankMap;
+
+  /// Resolves legacy text values (e.g. "opay") to standard CBN bank codes.
+  static String? normalizeBankCode(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final trimmed = raw.trim();
+    if (_bankMap.containsKey(trimmed)) return trimmed;
+    final lower = trimmed.toLowerCase();
+    if (_bankAliases.containsKey(lower)) return _bankAliases[lower];
+    for (final entry in _bankMap.entries) {
+      if (entry.value.toLowerCase().contains(lower)) {
+        return entry.key;
+      }
+    }
+    return trimmed;
+  }
 
   /// Returns the bank name for a given code, or the code itself if not found.
   static String getBankName(String? code) {
     if (code == null || code.isEmpty) return 'N/A';
+    final normalized = normalizeBankCode(code);
+    if (normalized != null && _bankMap.containsKey(normalized)) {
+      return _bankMap[normalized]!;
+    }
     return _bankMap[code] ?? code;
   }
 }

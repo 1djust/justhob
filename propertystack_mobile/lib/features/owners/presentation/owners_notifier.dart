@@ -88,6 +88,8 @@ class OwnersNotifier extends StateNotifier<OwnersState> {
   Future<Map<String, dynamic>?> addOwner({
     required String name,
     required String email,
+    String? address,
+    String? occupation,
     String? phone,
     String? password,
     String? payoutStrategy,
@@ -103,6 +105,8 @@ class OwnersNotifier extends StateNotifier<OwnersState> {
         wsId,
         name: name,
         email: email,
+        address: address,
+        occupation: occupation,
         password: password,
         payoutStrategy: payoutStrategy,
         bankCode: bankCode,
@@ -117,26 +121,37 @@ class OwnersNotifier extends StateNotifier<OwnersState> {
     }
   }
 
-  Future<void> updateOwnerBankDetails({
+  Future<Map<String, dynamic>> updateOwnerBankDetails({
     required String ownerId,
+    String? name,
+    String? address,
+    String? occupation,
     String? payoutStrategy,
     String? bankCode,
     String? accountNumber,
     String? accountName,
+    String? reason,
   }) async {
     final wsId = state.workspaceId;
-    if (wsId == null || wsId.isEmpty) return;
+    if (wsId == null || wsId.isEmpty) {
+      return {'success': false, 'requiresApproval': false};
+    }
 
     try {
-      await _repository.updateOwner(
+      final res = await _repository.updateOwner(
         wsId,
         ownerId,
+        name: name,
+        address: address,
+        occupation: occupation,
         payoutStrategy: payoutStrategy,
         bankCode: bankCode,
         accountNumber: accountNumber,
         accountName: accountName,
+        reason: reason,
       );
       await loadOwners();
+      return res;
     } catch (e) {
       debugPrint('[OwnersNotifier] updateOwnerBankDetails error: $e');
       rethrow;

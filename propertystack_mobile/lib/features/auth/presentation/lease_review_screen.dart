@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/services/lifecycle_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_loading_indicator.dart';
+import '../../../core/widgets/document_signature_editor_screen.dart';
 import '../../home/presentation/home_notifier.dart';
 import 'auth_notifier.dart';
 
@@ -26,8 +27,26 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
   final ImagePicker _picker = ImagePicker();
   File? _passportImageFile;
   String? _passportPhotoBase64;
+  String? _signedDocUrl;
   bool _isSubmitting = false;
   String? _errorMessage;
+
+  Future<void> _openDocumentEditor(String docUrl) async {
+    final result = await Navigator.of(context).push<String?>(
+      MaterialPageRoute<String?>(
+        builder: (_) => DocumentSignatureEditorScreen(
+          docUrl: _signedDocUrl ?? docUrl,
+          title: 'Sign & Type on Lease Agreement',
+        ),
+      ),
+    );
+    if (result != null && result.isNotEmpty && mounted) {
+      setState(() {
+        _signedDocUrl = result;
+        _errorMessage = null;
+      });
+    }
+  }
 
   Uint8List? _getMemoryImage(String dataUrl) {
     try {
@@ -43,7 +62,7 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
   Future<void> _openPdf(String dataUrl) async {
     try {
       final uri = Uri.parse(dataUrl);
-      if (dataUrl.startsWith('http') && await canLaunchUrl(uri)) {
+      if (uri.scheme == 'https' && await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
         return;
       }
@@ -200,11 +219,13 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
 
     Widget content;
     if (url.startsWith('data:image') || url.contains('.png') || url.contains('.jpg') || url.contains('.jpeg') || (url.startsWith('http') && !url.contains('.pdf'))) {
-      if (url.startsWith('data:image')) {
-        final imageBytes = _getMemoryImage(url);
+      final previewUrl = _signedDocUrl ?? url;
+      Widget imgWidget;
+      if (previewUrl.startsWith('data:image')) {
+        final imageBytes = _getMemoryImage(previewUrl);
         if (imageBytes != null) {
-          content = SizedBox(
-            height: 280,
+          imgWidget = SizedBox(
+            height: 260,
             child: InteractiveViewer(
               maxScale: 4.0,
               child: Image.memory(
@@ -214,18 +235,18 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
             ),
           );
         } else {
-          content = const SizedBox(
+          imgWidget = const SizedBox(
             height: 120,
             child: Center(child: Text('Invalid image format')),
           );
         }
       } else {
-        content = SizedBox(
-          height: 280,
+        imgWidget = SizedBox(
+          height: 260,
           child: InteractiveViewer(
             maxScale: 4.0,
             child: Image.network(
-              url,
+              previewUrl,
               fit: BoxFit.contain,
               errorBuilder: (context, error, stackTrace) => const Center(
                 child: Text('Failed to load agreement image.'),
@@ -234,6 +255,54 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
           ),
         );
       }
+      content = Column(
+        children: [
+          imgWidget,
+          const SizedBox(height: 14),
+          if (_signedDocUrl != null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDCFCE7),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_circle, size: 15, color: Color(0xFF15803D)),
+                  SizedBox(width: 6),
+                  Text(
+                    'Signed & Ready to Submit',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF15803D),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          ElevatedButton.icon(
+            onPressed: () => _openDocumentEditor(url),
+            icon: const Icon(Icons.draw_outlined, size: 18),
+            label: Text(
+              _signedDocUrl != null
+                  ? 'View / Re-edit Signed Document'
+                  : 'Open & Sign Agreement',
+            ),
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(210, 44),
+              backgroundColor: AppTheme.primaryColor,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(22),
+              ),
+            ),
+          ),
+        ],
+      );
     } else {
       // PDF or other format
       content = Padding(
@@ -265,17 +334,55 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
               ),
             ),
             const SizedBox(height: 16),
+            if (_signedDocUrl != null) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCFCE7),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.check_circle, size: 15, color: Color(0xFF15803D)),
+                    SizedBox(width: 6),
+                    Text(
+                      'Signed & Ready to Submit',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF15803D),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             ElevatedButton.icon(
-              onPressed: () => _openPdf(url),
-              icon: const Icon(Icons.open_in_new, size: 18),
-              label: const Text('Open PDF Document'),
+              onPressed: () => _openDocumentEditor(url),
+              icon: const Icon(Icons.draw_outlined, size: 18),
+              label: Text(
+                _signedDocUrl != null
+                    ? 'View / Re-edit Signed PDF'
+                    : 'Open & Sign Agreement',
+              ),
               style: ElevatedButton.styleFrom(
-                minimumSize: const Size(190, 44),
+                minimumSize: const Size(210, 44),
                 backgroundColor: AppTheme.primaryColor,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(22),
                 ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextButton.icon(
+              onPressed: () => _openPdf(_signedDocUrl ?? url),
+              icon: const Icon(Icons.open_in_new, size: 14),
+              label: const Text(
+                'Open Externally',
+                style: TextStyle(fontSize: 12),
               ),
             ),
           ],
@@ -526,12 +633,21 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
     super.dispose();
   }
 
-  Future<void> _handleApprove(String leaseId) async {
+  Future<void> _handleApprove(
+    String leaseId, {
+    required bool hasLegalDoc,
+    required String tenantName,
+  }) async {
     if (_passportPhotoBase64 == null) {
       setState(() => _errorMessage = 'Please upload your passport photograph before signing the agreement.');
       return;
     }
-    if (_signatureController.text.trim().isEmpty) {
+    if (hasLegalDoc) {
+      if (_signedDocUrl == null || _signedDocUrl!.isEmpty) {
+        setState(() => _errorMessage = 'Please open and sign the agreement document before approving.');
+        return;
+      }
+    } else if (_signatureController.text.trim().isEmpty) {
       setState(() => _errorMessage = 'Please type your name to sign the agreement.');
       return;
     }
@@ -544,8 +660,9 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
       final repo = ref.read(tenantRepositoryProvider);
       await repo.approveLease(
         leaseId,
-        _signatureController.text.trim(),
+        hasLegalDoc ? tenantName : _signatureController.text.trim(),
         passportPhotoUrl: _passportPhotoBase64,
+        signedDocUrl: _signedDocUrl,
       );
       
       // Refresh the home notifier state to trigger router redirect back to '/'
@@ -739,78 +856,143 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(16.0),
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'LANDLORD SIGNATURE',
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  if (activeLease.managerSignature != null && activeLease.managerSignature!.isNotEmpty)
-                                    Text(
-                                      activeLease.managerSignature!,
-                                      style: const TextStyle(
-                                        fontFamily: 'Caveat',
-                                        fontSize: 22,
-                                        fontStyle: FontStyle.italic,
-                                        color: AppTheme.primaryColor,
-                                        fontWeight: FontWeight.w500,
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'MANAGER (WITNESS)',
+                                        style: TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppTheme.textSecondary,
+                                        ),
                                       ),
-                                    )
-                                  else
-                                    const Text(
-                                      'Not Signed',
-                                      style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.grey),
-                                    ),
-                                ],
+                                      const SizedBox(height: 6),
+                                      if (activeLease.managerSignature != null &&
+                                          activeLease.managerSignature!.isNotEmpty)
+                                        Text(
+                                          activeLease.managerSignature!,
+                                          style: const TextStyle(
+                                            fontFamily: 'Caveat',
+                                            fontSize: 20,
+                                            fontStyle: FontStyle.italic,
+                                            color: AppTheme.primaryColor,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        )
+                                      else
+                                        const Text(
+                                          'Not Signed',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontStyle: FontStyle.italic,
+                                            color: Colors.grey,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  width: 1,
+                                  height: 40,
+                                  color: Colors.grey.shade200,
+                                  margin: const EdgeInsets.symmetric(horizontal: 12),
+                                ),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'LANDLORD',
+                                        style: TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppTheme.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      if (activeLease.landlordSignature != null &&
+                                          activeLease.landlordSignature!.trim().isNotEmpty)
+                                        (activeLease.landlordSignature!.startsWith('http') ||
+                                                activeLease.landlordSignature!.startsWith('data:'))
+                                            ? const Text(
+                                                'Signed on Document',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Color(0xFF059669),
+                                                ),
+                                              )
+                                            : Text(
+                                                activeLease.landlordSignature!,
+                                                style: const TextStyle(
+                                                  fontFamily: 'Caveat',
+                                                  fontSize: 20,
+                                                  fontStyle: FontStyle.italic,
+                                                  color: AppTheme.primaryColor,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                              )
+                                      else if (activeLease.landlordSignedAt != null)
+                                        const Text(
+                                          'Signed',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF059669),
+                                          ),
+                                        )
+                                      else
+                                        const Text(
+                                          'Pending Landlord Signature',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontStyle: FontStyle.italic,
+                                            color: Colors.grey,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Divider(height: 24, color: Colors.grey.shade200),
+                            const Text(
+                              'TENANT',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.textSecondary,
                               ),
                             ),
-                            Container(
-                              width: 1,
-                              height: 40,
-                              color: Colors.grey.shade200,
-                              margin: const EdgeInsets.symmetric(horizontal: 12),
-                            ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'TENANT SIGNATURE',
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  if (activeLease.signatureUrl != null && activeLease.signatureUrl!.isNotEmpty)
-                                    Text(
-                                      activeLease.signatureUrl!,
-                                      style: const TextStyle(
-                                        fontFamily: 'Caveat',
-                                        fontSize: 22,
-                                        fontStyle: FontStyle.italic,
-                                        color: AppTheme.primaryColor,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    )
-                                  else
-                                    const Text(
-                                      'Pending Signature',
-                                      style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.grey),
-                                    ),
-                                ],
+                            const SizedBox(height: 6),
+                            if (activeLease.signatureUrl != null &&
+                                activeLease.signatureUrl!.isNotEmpty)
+                              Text(
+                                activeLease.signatureUrl!,
+                                style: const TextStyle(
+                                  fontFamily: 'Caveat',
+                                  fontSize: 22,
+                                  fontStyle: FontStyle.italic,
+                                  color: AppTheme.primaryColor,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              )
+                            else
+                              const Text(
+                                'Pending Signature',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontStyle: FontStyle.italic,
+                                  color: Colors.grey,
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),
@@ -842,99 +1024,213 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                         ),
                         const SizedBox(height: 12),
                       ],
-                      Card(
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          side: BorderSide(color: Colors.grey.shade200),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Type Full Name to Sign Digitally',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _signatureController,
-                                decoration: const InputDecoration(
-                                  hintText: 'Type your name exactly...',
-                                  border: OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                                onChanged: (val) => setState(() {}),
-                              ),
-                              if (_signatureController.text.isNotEmpty) ...[
-                                const SizedBox(height: 12),
-                                Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: Colors.grey.shade50,
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: Colors.grey.shade200),
+                      if (activeLease.legalDocUrl == null ||
+                          activeLease.legalDocUrl!.isEmpty) ...[
+                        Card(
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(color: Colors.grey.shade200),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Type Full Name to Sign Digitally',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.textSecondary,
                                   ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    _signatureController.text,
-                                    style: const TextStyle(
-                                      fontFamily: 'Caveat',
-                                      fontSize: 22,
-                                      fontStyle: FontStyle.italic,
-                                      color: AppTheme.primaryColor,
-                                      fontWeight: FontWeight.w500,
+                                ),
+                                const SizedBox(height: 8),
+                                TextFormField(
+                                  controller: _signatureController,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Type your name exactly...',
+                                    border: OutlineInputBorder(),
+                                    isDense: true,
+                                  ),
+                                  onChanged: (val) => setState(() {}),
+                                ),
+                                if (_signatureController.text.isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: Colors.grey.shade50,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: Colors.grey.shade200),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      _signatureController.text,
+                                      style: const TextStyle(
+                                        fontFamily: 'Caveat',
+                                        fontSize: 22,
+                                        fontStyle: FontStyle.italic,
+                                        color: AppTheme.primaryColor,
+                                        fontWeight: FontWeight.w500,
+                                      ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _isSubmitting ? null : () => _handleReject(activeLease.id),
-                              style: OutlinedButton.styleFrom(
-                                side: const BorderSide(color: Colors.red),
-                                foregroundColor: Colors.red,
-                                minimumSize: const Size.fromHeight(56),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                        const SizedBox(height: 16),
+                      ],
+                      Builder(
+                        builder: (context) {
+                          final hasLegalDoc = activeLease.legalDocUrl != null &&
+                              activeLease.legalDocUrl!.isNotEmpty;
+                          final isAgreementSigned = hasLegalDoc
+                              ? (_signedDocUrl != null && _signedDocUrl!.isNotEmpty)
+                              : _signatureController.text.trim().isNotEmpty;
+                          final isPassportUploaded = _passportPhotoBase64 != null &&
+                              _passportPhotoBase64!.isNotEmpty;
+                          final canApprove = !_isSubmitting &&
+                              isAgreementSigned &&
+                              isPassportUploaded;
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (!canApprove && !_isSubmitting) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: Colors.grey.shade300,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Complete before approving:',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            isAgreementSigned
+                                                ? Icons.check_circle
+                                                : Icons.radio_button_unchecked,
+                                            size: 14,
+                                            color: isAgreementSigned
+                                                ? const Color(0xFF16A34A)
+                                                : Colors.grey,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            hasLegalDoc
+                                                ? 'Open, sign & save the agreement document'
+                                                : 'Type your full name to sign digitally',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: isAgreementSigned
+                                                  ? const Color(0xFF15803D)
+                                                  : AppTheme.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            isPassportUploaded
+                                                ? Icons.check_circle
+                                                : Icons.radio_button_unchecked,
+                                            size: 14,
+                                            color: isPassportUploaded
+                                                ? const Color(0xFF16A34A)
+                                                : Colors.grey,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            'Upload passport photograph',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: isPassportUploaded
+                                                  ? const Color(0xFF15803D)
+                                                  : AppTheme.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                                const SizedBox(height: 12),
+                              ],
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: _isSubmitting
+                                          ? null
+                                          : () => _handleReject(activeLease.id),
+                                      style: OutlinedButton.styleFrom(
+                                        side: const BorderSide(color: Colors.red),
+                                        foregroundColor: Colors.red,
+                                        minimumSize: const Size.fromHeight(56),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                      child: const Text('Reject terms'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: ElevatedButton(
+                                      onPressed: canApprove
+                                          ? () => _handleApprove(
+                                                activeLease.id,
+                                                hasLegalDoc: hasLegalDoc,
+                                                tenantName:
+                                                    tenant?.name ?? 'Tenant',
+                                              )
+                                          : null,
+                                      style: ElevatedButton.styleFrom(
+                                        minimumSize: const Size.fromHeight(56),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                      child: _isSubmitting
+                                          ? const SizedBox(
+                                              height: 24,
+                                              width: 24,
+                                              child: CircularProgressIndicator(
+                                                color: Colors.white,
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : const Text('Approve & Sign'),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              child: const Text('Reject terms'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: _isSubmitting ? null : () => _handleApprove(activeLease.id),
-                              style: ElevatedButton.styleFrom(
-                                minimumSize: const Size.fromHeight(56),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: _isSubmitting
-                                  ? const SizedBox(
-                                      height: 24,
-                                      width: 24,
-                                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                                    )
-                                  : const Text('Approve & Sign'),
-                            ),
-                          ),
-                        ],
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 24),
                     ],

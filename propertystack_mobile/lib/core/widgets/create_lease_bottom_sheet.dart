@@ -10,6 +10,7 @@ import '../../features/properties/data/properties_repository.dart';
 import '../../features/properties/domain/property_model.dart';
 import '../../features/auth/presentation/auth_notifier.dart';
 import '../services/lifecycle_service.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class CreateLeaseBottomSheet extends ConsumerStatefulWidget {
   final String tenantId;
@@ -38,16 +39,28 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
   final _tenantAddressController = TextEditingController(text: 'Assigned Unit');
   final _landlordNameController = TextEditingController();
   final _landlordAddressController = TextEditingController();
+  final _landlordOccupationController = TextEditingController();
+  final _peculiarClausesController = TextEditingController();
   final _managerSignatureController = TextEditingController();
+  final _managerAddressController = TextEditingController();
+  final _managerOccupationController = TextEditingController();
+  final _paymentReferenceController = TextEditingController();
   String? _attachedDocBase64;
   String? _attachedDocFileName;
   String? _propertyMasterDocUrl;
-  String? _proofBase64;
+  String? _managerSignatureUrl;
+  String? _managerSignatureFileName;
+  bool _uploadingSignature = false;
+  String? _proofUrl;
   String? _proofFileName;
+  bool _uploadingProof = false;
+  String _legalBankName = 'Providus Bank';
+  String _legalAccountNumber = '0100293847';
+  String _legalAccountName = 'PropertyStack Legal Escrow';
   bool _isLoading = false;
   String? _submitError;
   List<PropertyModel> _properties = [];
-  List<dynamic> _units = [];
+  List<UnitModel> _units = [];
   bool _fetchingProperties = true;
 
   @override
@@ -63,41 +76,90 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
     _tenantAddressController.dispose();
     _landlordNameController.dispose();
     _landlordAddressController.dispose();
+    _landlordOccupationController.dispose();
+    _peculiarClausesController.dispose();
     _managerSignatureController.dispose();
+    _managerAddressController.dispose();
+    _managerOccupationController.dispose();
+    _paymentReferenceController.dispose();
     super.dispose();
   }
 
   Future<void> _loadProperties() async {
     try {
-      final authState = ref.read(authStateProvider);
-      final user = authState.valueOrNull;
-      if (user == null) return;
-
-      final managerWorkspace = user.workspaces.firstWhere(
-        (m) => m.role == 'LANDLORD' || m.role == 'PROPERTY_MANAGER',
-      );
+      final user = ref.read(authStateProvider).valueOrNull;
+      final workspaceId = ref.read(activeWorkspaceIdProvider);
+      if (user == null || workspaceId == null) {
+        if (mounted) setState(() => _fetchingProperties = false);
+        return;
+      }
 
       final props = await ref
           .read(propertiesRepositoryProvider)
-          .getProperties(managerWorkspace.workspaceId);
+          .getProperties(workspaceId);
+
+      if (_hasPropertyManagerRole(user, workspaceId)) {
+        try {
+          final config = await ref
+              .read(tenantsRepositoryProvider)
+              .getLegalDraftingConfig(workspaceId);
+          if (mounted) {
+            setState(() {
+              _legalBankName =
+                  (config['bankName'] as String?) ?? _legalBankName;
+              _legalAccountNumber =
+                  (config['accountNumber'] as String?) ?? _legalAccountNumber;
+              _legalAccountName =
+                  (config['accountName'] as String?) ?? _legalAccountName;
+            });
+          }
+        } catch (e) {
+          debugPrint('[CreateLeaseBottomSheet] Config load fallback: $e');
+        }
+      }
 
       if (mounted) {
         setState(() {
           _properties = props;
           _fetchingProperties = false;
-          if (_landlordNameController.text.isEmpty) {
-            _landlordNameController.text = user.name ?? 'Property Manager';
-          }
           if (_managerSignatureController.text.isEmpty) {
             _managerSignatureController.text = user.name ?? 'Authorized Manager';
+          }
+          if (_managerAddressController.text.isEmpty && user.address != null) {
+            _managerAddressController.text = user.address!;
+          }
+          if (_managerOccupationController.text.isEmpty && user.occupation != null) {
+            _managerOccupationController.text = user.occupation!;
+          }
+          if (_managerSignatureUrl == null &&
+              user.signatureUrl != null &&
+              user.signatureUrl!.trim().isNotEmpty) {
+            _managerSignatureUrl = user.signatureUrl!.trim();
+            _managerSignatureFileName = 'Saved Signature On File';
           }
         });
       }
     } catch (e) {
+      debugPrint('[CreateLeaseBottomSheet] Failed to load properties: $e');
       if (mounted) {
         setState(() => _fetchingProperties = false);
       }
     }
+  }
+
+  /// Parses the rent input, tolerating thousand separators such as "1,500,000".
+  double? get _parsedRent =>
+      double.tryParse(_rentController.text.replaceAll(RegExp(r'[,\s]'), ''));
+
+  /// Mirrors the API: 10% of yearly rent, rounded to the nearest kobo.
+  double get _legalFee => ((_parsedRent ?? 0) * 10).round() / 100;
+
+  /// Legal drafting is restricted to property managers of the active workspace.
+  bool _hasPropertyManagerRole(dynamic user, String? workspaceId) {
+    if (user == null || workspaceId == null) return false;
+    return user.workspaces.any(
+      (m) => m.workspaceId == workspaceId && m.role == 'PROPERTY_MANAGER',
+    );
   }
 
   void _onPropertySelected(String? propId) {
@@ -112,9 +174,21 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
       final prop = matches.isNotEmpty ? matches.first : null;
       if (prop != null) {
         setState(() {
-          _units = prop.units;
+          _units = prop.units.where((u) => u.status == 'VACANT').toList();
           _propertyMasterDocUrl = prop.agreementDocUrl;
         });
+        final ownerName = prop.ownerName?.trim();
+        if (ownerName != null && ownerName.isNotEmpty) {
+          _landlordNameController.text = ownerName;
+        }
+        final ownerAddr = prop.ownerAddress?.trim();
+        if (ownerAddr != null && ownerAddr.isNotEmpty) {
+          _landlordAddressController.text = ownerAddr;
+        }
+        final ownerOcc = prop.ownerOccupation?.trim();
+        if (ownerOcc != null && ownerOcc.isNotEmpty) {
+          _landlordOccupationController.text = ownerOcc;
+        }
         if (_agreementTextController.text.trim().isEmpty) {
           _agreementTextController.text =
               'Standard Tenancy Agreement for ${prop.name}.\n\n'
@@ -153,7 +227,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
     }
   }
 
-  Future<void> _pickProofDocument(ImageSource source) async {
+  Future<void> _pickAndUploadImage({
+    required ImageSource source,
+    required String errorLabel,
+    required ValueChanged<bool> setUploading,
+    required void Function(String url, String fileName) onSuccess,
+  }) async {
     try {
       final XFile? file = await LifecycleService.wrapSystemPicker(
         () => _picker.pickImage(
@@ -163,21 +242,61 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
           imageQuality: 85,
         ),
       );
-      if (file != null) {
-        final bytes = await file.readAsBytes();
+      if (file == null) return;
+      if (mounted) setState(() => setUploading(true));
+      final bytes = await file.readAsBytes();
+      final lowerName = file.name.toLowerCase();
+      final isPng = lowerName.endsWith('.png');
+      final contentType = isPng ? 'image/png' : 'image/jpeg';
+      final safeName = (lowerName.endsWith('.png') ||
+              lowerName.endsWith('.jpg') ||
+              lowerName.endsWith('.jpeg'))
+          ? file.name
+          : '${file.name}.jpg';
+
+      final publicUrl = await ref
+          .read(tenantsRepositoryProvider)
+          .uploadImageToStorage(
+            bytes: bytes,
+            fileName: safeName,
+            contentType: contentType,
+          );
+
+      if (mounted) {
         setState(() {
-          _proofBase64 = 'data:image/jpeg;base64,${base64Encode(bytes)}';
-          _proofFileName = file.name;
+          onSuccess(publicUrl, file.name);
+          setUploading(false);
         });
       }
     } catch (e) {
       if (mounted) {
+        setState(() => setUploading(false));
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to pick proof receipt: $e')),
+          SnackBar(content: Text('Failed to upload $errorLabel: $e')),
         );
       }
     }
   }
+
+  Future<void> _pickProofDocument(ImageSource source) => _pickAndUploadImage(
+        source: source,
+        errorLabel: 'proof receipt',
+        setUploading: (v) => _uploadingProof = v,
+        onSuccess: (url, name) {
+          _proofUrl = url;
+          _proofFileName = name;
+        },
+      );
+
+  Future<void> _pickSignatureImage(ImageSource source) => _pickAndUploadImage(
+        source: source,
+        errorLabel: 'signature',
+        setUploading: (v) => _uploadingSignature = v,
+        onSuccess: (url, name) {
+          _managerSignatureUrl = url;
+          _managerSignatureFileName = name;
+        },
+      );
 
   Future<void> _submitLease() async {
     if (!_formKey.currentState!.validate() || _selectedPropertyId == null || _startDate == null) {
@@ -193,7 +312,39 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
       return;
     }
 
-    if (_selectedMode == 1 && _proofBase64 == null) {
+    if (_endDate != null && !_endDate!.isAfter(_startDate!)) {
+      const msg = 'End date must be after the start date.';
+      setState(() => _submitError = msg);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+      );
+      return;
+    }
+
+    final user = ref.read(authStateProvider).valueOrNull;
+    final workspaceId = ref.read(activeWorkspaceIdProvider);
+    final canRequestLegalDraft = _hasPropertyManagerRole(user, workspaceId);
+    final effectiveMode = canRequestLegalDraft ? _selectedMode : 0;
+
+    if (_selectedMode == 1 && !canRequestLegalDraft) {
+      const msg = 'Only property managers can request legal drafting.';
+      setState(() => _submitError = msg);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+      );
+      return;
+    }
+
+    if (effectiveMode == 1 && _managerSignatureUrl == null) {
+      const msg = 'Please upload your signature image as the landlord\'s witness.';
+      setState(() => _submitError = msg);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+      );
+      return;
+    }
+
+    if (effectiveMode == 1 && _proofUrl == null) {
       const msg = 'Please attach proof of payment for the legal drafting service.';
       setState(() => _submitError = msg);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -208,26 +359,22 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
     });
 
     try {
-      final authState = ref.read(authStateProvider);
-      final user = authState.valueOrNull;
       if (user == null) {
         setState(() => _submitError = 'User session not found. Please log in again.');
         return;
       }
 
-      final managerWorkspace = user.workspaces.firstWhere(
-        (m) => m.role == 'LANDLORD' || m.role == 'PROPERTY_MANAGER',
-        orElse: () => user.workspaces.isNotEmpty
-            ? user.workspaces.first
-            : throw Exception('No manager workspace found.'),
-      );
+      if (workspaceId == null) {
+        setState(() => _submitError = 'No manager workspace found.');
+        return;
+      }
 
-      final rent = double.tryParse(_rentController.text.trim()) ?? 0.0;
+      final rent = _parsedRent ?? 0.0;
 
-      if (_selectedMode == 1) {
+      if (effectiveMode == 1) {
         // Request Legal Department Drafting
         await ref.read(tenantsRepositoryProvider).requestLegalLease(
-              managerWorkspace.workspaceId,
+              workspaceId,
               widget.tenantId,
               propertyId: _selectedPropertyId!,
               unitId: _selectedUnitId,
@@ -247,8 +394,20 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
               landlordAddress: _landlordAddressController.text.trim().isNotEmpty
                   ? _landlordAddressController.text.trim()
                   : 'Property Management Office',
-              proofUrl: _proofBase64!,
+              landlordOccupation: _landlordOccupationController.text.trim(),
+              managerAddress: _managerAddressController.text.trim(),
+              managerOccupation: _managerOccupationController.text.trim(),
+              managerSignatureUrl: _managerSignatureUrl,
+              peculiarClauses: _peculiarClausesController.text.trim(),
+              proofUrl: _proofUrl!,
+              paymentReference: _paymentReferenceController.text.trim(),
             );
+
+        if (_managerSignatureUrl != null && _managerSignatureUrl != user.signatureUrl) {
+          ref.read(authStateProvider.notifier).setUser(
+                user.copyWith(signatureUrl: _managerSignatureUrl),
+              );
+        }
 
         ref.invalidate(tenantsProvider);
 
@@ -258,7 +417,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
           messenger.showSnackBar(
             SnackBar(
               content: Text('Legal drafting request submitted for ${widget.tenantName}! Verification pending.'),
-              backgroundColor: const Color(0xFF2563EB),
+              backgroundColor: AppTheme.brandCobalt,
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -266,7 +425,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
       } else {
         // Direct Lease Agreement Creation
         await ref.read(tenantsRepositoryProvider).createLease(
-              managerWorkspace.workspaceId,
+              workspaceId,
               widget.tenantId,
               propertyId: _selectedPropertyId!,
               unitId: _selectedUnitId,
@@ -276,6 +435,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
               agreementText: _agreementTextController.text.trim(),
               legalDocUrl: _attachedDocBase64 ?? _propertyMasterDocUrl,
             );
+
+        if (_managerSignatureUrl != null && _managerSignatureUrl != user.signatureUrl) {
+          ref.read(authStateProvider.notifier).setUser(
+                user.copyWith(signatureUrl: _managerSignatureUrl),
+              );
+        }
 
         ref.invalidate(tenantsProvider);
 
@@ -309,6 +474,11 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
 
   @override
   Widget build(BuildContext context) {
+    final authUser = ref.watch(authStateProvider).valueOrNull;
+    final activeWorkspaceId = ref.watch(activeWorkspaceIdProvider);
+    final canRequestLegalDraft = _hasPropertyManagerRole(authUser, activeWorkspaceId);
+    final effectiveMode = canRequestLegalDraft ? _selectedMode : 0;
+
     return Container(
       padding: EdgeInsets.only(
         top: 24,
@@ -343,66 +513,68 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
               const SizedBox(height: 12),
 
               // Mode Selector (Draft Terms vs Request Legal Drafting)
-              Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                padding: const EdgeInsets.all(4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _selectedMode = 0),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          decoration: BoxDecoration(
-                            color: _selectedMode == 0 ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                            boxShadow: _selectedMode == 0
-                                ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 2))]
-                                : null,
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Draft Terms (Free)',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: _selectedMode == 0 ? FontWeight.w700 : FontWeight.w500,
-                              color: _selectedMode == 0 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+              if (canRequestLegalDraft) ...[
+                Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  padding: const EdgeInsets.all(4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(() => _selectedMode = 0),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            decoration: BoxDecoration(
+                              color: effectiveMode == 0 ? Colors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9),
+                              boxShadow: effectiveMode == 0
+                                  ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 2))]
+                                  : null,
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              'Draft Terms (Free)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: effectiveMode == 0 ? FontWeight.w700 : FontWeight.w500,
+                                color: effectiveMode == 0 ? AppTheme.brandNavy : const Color(0xFF64748B),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _selectedMode = 1),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          decoration: BoxDecoration(
-                            color: _selectedMode == 1 ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                            boxShadow: _selectedMode == 1
-                                ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 2))]
-                                : null,
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Request Legal Draft',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: _selectedMode == 1 ? FontWeight.w700 : FontWeight.w500,
-                              color: _selectedMode == 1 ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(() => _selectedMode = 1),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            decoration: BoxDecoration(
+                              color: effectiveMode == 1 ? Colors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9),
+                              boxShadow: effectiveMode == 1
+                                  ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 2))]
+                                  : null,
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              'Request Legal Draft',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: effectiveMode == 1 ? FontWeight.w700 : FontWeight.w500,
+                                color: effectiveMode == 1 ? AppTheme.brandCobalt : const Color(0xFF64748B),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
+              ],
 
               // Property Selector
               if (_fetchingProperties)
@@ -435,7 +607,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                   ),
                   items: _units.map<DropdownMenuItem<String>>((u) {
                     return DropdownMenuItem<String>(
-                      value: u.id as String,
+                      value: u.id,
                       child: Text('Unit ${u.unitNumber} (${u.type})'),
                     );
                   }).toList(),
@@ -453,7 +625,13 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                   prefixText: '₦ ',
                   border: OutlineInputBorder(),
                 ),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'Rent amount is required' : null,
+                onChanged: (_) => setState(() {}),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return 'Rent amount is required';
+                  final rent = _parsedRent;
+                  if (rent == null || rent <= 0) return 'Enter a valid rent amount greater than 0';
+                  return null;
+                },
               ),
               const SizedBox(height: 16),
 
@@ -509,7 +687,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
               ),
               const SizedBox(height: 16),
 
-              if (_selectedMode == 0) ...[
+              if (effectiveMode == 0) ...[
                 // Tenancy Agreement Terms Section (Direct / Self-Draft)
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -523,14 +701,14 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                     children: [
                       const Row(
                         children: [
-                          Icon(Icons.description_outlined, size: 18, color: Color(0xFF2563EB)),
+                          Icon(Icons.description_outlined, size: 18, color: AppTheme.brandCobalt),
                           SizedBox(width: 8),
                           Text(
                             'Tenancy Agreement Terms',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
+                              color: AppTheme.brandNavy,
                             ),
                           ),
                         ],
@@ -602,7 +780,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                           ),
                           child: const Row(
                             children: [
-                              Icon(Icons.info_outline_rounded, color: Color(0xFF2563EB), size: 16),
+                              Icon(Icons.info_outline_rounded, color: AppTheme.brandCobalt, size: 16),
                               SizedBox(width: 8),
                               Expanded(
                                 child: Text(
@@ -628,7 +806,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                               ),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFF2563EB),
+                                foregroundColor: AppTheme.brandCobalt,
                                 side: const BorderSide(color: Color(0xFFBFDBFE)),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                 padding: const EdgeInsets.symmetric(vertical: 10),
@@ -674,7 +852,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                               color: const Color(0xFFEFF6FF),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Icon(Icons.gavel_rounded, size: 18, color: Color(0xFF2563EB)),
+                            child: const Icon(Icons.gavel_rounded, size: 18, color: AppTheme.brandCobalt),
                           ),
                           const SizedBox(width: 10),
                           const Expanded(
@@ -683,7 +861,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                               children: [
                                 Text(
                                   'Legal Drafting Service',
-                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
                                 ),
                                 Text(
                                   'PropertyStack legal department will prepare an official tenancy contract.',
@@ -699,8 +877,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       // Service Fee Badge
                       Builder(
                         builder: (context) {
-                          final rent = double.tryParse(_rentController.text.trim()) ?? 0.0;
-                          final fee = rent * 0.1;
+                          final fee = _legalFee;
                           return Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             decoration: BoxDecoration(
@@ -716,7 +893,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF1E40AF)),
                                 ),
                                 Text(
-                                  '₦${NumberFormat('#,###').format(fee)}',
+                                  '₦${NumberFormat('#,##0.##').format(fee)}',
                                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF1E40AF)),
                                 ),
                               ],
@@ -730,13 +907,13 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       TextFormField(
                         controller: _landlordNameController,
                         decoration: const InputDecoration(
-                          labelText: 'Landlord / Manager Name *',
+                          labelText: 'Landlord Name *',
                           hintText: 'e.g. Chief John Doe',
                           border: OutlineInputBorder(),
                           filled: true,
                           fillColor: Colors.white,
                         ),
-                        validator: (v) => _selectedMode == 1 && (v == null || v.trim().isEmpty)
+                        validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
                             ? 'Landlord name is required'
                             : null,
                       ),
@@ -752,8 +929,24 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                           filled: true,
                           fillColor: Colors.white,
                         ),
-                        validator: (v) => _selectedMode == 1 && (v == null || v.trim().isEmpty)
+                        validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
                             ? 'Landlord address is required'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Landlord Occupation
+                      TextFormField(
+                        controller: _landlordOccupationController,
+                        decoration: const InputDecoration(
+                          labelText: 'Landlord Occupation *',
+                          hintText: 'e.g. Business Owner, Civil Engineer',
+                          border: OutlineInputBorder(),
+                          filled: true,
+                          fillColor: Colors.white,
+                        ),
+                        validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
+                            ? 'Landlord occupation is required'
                             : null,
                       ),
                       const SizedBox(height: 12),
@@ -768,36 +961,126 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                           filled: true,
                           fillColor: Colors.white,
                         ),
-                        validator: (v) => _selectedMode == 1 && (v == null || v.trim().isEmpty)
+                        validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
                             ? 'Tenant address is required'
                             : null,
                       ),
                       const SizedBox(height: 12),
 
-                      // Manager Digital Signature
+                      // Peculiar Clauses (Optional)
+                      TextFormField(
+                        controller: _peculiarClausesController,
+                        maxLines: 3,
+                        maxLength: 3000,
+                        decoration: const InputDecoration(
+                          labelText: 'Peculiar Clauses (Optional)',
+                          hintText:
+                              'e.g. No pets, generator curfew, service charge or maintenance terms...',
+                          border: OutlineInputBorder(),
+                          filled: true,
+                          fillColor: Colors.white,
+                          alignLabelWithHint: true,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Witness Notice Banner
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.verified_user_outlined, color: AppTheme.brandCobalt, size: 18),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'You are automatically listed as the Landlord\'s Witness on this agreement. Please provide your current house address and upload your signature.',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF1E3A8A), height: 1.35),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Manager / Witness Full Name
                       TextFormField(
                         controller: _managerSignatureController,
                         decoration: const InputDecoration(
-                          labelText: 'Manager Digital Signature *',
-                          hintText: 'Type your full legal name to sign',
+                          labelText: 'Manager / Witness Full Name *',
+                          hintText: 'Type your full legal name',
                           border: OutlineInputBorder(),
                           filled: true,
                           fillColor: Colors.white,
                         ),
-                        validator: (v) => _selectedMode == 1 && (v == null || v.trim().isEmpty)
-                            ? 'Signature is required'
+                        validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
+                            ? 'Witness full name is required'
                             : null,
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Manager / Witness Current House Address
+                      TextFormField(
+                        controller: _managerAddressController,
+                        decoration: const InputDecoration(
+                          labelText: 'Your Current House Address *',
+                          hintText: 'e.g. 15 Admiralty Way, Lekki, Lagos',
+                          border: OutlineInputBorder(),
+                          filled: true,
+                          fillColor: Colors.white,
+                        ),
+                        validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
+                            ? 'Current house address is required'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Manager / Witness Occupation
+                      TextFormField(
+                        controller: _managerOccupationController,
+                        decoration: const InputDecoration(
+                          labelText: 'Your Occupation (Witness) *',
+                          hintText: 'e.g. Property Manager, Estate Surveyor',
+                          border: OutlineInputBorder(),
+                          filled: true,
+                          fillColor: Colors.white,
+                        ),
+                        validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
+                            ? 'Witness occupation is required'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Manager / Witness Signature Image Upload
+                      ..._buildImageUploadField(
+                        title: 'Upload Your Signature (Witness) *',
+                        uploadingText: 'Uploading signature...',
+                        defaultAttachedText: 'Signature Attached',
+                        attachButtonLabel: 'Upload Signature',
+                        attachIcon: Icons.draw_outlined,
+                        isUploading: _uploadingSignature,
+                        uploadedUrl: _managerSignatureUrl,
+                        uploadedFileName: _managerSignatureFileName,
+                        onPick: _pickSignatureImage,
+                        onClear: () => setState(() {
+                          _managerSignatureUrl = null;
+                          _managerSignatureFileName = null;
+                        }),
                       ),
                       const SizedBox(height: 16),
 
                       // Payment Instructions Card
                       Builder(
                         builder: (context) {
-                          final rent = double.tryParse(_rentController.text.trim()) ?? 0.0;
-                          final fee = rent * 0.1;
-                          const accountNumber = '0100293847';
-                          const bankName = 'Providus Bank';
-                          const accountName = 'PropertyStack Legal Escrow';
+                          final fee = _legalFee;
+                          final accountNumber = _legalAccountNumber;
+                          final bankName = _legalBankName;
+                          final accountName = _legalAccountName;
 
                           return Container(
                             padding: const EdgeInsets.all(14),
@@ -817,13 +1100,13 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                         color: const Color(0xFFEFF6FF),
                                         borderRadius: BorderRadius.circular(8),
                                       ),
-                                      child: const Icon(Icons.account_balance_outlined, size: 16, color: Color(0xFF2563EB)),
+                                      child: const Icon(Icons.account_balance_outlined, size: 16, color: AppTheme.brandCobalt),
                                     ),
                                     const SizedBox(width: 8),
                                     const Expanded(
                                       child: Text(
                                         'Payment Instructions',
-                                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
                                       ),
                                     ),
                                     Container(
@@ -834,7 +1117,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                         border: Border.all(color: const Color(0xFFBFDBFE)),
                                       ),
                                       child: Text(
-                                        '₦${NumberFormat('#,###').format(fee)}',
+                                        '₦${NumberFormat('#,##0.##').format(fee)}',
                                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF1E40AF)),
                                       ),
                                     ),
@@ -850,15 +1133,15 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: const [
-                                          Text(
+                                        children: [
+                                          const Text(
                                             'BANK NAME',
                                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
                                           ),
-                                          SizedBox(height: 2),
+                                          const SizedBox(height: 2),
                                           Text(
                                             bankName,
-                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
                                           ),
                                         ],
                                       ),
@@ -866,15 +1149,15 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: const [
-                                          Text(
+                                        children: [
+                                          const Text(
                                             'ACCOUNT NAME',
                                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
                                           ),
-                                          SizedBox(height: 2),
+                                          const SizedBox(height: 2),
                                           Text(
                                             accountName,
-                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ],
@@ -896,18 +1179,18 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                     children: [
                                       Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: const [
-                                          Text(
+                                        children: [
+                                          const Text(
                                             'ACCOUNT NUMBER',
                                             style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8), letterSpacing: 0.5),
                                           ),
-                                          SizedBox(height: 2),
+                                          const SizedBox(height: 2),
                                           Text(
                                             accountNumber,
-                                            style: TextStyle(
+                                            style: const TextStyle(
                                               fontSize: 15,
                                               fontWeight: FontWeight.w800,
-                                              color: Color(0xFF0F172A),
+                                              color: AppTheme.brandNavy,
                                               letterSpacing: 1.0,
                                             ),
                                           ),
@@ -918,7 +1201,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                         color: Colors.transparent,
                                         child: InkWell(
                                           onTap: () {
-                                            Clipboard.setData(const ClipboardData(text: accountNumber));
+                                            Clipboard.setData(ClipboardData(text: accountNumber));
                                             HapticFeedback.lightImpact();
                                             ScaffoldMessenger.of(context).showSnackBar(
                                               const SnackBar(
@@ -939,11 +1222,11 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                             child: Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: const [
-                                                Icon(Icons.copy_rounded, size: 13, color: Color(0xFF2563EB)),
+                                                Icon(Icons.copy_rounded, size: 13, color: AppTheme.brandCobalt),
                                                 SizedBox(width: 4),
                                                 Text(
                                                   'Copy',
-                                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF2563EB)),
+                                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.brandCobalt),
                                                 ),
                                               ],
                                             ),
@@ -974,77 +1257,35 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       ),
                       const SizedBox(height: 16),
 
-                      // Proof of Payment Upload Box
-                      const Text(
-                        'Upload Service Fee Payment Receipt *',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
-                      ),
-                      const SizedBox(height: 6),
-                      if (_proofBase64 != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDF4),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFBBF7D0)),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 18),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _proofFileName ?? 'Payment Receipt Attached',
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.close_rounded, size: 16, color: Color(0xFFEF4444)),
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(),
-                                onPressed: () {
-                                  setState(() {
-                                    _proofBase64 = null;
-                                    _proofFileName = null;
-                                  });
-                                },
-                              ),
-                            ],
-                          ),
-                        )
-                      else
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () => _pickProofDocument(ImageSource.gallery),
-                                icon: const Icon(Icons.receipt_long_outlined, size: 16),
-                                label: const Text('Attach Receipt', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: const Color(0xFF2563EB),
-                                  side: const BorderSide(color: Color(0xFFBFDBFE)),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  padding: const EdgeInsets.symmetric(vertical: 10),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () => _pickProofDocument(ImageSource.camera),
-                                icon: const Icon(Icons.camera_alt_outlined, size: 16),
-                                label: const Text('Take Photo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: const Color(0xFF475569),
-                                  side: const BorderSide(color: Color(0xFFCBD5E1)),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  padding: const EdgeInsets.symmetric(vertical: 10),
-                                ),
-                              ),
-                            ),
-                          ],
+                      // Transfer Reference (Optional)
+                      TextFormField(
+                        controller: _paymentReferenceController,
+                        decoration: const InputDecoration(
+                          labelText: 'Transfer Reference / Session ID (Optional)',
+                          hintText: 'e.g. NIP/20261120/0048291',
+                          border: OutlineInputBorder(),
+                          filled: true,
+                          fillColor: Colors.white,
                         ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Proof of Payment Upload Box
+                      ..._buildImageUploadField(
+                        title: 'Upload Service Fee Payment Receipt *',
+                        uploadingText: 'Uploading payment receipt...',
+                        defaultAttachedText: 'Payment Receipt Attached',
+                        attachButtonLabel: 'Attach Receipt',
+                        attachIcon: Icons.receipt_long_outlined,
+                        isUploading: _uploadingProof,
+                        uploadedUrl: _proofUrl,
+                        uploadedFileName: _proofFileName,
+                        onPick: _pickProofDocument,
+                        onClear: () => setState(() {
+                          _proofUrl = null;
+                          _proofFileName = null;
+                        }),
+                      ),
                     ],
                   ),
                 ),
@@ -1085,16 +1326,16 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                 width: double.infinity,
                 height: 48,
                 child: ElevatedButton(
-                  onPressed: _isLoading ? null : _submitLease,
+                  onPressed: (_isLoading || _uploadingProof || _uploadingSignature) ? null : _submitLease,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: AppTheme.brandCobalt,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: _isLoading
                       ? const CircularProgressIndicator(color: Colors.white)
                       : Text(
-                          _selectedMode == 1 ? 'Submit Legal Drafting Request' : 'Create Lease Agreement',
+                          effectiveMode == 1 ? 'Submit Legal Drafting Request' : 'Create Lease Agreement',
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                 ),
@@ -1104,5 +1345,104 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
         ),
       ),
     );
+  }
+
+  List<Widget> _buildImageUploadField({
+    required String title,
+    required String uploadingText,
+    required String defaultAttachedText,
+    required String attachButtonLabel,
+    required IconData attachIcon,
+    required bool isUploading,
+    required String? uploadedUrl,
+    required String? uploadedFileName,
+    required ValueChanged<ImageSource> onPick,
+    required VoidCallback onClear,
+  }) {
+    return [
+      Text(
+        title,
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+      ),
+      const SizedBox(height: 6),
+      if (isUploading)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                uploadingText,
+                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              ),
+            ],
+          ),
+        )
+      else if (uploadedUrl != null)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF0FDF4),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFBBF7D0)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  uploadedFileName ?? defaultAttachedText,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded, size: 16, color: Color(0xFFEF4444)),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: onClear,
+              ),
+            ],
+          ),
+        )
+      else
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => onPick(ImageSource.gallery),
+                icon: Icon(attachIcon, size: 16),
+                label: Text(attachButtonLabel, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.brandCobalt,
+                  side: const BorderSide(color: Color(0xFFBFDBFE)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => onPick(ImageSource.camera),
+                icon: const Icon(Icons.camera_alt_outlined, size: 16),
+                label: const Text('Take Photo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF475569),
+                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+          ],
+        ),
+    ];
   }
 }

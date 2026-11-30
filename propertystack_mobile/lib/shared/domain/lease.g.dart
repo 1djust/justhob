@@ -20,7 +20,12 @@ _$LeaseImpl _$$LeaseImplFromJson(Map<String, dynamic> json) => _$LeaseImpl(
       rejectionReason: json['rejectionReason'] as String?,
       signatureUrl: json['signatureUrl'] as String?,
       managerSignature: json['managerSignature'] as String?,
+      landlordSignature: json['landlordSignature'] as String?,
+      landlordSignedAt: json['landlordSignedAt'] == null
+          ? null
+          : DateTime.parse(json['landlordSignedAt'] as String),
       legalDocUrl: json['legalDocUrl'] as String?,
+      executedDocUrl: json['executedDocUrl'] as String?,
       property: json['property'] == null
           ? null
           : Property.fromJson(json['property'] as Map<String, dynamic>),
@@ -45,7 +50,10 @@ Map<String, dynamic> _$$LeaseImplToJson(_$LeaseImpl instance) =>
       'rejectionReason': instance.rejectionReason,
       'signatureUrl': instance.signatureUrl,
       'managerSignature': instance.managerSignature,
+      'landlordSignature': instance.landlordSignature,
+      'landlordSignedAt': instance.landlordSignedAt?.toIso8601String(),
       'legalDocUrl': instance.legalDocUrl,
+      'executedDocUrl': instance.executedDocUrl,
       'property': instance.property,
       'paymentInfo': instance.paymentInfo,
       'renewalOffers': instance.renewalOffers,

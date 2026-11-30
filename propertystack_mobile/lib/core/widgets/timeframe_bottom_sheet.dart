@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class TimeframeBottomSheet extends StatefulWidget {
   final String selectedTimeframe;
@@ -81,7 +82,7 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.brandNavy,
                   letterSpacing: -0.4,
                 ),
               ),
@@ -95,7 +96,7 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF2563EB),
+                    color: AppTheme.brandCobalt,
                   ),
                 ),
               ),
@@ -122,7 +123,7 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
                       color: isSelected ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFE2E8F0),
+                        color: isSelected ? AppTheme.brandCobalt : const Color(0xFFE2E8F0),
                         width: isSelected ? 1.5 : 1.0,
                       ),
                     ),
@@ -132,7 +133,7 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFE2E8F0),
+                            color: isSelected ? AppTheme.brandCobalt : const Color(0xFFE2E8F0),
                             shape: BoxShape.circle,
                           ),
                           alignment: Alignment.center,
@@ -152,7 +153,7 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
-                                  color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF0F172A),
+                                  color: isSelected ? AppTheme.brandCobalt : AppTheme.brandNavy,
                                 ),
                               ),
                               const SizedBox(height: 2),

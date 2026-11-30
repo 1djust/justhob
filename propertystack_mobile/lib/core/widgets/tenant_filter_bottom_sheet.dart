@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class TenantFilterResult {
   final String type;
@@ -91,7 +92,7 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.brandNavy,
                   letterSpacing: -0.4,
                 ),
               ),
@@ -146,7 +147,7 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
+                            color: AppTheme.brandNavy,
                           ),
                         ),
                         Icon(
@@ -194,13 +195,13 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                    color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF334155),
+                                    color: isSelected ? AppTheme.brandCobalt : const Color(0xFF334155),
                                   ),
                                 ),
                                 if (isSelected)
                                   const Icon(
                                     Icons.check_rounded,
-                                    color: Color(0xFF2563EB),
+                                    color: AppTheme.brandCobalt,
                                     size: 18,
                                   ),
                               ],
@@ -258,7 +259,7 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
+                            color: AppTheme.brandNavy,
                           ),
                         ),
                         Icon(
@@ -307,7 +308,7 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                                     style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                      color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF334155),
+                                      color: isSelected ? AppTheme.brandCobalt : const Color(0xFF334155),
                                     ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -316,7 +317,7 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                                 if (isSelected)
                                   const Icon(
                                     Icons.check_rounded,
-                                    color: Color(0xFF2563EB),
+                                    color: AppTheme.brandCobalt,
                                     size: 18,
                                   ),
                               ],
@@ -345,7 +346,7 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2563EB), // Vibrant Primary Blue
+                backgroundColor: AppTheme.brandCobalt, // Vibrant Primary Blue
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),

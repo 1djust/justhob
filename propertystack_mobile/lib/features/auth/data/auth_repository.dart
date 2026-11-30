@@ -221,6 +221,8 @@ class AuthRepository {
 
   Future<User?> onboardManager({
     required String workspaceName,
+    required String address,
+    required String occupation,
     String? bankCode,
     String? accountNumber,
     String? accountName,
@@ -229,6 +231,8 @@ class AuthRepository {
     try {
       final response = await _apiClient.dio.post('/auth/onboard-manager', data: {
         'workspaceName': workspaceName.trim(),
+        'address': address.trim(),
+        'occupation': occupation.trim(),
         if (bankCode != null && bankCode.isNotEmpty) 'bankCode': bankCode.trim(),
         if (accountNumber != null && accountNumber.isNotEmpty) 'accountNumber': accountNumber.trim(),
         if (accountName != null && accountName.isNotEmpty) 'accountName': accountName.trim(),
@@ -247,6 +251,30 @@ class AuthRepository {
       );
     } catch (e) {
       throw Exception('Failed to complete onboarding: ${e.toString()}');
+    }
+  }
+
+  Future<User?> completeProfile({
+    required String address,
+    required String occupation,
+  }) async {
+    try {
+      final response = await _apiClient.dio.post('/auth/complete-profile', data: {
+        'address': address.trim(),
+        'occupation': occupation.trim(),
+      });
+
+      if (response.statusCode == 200 && response.data['user'] != null) {
+        return User.fromJson(response.data['user']);
+      }
+      return null;
+    } on DioException catch (e) {
+      debugPrint('Caught completeProfile error: $e');
+      throw Exception(
+        _extractDioErrorMessage(e, defaultError: 'Failed to update profile.'),
+      );
+    } catch (e) {
+      throw Exception('Failed to update profile: ${e.toString()}');
     }
   }
 
@@ -273,30 +301,45 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
-    // Clear locally first so that the user's session is invalidated immediately
-    _apiClient.inMemoryToken = null;
-    try {
-      await _apiClient.storage.delete(key: 'access_token');
-      await _apiClient.cookieJar.deleteAll();
-    } catch (e) {
-      debugPrint('[AuthRepository] Local cleanup error: $e');
+    // Capture active token BEFORE clearing local storage so the server can revoke it
+    String? tokenToRevoke = _apiClient.inMemoryToken;
+    if (tokenToRevoke == null) {
+      try {
+        tokenToRevoke = await _apiClient.storage.read(key: 'access_token');
+      } catch (e) {
+        debugPrint('[AuthRepository] Token read error during logout: $e');
+      }
     }
 
-    // Invalidate session on server
-    try {
-      await _apiClient.dio.post(
-        '/auth/logout',
-        options: Options(receiveTimeout: const Duration(seconds: 3), sendTimeout: const Duration(seconds: 3)),
-      );
-    } catch (e) {
-      debugPrint('[AuthRepository] logout API error: $e');
+    // Clear locally immediately so session is invalidated even if offline
+    await _apiClient.clearSession();
+
+    // Invalidate session on server using the captured token
+    if (tokenToRevoke != null && tokenToRevoke.isNotEmpty) {
+      try {
+        await _apiClient.dio.post(
+          '/auth/logout',
+          options: Options(
+            headers: {'Authorization': 'Bearer $tokenToRevoke'},
+            receiveTimeout: const Duration(seconds: 3),
+            sendTimeout: const Duration(seconds: 3),
+          ),
+        );
+      } catch (e) {
+        debugPrint('[AuthRepository] logout API error: $e');
+      }
     }
   }
 
-  Future<User?> changePassword(String newPassword) async {
+  Future<User?> changePassword(
+    String newPassword, {
+    String? currentPassword,
+  }) async {
     try {
       final response = await _apiClient.dio.post('/auth/change-password', data: {
         'newPassword': newPassword,
+        if (currentPassword != null && currentPassword.isNotEmpty)
+          'currentPassword': currentPassword,
       });
       if (response.statusCode == 200 && response.data['access_token'] != null) {
         try {

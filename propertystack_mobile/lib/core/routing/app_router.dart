@@ -6,6 +6,7 @@ import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/change_password_screen.dart';
 import '../../features/auth/presentation/auth_notifier.dart';
 import '../../features/auth/presentation/manager_onboarding_screen.dart';
+import '../../features/auth/presentation/complete_profile_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/home/presentation/notifications_screen.dart';
 import '../../features/payments/presentation/payments_screen.dart';
@@ -112,6 +113,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isLandlordPath = state.matchedLocation.startsWith('/landlord');
 
       if (isLandlord) {
+        final needsProfile =
+            (authStateValue.address == null || authStateValue.address!.trim().isEmpty) ||
+            (authStateValue.occupation == null || authStateValue.occupation!.trim().isEmpty);
+        final isCompletingProfile = state.matchedLocation == '/complete-profile';
+
+        if (needsProfile) {
+          return isCompletingProfile ? null : '/complete-profile';
+        }
+        if (isCompletingProfile) {
+          return '/landlord';
+        }
+
         // Security/UX: Prevent pure Landlords from accessing manager-only routes
         if (!isManager && state.matchedLocation.startsWith('/landlord/owners')) {
           return '/landlord';
@@ -205,6 +218,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(key: ValueKey('login_screen')),
+      ),
+      GoRoute(
+        path: '/complete-profile',
+        builder: (context, state) => const CompleteProfileScreen(),
       ),
       GoRoute(
         path: '/register',

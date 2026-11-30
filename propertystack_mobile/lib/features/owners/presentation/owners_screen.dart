@@ -5,6 +5,7 @@ import '../../../../core/widgets/landlord_bottom_nav_bar.dart';
 import '../../../../core/widgets/header_action_icons.dart';
 import '../domain/owner_model.dart';
 import 'owners_notifier.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class OwnersScreen extends ConsumerStatefulWidget {
   const OwnersScreen({super.key});
@@ -55,7 +56,7 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                                 style: TextStyle(
                                   fontSize: 28,
                                   fontWeight: FontWeight.w900,
-                                  color: Color(0xFF0F172A),
+                                  color: AppTheme.brandNavy,
                                   letterSpacing: -0.8,
                                 ),
                               ),
@@ -130,7 +131,7 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                                   style: const TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w900,
-                                    color: Color(0xFF0F172A),
+                                    color: AppTheme.brandNavy,
                                   ),
                                 ),
                               ],
@@ -178,7 +179,7 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                                   style: const TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w900,
-                                    color: Color(0xFF0F172A),
+                                    color: AppTheme.brandNavy,
                                   ),
                                 ),
                               ],
@@ -194,7 +195,7 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 60.0),
                         child: Center(
-                          child: CircularProgressIndicator(color: Color(0xFF2563EB)),
+                          child: CircularProgressIndicator(color: AppTheme.brandCobalt),
                         ),
                       )
                     else if (ownersState.error != null && filteredOwners.isEmpty)
@@ -253,7 +254,7 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
       // Floating Action Button
       floatingActionButton: FloatingActionButton(
         onPressed: () => context.push('/landlord/owners/new'),
-        backgroundColor: const Color(0xFF2563EB),
+        backgroundColor: AppTheme.brandCobalt,
         elevation: 4,
         shape: const CircleBorder(),
         child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
@@ -269,7 +270,7 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
     Color avatarText;
     if (initialLetter == 'S') {
       avatarBg = const Color(0xFFEFF6FF);
-      avatarText = const Color(0xFF2563EB);
+      avatarText = AppTheme.brandCobalt;
     } else if (initialLetter == 'J') {
       avatarBg = const Color(0xFFFEF3C7);
       avatarText = const Color(0xFFD97706);
@@ -329,7 +330,7 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.brandNavy,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -389,11 +390,17 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  isConfigured ? 'Bank Configured' : 'Bank Pending',
+                  owner.pendingBankChange != null
+                      ? 'Change Pending'
+                      : (isConfigured ? 'Bank Configured' : 'Bank Pending'),
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: isConfigured ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                    color: owner.pendingBankChange != null
+                        ? const Color(0xFFD97706)
+                        : (isConfigured
+                            ? const Color(0xFF64748B)
+                            : const Color(0xFF94A3B8)),
                   ),
                 ),
               ],

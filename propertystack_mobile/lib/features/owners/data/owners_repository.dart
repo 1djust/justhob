@@ -17,7 +17,9 @@ class OwnersRepository {
 
       if (response.statusCode == 200) {
         final List<dynamic> list = response.data['owners'] ?? [];
-        return list.map((json) => OwnerModel.fromApiJson(json as Map<String, dynamic>)).toList();
+        return list
+            .map((json) => OwnerModel.fromApiJson(json as Map<String, dynamic>))
+            .toList();
       }
       return [];
     } on DioException catch (e) {
@@ -38,6 +40,8 @@ class OwnersRepository {
     String workspaceId, {
     required String name,
     required String email,
+    String? address,
+    String? occupation,
     String? password,
     String? payoutStrategy,
     String? bankCode,
@@ -50,6 +54,10 @@ class OwnersRepository {
         data: {
           'name': name,
           'email': email,
+          if (address != null && address.trim().isNotEmpty)
+            'address': address.trim(),
+          if (occupation != null && occupation.trim().isNotEmpty)
+            'occupation': occupation.trim(),
           if (password != null && password.isNotEmpty) 'password': password,
           if (payoutStrategy != null) 'payoutStrategy': payoutStrategy,
           if (bankCode != null) 'bankCode': bankCode,
@@ -61,7 +69,7 @@ class OwnersRepository {
       if (response.statusCode == 201 || response.statusCode == 200) {
         return {
           'owner': response.data['owner'],
-          'inviteLink': response.data['inviteLink'],
+          'inviteSent': response.data['inviteSent'] == true,
         };
       }
       throw Exception('Unexpected response code: ${response.statusCode}');
@@ -78,29 +86,42 @@ class OwnersRepository {
     }
   }
 
-  /// Update owner details (bank settlement, payout strategy)
-  Future<void> updateOwner(
+  /// Update owner details (profile metadata, bank settlement, payout strategy)
+  Future<Map<String, dynamic>> updateOwner(
     String workspaceId,
     String ownerId, {
+    String? name,
+    String? address,
+    String? occupation,
     String? payoutStrategy,
     String? bankCode,
     String? accountNumber,
     String? accountName,
+    String? reason,
   }) async {
     try {
       final response = await _apiClient.dio.put(
         '/workspaces/$workspaceId/owners/$ownerId',
         data: {
+          if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+          if (address != null) 'address': address.trim(),
+          if (occupation != null) 'occupation': occupation.trim(),
           if (payoutStrategy != null) 'payoutStrategy': payoutStrategy,
-          'bankCode': bankCode,
-          'accountNumber': accountNumber,
-          'accountName': accountName,
+          if (bankCode != null) 'bankCode': bankCode,
+          if (accountNumber != null) 'accountNumber': accountNumber,
+          if (accountName != null) 'accountName': accountName,
+          if (reason != null && reason.trim().isNotEmpty)
+            'reason': reason.trim(),
         },
       );
 
       if (response.statusCode != 200) {
         throw Exception('Failed to update owner settings.');
       }
+      if (response.data is Map<String, dynamic>) {
+        return response.data as Map<String, dynamic>;
+      }
+      return {'success': true, 'requiresApproval': false};
     } on DioException catch (e) {
       debugPrint('[OwnersRepository] updateOwner error: $e');
       String message = 'Failed to update owner settings.';

@@ -94,6 +94,8 @@ class MainApp extends ConsumerWidget {
       title: 'PropertyStack Tenant',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: ThemeMode.system,
       routerConfig: router,
     );
   }

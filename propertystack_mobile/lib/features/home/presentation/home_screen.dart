@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:printing/printing.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -458,7 +463,7 @@ class _LeaseCard extends StatelessWidget {
                   child: const Text(
                     'SETUP IN PROGRESS',
                     style: TextStyle(
-                      color: Color(0xFF2563EB),
+                      color: AppTheme.brandCobalt,
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.1,
@@ -475,7 +480,7 @@ class _LeaseCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
+                color: AppTheme.brandNavy,
                 letterSpacing: -0.4,
               ),
             ),
@@ -586,6 +591,7 @@ class _LeaseCard extends StatelessWidget {
 
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -598,11 +604,142 @@ class _LeaseCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if ((lease?.executedDocUrl as String?)?.isNotEmpty == true ||
+                  (lease?.legalDocUrl as String?)?.isNotEmpty == true)
+                TextButton.icon(
+                  onPressed: () {
+                    final docUrl = (lease?.executedDocUrl as String?)?.isNotEmpty == true
+                        ? lease!.executedDocUrl as String
+                        : lease!.legalDocUrl as String;
+                    _openAgreementInApp(
+                      context,
+                      docUrl: docUrl,
+                      title: '${property?.name ?? 'Lease'} — Final Agreement',
+                    );
+                  },
+                  icon: const Icon(Icons.description_outlined, size: 16),
+                  label: const Text(
+                    'View Agreement',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.white.withAlpha(38),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
             ],
           ),
         ],
       ),
     );
+  }
+
+  void _openAgreementInApp(
+    BuildContext context, {
+    required String docUrl,
+    required String title,
+  }) async {
+    final raw = docUrl.trim();
+    if (raw.isEmpty) return;
+    final lower = raw.split('?').first.toLowerCase();
+    final isPdf = raw.startsWith('data:application/pdf') || lower.endsWith('.pdf');
+    final isImage = raw.startsWith('data:image/') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp');
+
+    if (isPdf || isImage) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (viewerCtx) => Scaffold(
+            backgroundColor: const Color(0xFF09090B),
+            appBar: AppBar(
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                onPressed: () => Navigator.of(viewerCtx).pop(),
+              ),
+              title: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+              backgroundColor: const Color(0xFF09090B),
+              foregroundColor: Colors.white,
+              iconTheme: const IconThemeData(color: Colors.white),
+              actionsIconTheme: const IconThemeData(color: Colors.white),
+              elevation: 0,
+              actions: [
+                if (raw.startsWith('http'))
+                  IconButton(
+                    icon: const Icon(Icons.download_rounded, color: Colors.white),
+                    tooltip: 'Download / Open Externally',
+                    onPressed: () async {
+                      final uri = Uri.parse(raw);
+                      if (await canLaunchUrl(uri)) {
+                        await launchUrl(uri, mode: LaunchMode.externalApplication);
+                      }
+                    },
+                  ),
+              ],
+            ),
+            body: isPdf
+                ? PdfPreview(
+                    canChangePageFormat: false,
+                    canChangeOrientation: false,
+                    canDebug: false,
+                    pdfPreviewPageDecoration: const BoxDecoration(color: Colors.white),
+                    build: (_) async {
+                      if (raw.startsWith('data:application/pdf')) {
+                        final commaIdx = raw.indexOf(',');
+                        return base64Decode(
+                            commaIdx != -1 ? raw.substring(commaIdx + 1) : raw);
+                      }
+                      final res = await Dio().get<List<int>>(
+                        raw,
+                        options: Options(responseType: ResponseType.bytes),
+                      );
+                      return Uint8List.fromList(res.data ?? const []);
+                    },
+                  )
+                : Center(
+                    child: InteractiveViewer(
+                      minScale: 0.5,
+                      maxScale: 4.0,
+                      child: raw.startsWith('data:image/')
+                          ? Image.memory(
+                              base64Decode(
+                                  raw.contains(',') ? raw.split(',').last : raw),
+                              fit: BoxFit.contain,
+                            )
+                          : Image.network(
+                              raw,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => const Text(
+                                'Unable to load agreement image',
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                            ),
+                    ),
+                  ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final uri = Uri.tryParse(raw);
+    if (uri != null && await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 }
 
@@ -835,8 +972,6 @@ class _DashboardPaymentAccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDirect = paymentInfo.payoutStrategy == 'DIRECT_TO_LANDLORD';
-
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -919,24 +1054,27 @@ class _DashboardPaymentAccountCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: isDirect ? Colors.teal.withAlpha(25) : Colors.amber.withAlpha(25),
+              color: AppTheme.brandSkyTint,
               borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppTheme.brandSkyBorder),
             ),
-            child: Row(
+            child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  isDirect ? Icons.person_pin_rounded : Icons.business_center_rounded,
+                  Icons.verified_user_outlined,
                   size: 16,
-                  color: isDirect ? Colors.teal.shade700 : Colors.amber.shade700,
+                  color: AppTheme.brandCobalt,
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  isDirect ? 'Pay directly to Landlord' : 'Pay to Property Manager',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isDirect ? Colors.teal.shade800 : Colors.amber.shade800,
+                SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Verified Rent Payment Account · Confirmed by Property Manager',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.brandNavy,
+                    ),
                   ),
                 ),
               ],

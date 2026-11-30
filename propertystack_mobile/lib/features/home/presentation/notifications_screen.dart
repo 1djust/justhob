@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'notifications_notifier.dart';
 import '../../../shared/domain/notification.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -35,7 +36,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             _buildHeader(),
             Expanded(
               child: notificationsAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFF2563EB))),
+                loading: () => const Center(child: CircularProgressIndicator(color: AppTheme.brandCobalt)),
                 error: (e, _) => Padding(
                   padding: const EdgeInsets.all(24.0),
                   child: Center(
@@ -73,7 +74,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             },
             icon: const Icon(
               Icons.arrow_back_ios_new_rounded,
-              color: Color(0xFF0F172A),
+              color: AppTheme.brandNavy,
               size: 20,
             ),
           ),
@@ -87,7 +88,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w900,
-                    color: Color(0xFF0F172A),
+                    color: AppTheme.brandNavy,
                     letterSpacing: -0.5,
                   ),
                 ),
@@ -110,7 +111,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF2563EB),
+                color: AppTheme.brandCobalt,
               ),
             ),
           ),
@@ -134,7 +135,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               child: const Icon(
                 Icons.notifications_off_outlined,
                 size: 48,
-                color: Color(0xFF2563EB),
+                color: AppTheme.brandCobalt,
               ),
             ),
             const SizedBox(height: 16),
@@ -143,7 +144,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
+                color: AppTheme.brandNavy,
               ),
             ),
             const SizedBox(height: 8),
@@ -175,7 +176,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     return RefreshIndicator(
       onRefresh: () =>
           ref.read(notificationsProvider.notifier).fetchNotifications(),
-      color: const Color(0xFF2563EB),
+      color: AppTheme.brandCobalt,
       child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         children: [
@@ -311,7 +312,7 @@ class _NotificationCard extends StatelessWidget {
                               fontWeight: item.isRead
                                   ? FontWeight.w600
                                   : FontWeight.w800,
-                              color: const Color(0xFF0F172A),
+                              color: AppTheme.brandNavy,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -349,7 +350,7 @@ class _NotificationCard extends StatelessWidget {
                   height: 8,
                   margin: const EdgeInsets.only(top: 4),
                   decoration: const BoxDecoration(
-                    color: Color(0xFF2563EB),
+                    color: AppTheme.brandCobalt,
                     shape: BoxShape.circle,
                   ),
                 ),

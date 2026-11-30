@@ -249,6 +249,60 @@ class TenantsRepository {
     }
   }
 
+  /// Fetch shared legal drafting escrow bank details
+  Future<Map<String, dynamic>> getLegalDraftingConfig(String workspaceId) async {
+    try {
+      final response = await _apiClient.dio.get(
+        '/workspaces/$workspaceId/tenants/legal-drafting-config',
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      debugPrint('[TenantsRepository] getLegalDraftingConfig error: $e');
+      throw Exception(_parseErrorMessage(e));
+    } catch (e) {
+      throw Exception('Failed to load legal drafting config: ${e.toString()}');
+    }
+  }
+
+  /// Upload an image (e.g. payment proof) to Supabase Storage via presigned URL
+  Future<String> uploadImageToStorage({
+    required Uint8List bytes,
+    required String fileName,
+    String contentType = 'image/jpeg',
+  }) async {
+    try {
+      final presignRes = await _apiClient.dio.post(
+        '/uploads/presigned-url',
+        data: {
+          'fileName': fileName,
+          'contentType': contentType,
+          'bucket': 'uploads',
+        },
+      );
+      final data = presignRes.data as Map<String, dynamic>;
+      final signedUrl = data['signedUrl'] as String;
+      final publicUrl = data['publicUrl'] as String;
+
+      final uploadDio = Dio();
+      await uploadDio.put(
+        signedUrl,
+        data: Stream.fromIterable([bytes]),
+        options: Options(
+          headers: {
+            'Content-Type': contentType,
+            'Content-Length': bytes.length,
+          },
+        ),
+      );
+      return publicUrl;
+    } on DioException catch (e) {
+      debugPrint('[TenantsRepository] uploadImageToStorage error: $e');
+      throw Exception(_parseErrorMessage(e));
+    } catch (e) {
+      throw Exception('Failed to upload image: ${e.toString()}');
+    }
+  }
+
   /// Submit a legal lease drafting request for PropertyStack legal team
   Future<Map<String, dynamic>> requestLegalLease(
     String workspaceId,
@@ -263,7 +317,13 @@ class TenantsRepository {
     required String tenantAddress,
     required String landlordName,
     required String landlordAddress,
+    String? landlordOccupation,
+    String? managerAddress,
+    String? managerOccupation,
+    String? managerSignatureUrl,
+    String? peculiarClauses,
     required String proofUrl,
+    String? paymentReference,
   }) async {
     try {
       final response = await _apiClient.dio.post(
@@ -279,7 +339,19 @@ class TenantsRepository {
           'tenantAddress': tenantAddress,
           'landlordName': landlordName,
           'landlordAddress': landlordAddress,
+          if (landlordOccupation != null && landlordOccupation.trim().isNotEmpty)
+            'landlordOccupation': landlordOccupation.trim(),
+          if (managerAddress != null && managerAddress.trim().isNotEmpty)
+            'managerAddress': managerAddress.trim(),
+          if (managerOccupation != null && managerOccupation.trim().isNotEmpty)
+            'managerOccupation': managerOccupation.trim(),
+          if (managerSignatureUrl != null && managerSignatureUrl.trim().isNotEmpty)
+            'managerSignatureUrl': managerSignatureUrl.trim(),
+          if (peculiarClauses != null && peculiarClauses.trim().isNotEmpty)
+            'peculiarClauses': peculiarClauses.trim(),
           'proofUrl': proofUrl,
+          if (paymentReference != null && paymentReference.trim().isNotEmpty)
+            'paymentReference': paymentReference.trim(),
         },
       );
       return response.data as Map<String, dynamic>;
@@ -288,6 +360,61 @@ class TenantsRepository {
       throw Exception(_parseErrorMessage(e));
     } catch (e) {
       throw Exception('Failed to submit legal lease request: ${e.toString()}');
+    }
+  }
+
+  /// Cancel a pending legal lease drafting request to unblock the tenant
+  Future<void> cancelLegalLeaseRequest(
+    String workspaceId,
+    String tenantId,
+    String leaseId,
+  ) async {
+    try {
+      await _apiClient.dio.post(
+        '/workspaces/$workspaceId/tenants/$tenantId/leases/$leaseId/cancel-legal-request',
+      );
+    } on DioException catch (e) {
+      debugPrint('[TenantsRepository] cancelLegalLeaseRequest error: $e');
+      throw Exception(_parseErrorMessage(e));
+    } catch (e) {
+      throw Exception('Failed to cancel legal lease request: ${e.toString()}');
+    }
+  }
+
+  /// Manager reviews and sends the locked legal draft to the landlord/tenant for digital signature
+  Future<void> sendLegalAgreementToTenant(
+    String workspaceId,
+    String tenantId,
+    String leaseId,
+  ) async {
+    try {
+      await _apiClient.dio.post(
+        '/workspaces/$workspaceId/tenants/$tenantId/leases/$leaseId/send-legal-agreement',
+      );
+    } on DioException catch (e) {
+      debugPrint('[TenantsRepository] sendLegalAgreementToTenant error: $e');
+      throw Exception(_parseErrorMessage(e));
+    } catch (e) {
+      throw Exception('Failed to send legal agreement: ${e.toString()}');
+    }
+  }
+
+  /// Landlord signs a lease awaiting landlord signature, then forwards it to the tenant
+  Future<void> landlordSignLease(
+    String workspaceId,
+    String leaseId, {
+    required String signatureUrl,
+  }) async {
+    try {
+      await _apiClient.dio.post(
+        '/workspaces/$workspaceId/leases/$leaseId/landlord-sign',
+        data: {'signatureUrl': signatureUrl},
+      );
+    } on DioException catch (e) {
+      debugPrint('[TenantsRepository] landlordSignLease error: $e');
+      throw Exception(_parseErrorMessage(e));
+    } catch (e) {
+      throw Exception('Failed to sign lease agreement: ${e.toString()}');
     }
   }
 

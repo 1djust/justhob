@@ -202,6 +202,7 @@ class TenantRepository {
     String leaseId,
     String signatureUrl, {
     String? passportPhotoUrl,
+    String? signedDocUrl,
   }) async {
     await _apiClient.dio.post(
       '/tenant/leases/$leaseId/approve',
@@ -209,6 +210,8 @@ class TenantRepository {
         'signatureUrl': signatureUrl,
         if (passportPhotoUrl != null && passportPhotoUrl.isNotEmpty)
           'passportPhotoUrl': passportPhotoUrl,
+        if (signedDocUrl != null && signedDocUrl.isNotEmpty)
+          'signedDocUrl': signedDocUrl,
       },
     );
   }

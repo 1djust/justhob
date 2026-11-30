@@ -52,7 +52,7 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Biometric authentication turned off. You can now use your login credentials.'),
-          backgroundColor: Color(0xFF0F172A),
+          backgroundColor: AppTheme.brandNavy,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -93,7 +93,7 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
                       color: const Color(0xFFEFF6FF),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.fingerprint_rounded, color: Color(0xFF2563EB), size: 26),
+                    child: const Icon(Icons.fingerprint_rounded, color: AppTheme.brandCobalt, size: 26),
                   ),
                   const SizedBox(width: 14),
                   const Expanded(
@@ -102,7 +102,7 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
                       children: [
                         Text(
                           'Enable Biometrics',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
                         ),
                         Text(
                           'Fast & secure login',
@@ -188,7 +188,7 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
                           }
                         },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: AppTheme.brandCobalt,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: isVerifying
@@ -257,7 +257,7 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
                 subtitle: const Text('Use fingerprint or FaceID for fast & secure sign in.', style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
                 value: _biometricEnabled,
                 onChanged: _toggleBiometric,
-                activeTrackColor: const Color(0xFF2563EB),
+                activeTrackColor: AppTheme.brandCobalt,
                 secondary: const Icon(Icons.fingerprint_rounded, color: AppTheme.textPrimary),
               )
             else

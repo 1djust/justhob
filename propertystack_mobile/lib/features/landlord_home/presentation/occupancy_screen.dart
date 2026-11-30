@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../properties/presentation/properties_notifier.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class OccupancyScreen extends ConsumerWidget {
   const OccupancyScreen({super.key});
@@ -16,7 +17,7 @@ class OccupancyScreen extends ConsumerWidget {
         backgroundColor: const Color(0xFFF8FAFC),
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.brandNavy),
           onPressed: () => context.pop(),
         ),
         title: const Text(
@@ -24,7 +25,7 @@ class OccupancyScreen extends ConsumerWidget {
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
-            color: Color(0xFF0F172A),
+            color: AppTheme.brandNavy,
           ),
         ),
         centerTitle: true,
@@ -32,7 +33,7 @@ class OccupancyScreen extends ConsumerWidget {
       body: SafeArea(
         child: propertiesAsync.when(
           loading: () => const Center(
-            child: CircularProgressIndicator(color: Color(0xFF2563EB)),
+            child: CircularProgressIndicator(color: AppTheme.brandCobalt),
           ),
           error: (err, _) => Center(
             child: Text('Error loading occupancy: $err', style: const TextStyle(color: Color(0xFFEF4444))),
@@ -61,14 +62,14 @@ class OccupancyScreen extends ConsumerWidget {
                     padding: const EdgeInsets.all(20.0),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [Color(0xFF1E3A8A), Color(0xFF2563EB)],
+                        colors: [Color(0xFF1E3A8A), AppTheme.brandCobalt],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF2563EB).withValues(alpha: 0.25),
+                          color: AppTheme.brandCobalt.withValues(alpha: 0.25),
                           blurRadius: 16,
                           offset: const Offset(0, 6),
                         ),
@@ -213,7 +214,7 @@ class OccupancyScreen extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.brandNavy,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -254,7 +255,7 @@ class OccupancyScreen extends ConsumerWidget {
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 alignment: Alignment.center,
-                                child: const Icon(Icons.apartment_rounded, color: Color(0xFF2563EB), size: 24),
+                                child: const Icon(Icons.apartment_rounded, color: AppTheme.brandCobalt, size: 24),
                               ),
                               const SizedBox(width: 14),
                               Expanded(
@@ -266,7 +267,7 @@ class OccupancyScreen extends ConsumerWidget {
                                       style: const TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.w800,
-                                        color: Color(0xFF0F172A),
+                                        color: AppTheme.brandNavy,
                                       ),
                                     ),
                                     const SizedBox(height: 4),

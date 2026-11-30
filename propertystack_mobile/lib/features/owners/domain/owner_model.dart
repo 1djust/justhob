@@ -53,11 +53,53 @@ const Map<String, String> nigerianBankMap = {
   '51318': 'FairMoney Microfinance Bank',
 };
 
+class PendingBankChange {
+  final String id;
+  final String proposedBankCode;
+  final String proposedAccountNumber;
+  final String proposedAccountName;
+  final String? reason;
+  final String? createdAt;
+
+  const PendingBankChange({
+    required this.id,
+    required this.proposedBankCode,
+    required this.proposedAccountNumber,
+    required this.proposedAccountName,
+    this.reason,
+    this.createdAt,
+  });
+
+  factory PendingBankChange.fromJson(Map<String, dynamic> json) {
+    return PendingBankChange(
+      id: json['id'] as String? ?? '',
+      proposedBankCode: json['proposedBankCode'] as String? ?? '',
+      proposedAccountNumber: json['proposedAccountNumber'] as String? ?? '',
+      proposedAccountName: json['proposedAccountName'] as String? ?? '',
+      reason: json['reason'] as String?,
+      createdAt: json['createdAt'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'proposedBankCode': proposedBankCode,
+      'proposedAccountNumber': proposedAccountNumber,
+      'proposedAccountName': proposedAccountName,
+      'reason': reason,
+      'createdAt': createdAt,
+    };
+  }
+}
+
 class OwnerModel {
   final String id;
   final String name;
   final String email;
   final String? phone;
+  final String? address;
+  final String? occupation;
   final String? payoutStrategy;
   final String? bankCode;
   final String? accountNumber;
@@ -69,6 +111,8 @@ class OwnerModel {
   final List<OwnerPropertyInfo> assignedProperties;
   final String? memberId;
   final String? joinedAt;
+  final PendingBankChange? pendingBankChange;
+  final List<Map<String, dynamic>> bankChangeHistory;
   final String status; // 'PENDING', 'ACTIVE'
   final bool inviteAccepted;
 
@@ -79,6 +123,8 @@ class OwnerModel {
     required this.name,
     required this.email,
     this.phone,
+    this.address,
+    this.occupation,
     this.payoutStrategy,
     this.bankCode,
     this.accountNumber,
@@ -90,6 +136,8 @@ class OwnerModel {
     required this.assignedProperties,
     this.memberId,
     this.joinedAt,
+    this.pendingBankChange,
+    this.bankChangeHistory = const [],
     this.status = 'ACTIVE',
     this.inviteAccepted = true,
   });
@@ -99,6 +147,8 @@ class OwnerModel {
     String? name,
     String? email,
     String? phone,
+    String? address,
+    String? occupation,
     String? payoutStrategy,
     String? bankCode,
     String? accountNumber,
@@ -110,6 +160,9 @@ class OwnerModel {
     List<OwnerPropertyInfo>? assignedProperties,
     String? memberId,
     String? joinedAt,
+    PendingBankChange? pendingBankChange,
+    bool clearPendingBankChange = false,
+    List<Map<String, dynamic>>? bankChangeHistory,
     String? status,
     bool? inviteAccepted,
   }) {
@@ -118,6 +171,8 @@ class OwnerModel {
       name: name ?? this.name,
       email: email ?? this.email,
       phone: phone ?? this.phone,
+      address: address ?? this.address,
+      occupation: occupation ?? this.occupation,
       payoutStrategy: payoutStrategy ?? this.payoutStrategy,
       bankCode: bankCode ?? this.bankCode,
       accountNumber: accountNumber ?? this.accountNumber,
@@ -129,6 +184,10 @@ class OwnerModel {
       assignedProperties: assignedProperties ?? this.assignedProperties,
       memberId: memberId ?? this.memberId,
       joinedAt: joinedAt ?? this.joinedAt,
+      pendingBankChange: clearPendingBankChange
+          ? null
+          : (pendingBankChange ?? this.pendingBankChange),
+      bankChangeHistory: bankChangeHistory ?? this.bankChangeHistory,
       status: status ?? this.status,
       inviteAccepted: inviteAccepted ?? this.inviteAccepted,
     );
@@ -152,6 +211,8 @@ class OwnerModel {
       name: json['name'] as String? ?? '',
       email: json['email'] as String? ?? '',
       phone: json['phone'] as String?,
+      address: json['address'] as String?,
+      occupation: json['occupation'] as String?,
       payoutStrategy: pStrategy,
       bankCode: bCode,
       accountNumber: accNum,
@@ -166,6 +227,15 @@ class OwnerModel {
           [],
       memberId: json['memberId'] as String?,
       joinedAt: json['joinedAt'] as String?,
+      pendingBankChange: json['pendingBankChange'] is Map<String, dynamic>
+          ? PendingBankChange.fromJson(
+              json['pendingBankChange'] as Map<String, dynamic>,
+            )
+          : null,
+      bankChangeHistory: (json['bankChangeHistory'] as List<dynamic>?)
+              ?.whereType<Map<String, dynamic>>()
+              .toList() ??
+          const [],
       status: inviteStatus,
       inviteAccepted: isInviteAccepted,
     );
@@ -181,6 +251,8 @@ class OwnerModel {
       'name': name,
       'email': email,
       'phone': phone,
+      'address': address,
+      'occupation': occupation,
       'payoutStrategy': payoutStrategy,
       'bankCode': bankCode,
       'accountNumber': accountNumber,
@@ -192,6 +264,8 @@ class OwnerModel {
       'assignedProperties': assignedProperties.map((e) => e.toJson()).toList(),
       'memberId': memberId,
       'joinedAt': joinedAt,
+      'pendingBankChange': pendingBankChange?.toJson(),
+      'bankChangeHistory': bankChangeHistory,
       'status': status,
       'inviteAccepted': inviteAccepted,
     };

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/auth_notifier.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 void showMoreOptionsOverlay(BuildContext context, WidgetRef ref) {
   HapticFeedback.mediumImpact();
@@ -33,7 +34,7 @@ void showMoreOptionsOverlay(BuildContext context, WidgetRef ref) {
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
+                color: AppTheme.brandNavy,
               ),
             ),
             const SizedBox(height: 16),
@@ -53,7 +54,7 @@ void showMoreOptionsOverlay(BuildContext context, WidgetRef ref) {
                         context,
                         icon: Icons.people_outline_rounded,
                         label: 'Owners',
-                        color: const Color(0xFF2563EB),
+                        color: AppTheme.brandCobalt,
                         bgColor: const Color(0xFFEFF6FF),
                         onTap: () {
                           Navigator.pop(context);
@@ -87,7 +88,7 @@ void showMoreOptionsOverlay(BuildContext context, WidgetRef ref) {
                         context,
                         icon: Icons.account_balance_outlined,
                         label: 'Payout Info',
-                        color: const Color(0xFF2563EB),
+                        color: AppTheme.brandCobalt,
                         bgColor: const Color(0xFFEFF6FF),
                         onTap: () {
                           Navigator.pop(context);

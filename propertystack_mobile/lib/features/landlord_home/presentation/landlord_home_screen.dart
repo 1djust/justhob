@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +14,9 @@ import '../../../../core/services/update_service.dart';
 import '../../../../core/widgets/app_update_dialog.dart';
 import '../data/landlord_stats.dart';
 import 'landlord_home_notifier.dart';
+import 'widgets/bank_change_approval_card.dart';
+import '../../owners/presentation/bank_change_requests_notifier.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class LandlordHomeScreen extends ConsumerStatefulWidget {
   const LandlordHomeScreen({super.key});
@@ -57,6 +61,9 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                 onRefresh: () async {
                   await ref.read(authStateProvider.notifier).checkAuth();
                   ref.invalidate(landlordStatsProvider);
+                  await ref
+                      .read(bankChangeRequestsProvider.notifier)
+                      .loadRequests();
                 },
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -68,6 +75,8 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                       _buildHeader(context, userName: userName, isManager: isManager),
                       const SizedBox(height: 20),
 
+                      if (!isManager) const BankChangeApprovalCard(),
+
                       // 2. Timeframe Filter Dropdown
                       _buildTimeframeDropdown(context),
                       const SizedBox(height: 24),
@@ -77,7 +86,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                       const SizedBox(height: 24),
 
                       // 4. Next Payout & Cashflow Pipeline Card
-                      _buildPayoutPipelineCard(context, stats: stats, user: user),
+                      _buildPayoutPipelineCard(context, stats: stats, user: user, isManager: isManager),
                       const SizedBox(height: 28),
 
                       // 5. Action Needed Section
@@ -109,7 +118,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                 style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.brandNavy,
                   letterSpacing: -0.4,
                 ),
               ),
@@ -168,7 +177,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               'assets/icon/calendar.svg',
               width: 18,
               height: 18,
-              colorFilter: const ColorFilter.mode(Color(0xFF2563EB), BlendMode.srcIn),
+              colorFilter: const ColorFilter.mode(AppTheme.brandCobalt, BlendMode.srcIn),
             ),
             const SizedBox(width: 8),
             Text(
@@ -275,7 +284,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               style: TextStyle(
                 fontSize: isCurrency ? 22 : 26,
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
+                color: AppTheme.brandNavy,
                 letterSpacing: -0.5,
               ),
             ),
@@ -293,8 +302,13 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
     );
   }
 
-  /// Next Payout & Cashflow Pipeline Card (Concept 1)
-  Widget _buildPayoutPipelineCard(BuildContext context, {LandlordStats? stats, User? user}) {
+  /// Rent Payment Account & Cashflow Pipeline Card
+  Widget _buildPayoutPipelineCard(
+    BuildContext context, {
+    LandlordStats? stats,
+    User? user,
+    required bool isManager,
+  }) {
     final currencyFormatter = NumberFormat.currency(symbol: '₦', decimalDigits: 2);
     final grossRent = stats?.rentCollected ?? 0.0;
     // Typical property management commission is 10%
@@ -303,11 +317,9 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
 
     final bankCode = user?.bankCode;
     final accNum = user?.accountNumber;
+    final accName = user?.accountName;
     final hasBank = accNum != null && accNum.trim().isNotEmpty;
     final bankName = NigerianBanks.getBankName(bankCode);
-    final bankDisplay = hasBank
-        ? '${bankName != "N/A" ? bankName.split(" ").first : "Bank"} ••••${accNum.length >= 4 ? accNum.substring(accNum.length - 4) : accNum}'
-        : null;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -341,7 +353,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                     ),
                     child: const Icon(
                       Icons.account_balance_wallet_rounded,
-                      color: Color(0xFF2563EB),
+                      color: AppTheme.brandCobalt,
                       size: 18,
                     ),
                   ),
@@ -351,7 +363,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.brandNavy,
                       letterSpacing: -0.3,
                     ),
                   ),
@@ -376,7 +388,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      hasBank ? 'Auto-Disbursement' : 'Bank Not Linked',
+                      hasBank ? 'Rent Account Active' : 'Rent Account Pending',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -423,7 +435,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: grossRent > 0 ? const Color(0xFF2563EB) : const Color(0xFF94A3B8),
+                        color: grossRent > 0 ? AppTheme.brandCobalt : const Color(0xFF94A3B8),
                       ),
                     ),
                   ],
@@ -437,35 +449,147 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                     style: const TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w900,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.brandNavy,
                       letterSpacing: -0.8,
                     ),
                   ),
                 ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Icon(
-                      hasBank ? Icons.account_balance_rounded : Icons.add_circle_outline_rounded,
-                      size: 14,
-                      color: hasBank ? const Color(0xFF047857) : const Color(0xFF2563EB),
+                const SizedBox(height: 12),
+                if (isManager)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.brandSkyTint,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTheme.brandSkyBorder),
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        hasBank
-                            ? 'Payout to: $bankDisplay (${user?.accountName?.split(" ").first ?? "Landlord"})'
-                            : 'Link your bank account to receive automatic rent payouts',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: hasBank ? const Color(0xFF334155) : const Color(0xFF2563EB),
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.account_balance_rounded,
+                          size: 18,
+                          color: AppTheme.brandCobalt,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Rent payment bank accounts are managed per landlord in Owners → Landlord Settings.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.brandNavy,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  )
+                else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: hasBank ? AppTheme.brandSkyTint : Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: hasBank ? AppTheme.brandSkyBorder : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  child: hasBank
+                      ? Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: AppTheme.brandNavy,
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: const Icon(
+                                Icons.account_balance_rounded,
+                                color: Colors.white,
+                                size: 17,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'TENANT RENT PAYMENT ACCOUNT · BY MANAGER',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.4,
+                                      color: AppTheme.brandCobalt,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    accNum,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.5,
+                                      color: AppTheme.brandNavy,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${bankName != "N/A" ? bankName : "Bank"}${accName != null && accName.isNotEmpty ? " · $accName" : ""}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF475569),
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () {
+                                Clipboard.setData(ClipboardData(text: accNum));
+                                HapticFeedback.lightImpact();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Account number copied to clipboard'),
+                                    behavior: SnackBarBehavior.floating,
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(
+                                Icons.copy_rounded,
+                                size: 18,
+                                color: AppTheme.brandCobalt,
+                              ),
+                              tooltip: 'Copy account number',
+                            ),
+                          ],
+                        )
+                      : const Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 16,
+                              color: Color(0xFFB45309),
+                            ),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Your Property Manager has not set the rent payment bank account yet.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                 ),
               ],
             ),
@@ -485,7 +609,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                 _buildPipelineRow(
                   title: 'Gross Rent Collected',
                   amount: currencyFormatter.format(grossRent),
-                  amountColor: const Color(0xFF0F172A),
+                  amountColor: AppTheme.brandNavy,
                   prefixIcon: Icons.add_rounded,
                   prefixColor: const Color(0xFF16A34A),
                 ),
@@ -526,19 +650,23 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
             height: 46,
             child: ElevatedButton.icon(
               onPressed: () {
-                if (hasBank) {
-                  context.go('/landlord/payments');
+                if (isManager) {
+                  context.go('/landlord/owners');
                 } else {
-                  context.push('/profile');
+                  context.go('/landlord/payments');
                 }
               },
               icon: Icon(
-                hasBank ? Icons.receipt_long_rounded : Icons.account_balance_rounded,
+                isManager
+                    ? Icons.manage_accounts_rounded
+                    : Icons.receipt_long_rounded,
                 color: Colors.white,
                 size: 18,
               ),
               label: Text(
-                hasBank ? 'View Disbursement Ledger' : 'Configure Payout Bank Account',
+                isManager
+                    ? 'Manage Landlord Accounts'
+                    : 'View Payment Ledger',
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -546,7 +674,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                 ),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2563EB),
+                backgroundColor: AppTheme.brandCobalt,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -581,7 +709,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
-                color: isBold ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                color: isBold ? AppTheme.brandNavy : const Color(0xFF64748B),
               ),
             ),
           ],
@@ -612,7 +740,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF0F172A),
+            color: AppTheme.brandNavy,
           ),
         ),
         const SizedBox(height: 14),
@@ -677,7 +805,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    color: AppTheme.brandNavy,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -762,7 +890,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.brandNavy,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -848,7 +976,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.brandNavy,
                     ),
                   ),
                   const SizedBox(height: 2),

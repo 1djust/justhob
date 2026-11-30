@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 import 'more_options_overlay.dart';
 
 class LandlordBottomNavBar extends ConsumerWidget {
@@ -15,11 +16,16 @@ class LandlordBottomNavBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final surface = AppTheme.surfaceColor(context);
+    final border = AppTheme.hairlineBorder(context);
+    final activeColor = AppTheme.cobalt(context);
+    final inactiveColor = AppTheme.inkSecondary(context);
+
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: surface,
         border: Border(
-          top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
+          top: BorderSide(color: border, width: 1),
         ),
       ),
       child: BottomNavigationBar(
@@ -40,9 +46,9 @@ class LandlordBottomNavBar extends ConsumerWidget {
           }
         },
         type: BottomNavigationBarType.fixed,
-        backgroundColor: Colors.white,
-        selectedItemColor: const Color(0xFF2563EB),
-        unselectedItemColor: const Color(0xFF94A3B8),
+        backgroundColor: surface,
+        selectedItemColor: activeColor,
+        unselectedItemColor: inactiveColor,
         selectedFontSize: 12,
         unselectedFontSize: 12,
         selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600),
@@ -57,7 +63,7 @@ class LandlordBottomNavBar extends ConsumerWidget {
                 width: 22,
                 height: 22,
                 colorFilter: ColorFilter.mode(
-                  currentIndex == 0 ? const Color(0xFF2563EB) : const Color(0xFF94A3B8),
+                  currentIndex == 0 ? activeColor : inactiveColor,
                   BlendMode.srcIn,
                 ),
               ),
@@ -72,7 +78,7 @@ class LandlordBottomNavBar extends ConsumerWidget {
                 width: 22,
                 height: 22,
                 colorFilter: ColorFilter.mode(
-                  currentIndex == 1 ? const Color(0xFF2563EB) : const Color(0xFF94A3B8),
+                  currentIndex == 1 ? activeColor : inactiveColor,
                   BlendMode.srcIn,
                 ),
               ),
@@ -87,7 +93,7 @@ class LandlordBottomNavBar extends ConsumerWidget {
                 width: 22,
                 height: 22,
                 colorFilter: ColorFilter.mode(
-                  currentIndex == 2 ? const Color(0xFF2563EB) : const Color(0xFF94A3B8),
+                  currentIndex == 2 ? activeColor : inactiveColor,
                   BlendMode.srcIn,
                 ),
               ),
@@ -102,7 +108,7 @@ class LandlordBottomNavBar extends ConsumerWidget {
                 width: 22,
                 height: 22,
                 colorFilter: ColorFilter.mode(
-                  currentIndex == 3 ? const Color(0xFF2563EB) : const Color(0xFF94A3B8),
+                  currentIndex == 3 ? activeColor : inactiveColor,
                   BlendMode.srcIn,
                 ),
               ),
@@ -117,7 +123,7 @@ class LandlordBottomNavBar extends ConsumerWidget {
                 width: 22,
                 height: 22,
                 colorFilter: ColorFilter.mode(
-                  currentIndex == 4 ? const Color(0xFF2563EB) : const Color(0xFF94A3B8),
+                  currentIndex == 4 ? activeColor : inactiveColor,
                   BlendMode.srcIn,
                 ),
               ),

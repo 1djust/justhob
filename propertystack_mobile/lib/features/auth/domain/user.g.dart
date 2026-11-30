@@ -10,6 +10,9 @@ _$UserImpl _$$UserImplFromJson(Map<String, dynamic> json) => _$UserImpl(
       id: json['id'] as String,
       email: json['email'] as String,
       name: json['name'] as String?,
+      address: json['address'] as String?,
+      occupation: json['occupation'] as String?,
+      signatureUrl: json['signatureUrl'] as String?,
       workspaces: (json['workspaces'] as List<dynamic>?)
               ?.map((e) => WorkspaceMember.fromJson(e as Map<String, dynamic>))
               .toList() ??
@@ -29,6 +32,9 @@ Map<String, dynamic> _$$UserImplToJson(_$UserImpl instance) =>
       'id': instance.id,
       'email': instance.email,
       'name': instance.name,
+      'address': instance.address,
+      'occupation': instance.occupation,
+      'signatureUrl': instance.signatureUrl,
       'workspaces': instance.workspaces,
       'mustChangePassword': instance.mustChangePassword,
       'isOnboarded': instance.isOnboarded,

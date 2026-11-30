@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class PropertyFilterResult {
   final String category;
@@ -129,7 +130,7 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
+                    color: AppTheme.brandNavy,
                     letterSpacing: -0.4,
                   ),
                 ),
@@ -217,7 +218,7 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
                   );
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
+                  backgroundColor: AppTheme.brandCobalt,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
@@ -304,7 +305,7 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.brandNavy,
                     ),
                   ),
                   Icon(
@@ -346,13 +347,13 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                              color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF334155),
+                              color: isSelected ? AppTheme.brandCobalt : const Color(0xFF334155),
                             ),
                           ),
                           if (isSelected)
                             const Icon(
                               Icons.check_rounded,
-                              color: Color(0xFF2563EB),
+                              color: AppTheme.brandCobalt,
                               size: 18,
                             ),
                         ],

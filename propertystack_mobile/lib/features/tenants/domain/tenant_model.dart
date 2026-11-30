@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class TenantModel {
   final String id;
@@ -80,6 +81,8 @@ class TenantModel {
       final s = leaseStatus!.toUpperCase();
       return s == 'ACTIVE' ||
           s == 'PENDING_SIGNATURE' ||
+          s == 'PENDING_LANDLORD_SIGNATURE' ||
+          s == 'LANDLORD_SIGNED' ||
           s == 'PENDING_LEGAL_VERIFICATION' ||
           s == 'PENDING_LEGAL_UPLOAD' ||
           s == 'PENDING_RENEWAL';
@@ -118,10 +121,16 @@ class TenantModel {
     switch (leaseStatus) {
       case 'PENDING_SIGNATURE':
         return 'Pending Signature';
+      case 'PENDING_LANDLORD_SIGNATURE':
+        return 'Awaiting Landlord Signature';
+      case 'LANDLORD_SIGNED':
+        return 'Landlord Signed';
       case 'PENDING_LEGAL_VERIFICATION':
         return 'Pending Verification';
       case 'PENDING_LEGAL_UPLOAD':
-        return 'Pending Upload';
+        return (legalDocUrl != null && legalDocUrl!.isNotEmpty)
+            ? 'Draft Ready'
+            : 'Legal Drafting';
       case 'REJECTED':
         return 'Rejected';
       case 'PENDING_RENEWAL':
@@ -140,16 +149,18 @@ class TenantModel {
   Color get statusTextColor {
     switch (displayLeaseStatus.toLowerCase()) {
       case 'invited':
-        return const Color(0xFF2563EB); // Vibrant Blue
+        return AppTheme.brandCobalt; // Vibrant Blue
       case 'no lease':
       case 'unassigned':
         return const Color(0xFF64748B); // Slate Gray
       case 'pending signature':
+      case 'awaiting landlord signature':
+      case 'landlord signed':
       case 'pending renewal':
       case 'expiring':
         return const Color(0xFFD97706); // Amber
       case 'pending verification':
-        return const Color(0xFF2563EB); // Blue
+        return AppTheme.brandCobalt; // Blue
       case 'pending upload':
         return const Color(0xFF0284C7); // Sky
       case 'rejected':
@@ -172,6 +183,8 @@ class TenantModel {
       case 'unassigned':
         return const Color(0xFFF1F5F9); // Soft Slate Gray pill
       case 'pending signature':
+      case 'awaiting landlord signature':
+      case 'landlord signed':
       case 'pending renewal':
       case 'expiring':
         return const Color(0xFFFFFBEB); // Soft Amber

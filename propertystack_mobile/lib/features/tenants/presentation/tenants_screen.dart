@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/widgets/add_tenant_bottom_sheet.dart';
 import '../../../../core/widgets/tenant_filter_bottom_sheet.dart';
@@ -14,6 +17,7 @@ import '../data/tenants_repository.dart';
 import '../domain/tenant_model.dart';
 import 'tenants_notifier.dart';
 import '../../../../core/services/lifecycle_service.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class TenantsScreen extends ConsumerStatefulWidget {
   const TenantsScreen({super.key});
@@ -89,13 +93,13 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                       itemCount: filteredList.length,
                       separatorBuilder: (context, index) => const SizedBox(height: 16),
                       itemBuilder: (context, index) {
-                        return _buildTenantCard(context, filteredList[index], globalPartialPayments);
+                        return _buildTenantCard(context, filteredList[index], globalPartialPayments, isManager: isManager);
                       },
                     );
                   },
                   loading: () => const Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),
-                    child: Center(child: CircularProgressIndicator(color: Color(0xFF2563EB))),
+                    child: Center(child: CircularProgressIndicator(color: AppTheme.brandCobalt)),
                   ),
                   error: (err, stack) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 40),
@@ -159,7 +163,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                 style: const TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.brandNavy,
                   letterSpacing: -0.5,
                 ),
                 maxLines: 1,
@@ -188,7 +192,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             children: [
               // + Add Tenant button
               Material(
-                color: const Color(0xFF2563EB),
+                color: AppTheme.brandCobalt,
                 borderRadius: BorderRadius.circular(12),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
@@ -269,7 +273,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                   _searchQuery = val;
                 });
               },
-              style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
+              style: const TextStyle(fontSize: 14, color: AppTheme.brandNavy),
               decoration: const InputDecoration(
                 hintText: 'Search tenants...',
                 hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
@@ -315,8 +319,8 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             icon: Icon(
               Icons.tune_rounded,
               color: (_selectedTypeFilter != 'All Types' || _selectedLocationFilter != 'All')
-                  ? const Color(0xFF2563EB)
-                  : const Color(0xFF0F172A),
+                  ? AppTheme.brandCobalt
+                  : AppTheme.brandNavy,
               size: 20,
             ),
           ),
@@ -353,7 +357,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             ),
             child: const Icon(
               Icons.shield_outlined,
-              color: Color(0xFF2563EB),
+              color: AppTheme.brandCobalt,
               size: 20,
             ),
           ),
@@ -368,7 +372,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
+                    color: AppTheme.brandNavy,
                   ),
                 ),
                 SizedBox(height: 2),
@@ -387,7 +391,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
           Switch.adaptive(
             value: isEnabled,
             onChanged: (val) => _toggleGlobalPartialPayments(val),
-            activeColor: const Color(0xFF2563EB),
+            activeColor: AppTheme.brandCobalt,
             activeTrackColor: const Color(0xFFBFDBFE),
             inactiveThumbColor: const Color(0xFF94A3B8),
             inactiveTrackColor: const Color(0xFFE2E8F0),
@@ -429,7 +433,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
   }
 
   /// 4. Tenant Card Widget with all web parity features
-  Widget _buildTenantCard(BuildContext context, TenantModel tenant, bool globalPartialPayments) {
+  Widget _buildTenantCard(BuildContext context, TenantModel tenant, bool globalPartialPayments, {required bool isManager}) {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -475,7 +479,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             style: const TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A),
+                              color: AppTheme.brandNavy,
                               letterSpacing: -0.4,
                             ),
                             maxLines: 1,
@@ -499,9 +503,11 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        // ⋮ Actions Menu Button
-                        _buildActionsMenuButton(context, tenant),
+                        if (isManager || tenant.hasLease) ...[
+                          const SizedBox(width: 4),
+                          // ⋮ Actions Menu Button
+                          _buildActionsMenuButton(context, tenant, isManager: isManager),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -547,8 +553,8 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                           onTap: () => _sendMessage(tenant.phone),
                         ),
 
-                        // Assign Lease Button (Only available if the tenant does not already have an active or pending lease)
-                        if (tenant.canAssignLease)
+                        // Assign Lease Button (Manager only, and only if tenant has no active or pending lease)
+                        if (isManager && tenant.canAssignLease)
                           _buildActionChip(
                             icon: Icons.assignment_add,
                             label: 'Assign Lease',
@@ -573,16 +579,40 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             onTap: () => _showAgreementDialog(tenant),
                           ),
 
-                        // Upload Agreement Button (if lease is awaiting legal upload)
-                        if (tenant.leaseStatus == 'PENDING_LEGAL_UPLOAD' && tenant.leaseId != null)
+                        // Landlord Sign Agreement Button (when awaiting landlord signature)
+                        if (!isManager &&
+                            tenant.leaseStatus == 'PENDING_LANDLORD_SIGNATURE' &&
+                            tenant.leaseId != null)
                           _buildActionChip(
-                            icon: Icons.cloud_upload_outlined,
-                            label: 'Upload Agreement',
-                            onTap: () => _showUploadAgreementSheet(context, tenant),
+                            icon: Icons.draw_outlined,
+                            label: 'Sign Agreement',
+                            onTap: () => _showLandlordSignSheet(context, tenant),
                           ),
 
-                        // Resend Agreement Button (if lease is awaiting digital signature)
-                        if (tenant.leaseStatus == 'PENDING_SIGNATURE' && tenant.leaseId != null)
+                        // Send Legal Draft to Landlord (first) or to Tenant (after Landlord signs)
+                        if (isManager &&
+                            (tenant.leaseStatus == 'PENDING_LEGAL_UPLOAD' ||
+                                tenant.leaseStatus == 'LANDLORD_SIGNED') &&
+                            tenant.leaseId != null &&
+                            (tenant.legalDocUrl?.isNotEmpty ?? false))
+                          _buildActionChip(
+                            icon: Icons.send_rounded,
+                            label: tenant.leaseStatus == 'LANDLORD_SIGNED'
+                                ? 'Send to Tenant'
+                                : 'Send to Landlord',
+                            onTap: () => _confirmSendLegalToTenant(context, tenant),
+                          ),
+
+                        // Cancel Pending Legal Request Button (Manager only)
+                        if (isManager && tenant.leaseStatus == 'PENDING_LEGAL_VERIFICATION' && tenant.leaseId != null)
+                          _buildActionChip(
+                            icon: Icons.cancel_outlined,
+                            label: 'Cancel Request',
+                            onTap: () => _confirmCancelLegalRequest(context, tenant),
+                          ),
+
+                        // Resend Agreement Button (Manager only)
+                        if (isManager && tenant.leaseStatus == 'PENDING_SIGNATURE' && tenant.leaseId != null)
                           _buildActionChip(
                             icon: Icons.mark_email_read_outlined,
                             label: 'Resend Agreement',
@@ -684,7 +714,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                     onChanged: globalPartialPayments
                         ? null // Disabled when global is ON
                         : (val) => _toggleTenantPartialPayments(tenant, val),
-                    activeColor: const Color(0xFF2563EB),
+                    activeColor: AppTheme.brandCobalt,
                     activeTrackColor: const Color(0xFFBFDBFE),
                     inactiveThumbColor: const Color(0xFF94A3B8),
                     inactiveTrackColor: const Color(0xFFE2E8F0),
@@ -715,7 +745,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: const Color(0xFF2563EB), size: 14),
+            Icon(icon, color: AppTheme.brandCobalt, size: 14),
             const SizedBox(width: 5),
             Flexible(
               child: Text(
@@ -723,7 +753,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF2563EB),
+                  color: AppTheme.brandCobalt,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -736,7 +766,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
   }
 
   /// Actions Menu (⋮) Button
-  Widget _buildActionsMenuButton(BuildContext context, TenantModel tenant) {
+  Widget _buildActionsMenuButton(BuildContext context, TenantModel tenant, {required bool isManager}) {
     return SizedBox(
       width: 28,
       height: 28,
@@ -749,12 +779,13 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
         elevation: 8,
         onSelected: (value) => _handleMenuAction(context, tenant, value),
         itemBuilder: (context) => [
-          _buildMenuItem(
-            value: 'payment_settings',
-            icon: Icons.shield_outlined,
-            label: 'Payment Settings',
-          ),
-          if (tenant.canAssignLease)
+          if (isManager)
+            _buildMenuItem(
+              value: 'payment_settings',
+              icon: Icons.shield_outlined,
+              label: 'Payment Settings',
+            ),
+          if (isManager && tenant.canAssignLease)
             _buildMenuItem(
               value: 'assign_lease',
               icon: Icons.assignment_add,
@@ -766,37 +797,51 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
               icon: Icons.description_outlined,
               label: 'View Lease Agreement',
             ),
-          if (tenant.leaseStatus == 'PENDING_LEGAL_UPLOAD' && tenant.leaseId != null)
+          if (isManager &&
+              (tenant.leaseStatus == 'PENDING_LEGAL_UPLOAD' ||
+                  tenant.leaseStatus == 'LANDLORD_SIGNED') &&
+              tenant.leaseId != null &&
+              (tenant.legalDocUrl?.isNotEmpty ?? false))
             _buildMenuItem(
-              value: 'upload_agreement',
-              icon: Icons.cloud_upload_outlined,
-              label: 'Upload Final Agreement',
+              value: 'send_legal_to_tenant',
+              icon: Icons.send_rounded,
+              label: tenant.leaseStatus == 'LANDLORD_SIGNED'
+                  ? 'Send to Tenant'
+                  : 'Send to Landlord',
             ),
-          if (tenant.leaseStatus == 'PENDING_SIGNATURE' && tenant.leaseId != null)
+          if (isManager && tenant.leaseStatus == 'PENDING_LEGAL_VERIFICATION' && tenant.leaseId != null)
+            _buildMenuItem(
+              value: 'cancel_legal_request',
+              icon: Icons.cancel_outlined,
+              label: 'Cancel Legal Request',
+              isDestructive: true,
+            ),
+          if (isManager && tenant.leaseStatus == 'PENDING_SIGNATURE' && tenant.leaseId != null)
             _buildMenuItem(
               value: 'resend_agreement',
               icon: Icons.mark_email_read_outlined,
               label: 'Resend Agreement Email',
             ),
-          if (tenant.accountStatus == 'INVITED' || !tenant.inviteAccepted)
+          if (isManager && (tenant.accountStatus == 'INVITED' || !tenant.inviteAccepted))
             _buildMenuItem(
               value: 'resend_invite',
               icon: Icons.vpn_key_outlined,
               label: 'Resend Credentials',
             ),
-          if (tenant.hasActiveOrPendingLease && tenant.leaseId != null)
+          if (isManager && tenant.hasActiveOrPendingLease && tenant.leaseId != null)
             _buildMenuItem(
               value: 'end_tenancy',
               icon: Icons.block_rounded,
               label: 'End Tenancy',
               isDestructive: true,
             ),
-          _buildMenuItem(
-            value: 'delete',
-            icon: Icons.delete_outline_rounded,
-            label: 'Delete Tenant',
-            isDestructive: true,
-          ),
+          if (isManager)
+            _buildMenuItem(
+              value: 'delete',
+              icon: Icons.delete_outline_rounded,
+              label: 'Delete Tenant',
+              isDestructive: true,
+            ),
         ],
       ),
     );
@@ -851,6 +896,12 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
       case 'upload_agreement':
         _showUploadAgreementSheet(context, tenant);
         break;
+      case 'cancel_legal_request':
+        _confirmCancelLegalRequest(context, tenant);
+        break;
+      case 'send_legal_to_tenant':
+        _confirmSendLegalToTenant(context, tenant);
+        break;
       case 'resend_agreement':
         _resendAgreement(tenant);
         break;
@@ -869,7 +920,211 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
     }
   }
 
+  Future<void> _showLandlordSignSheet(BuildContext context, TenantModel tenant) async {
+    final workspaceId = ref.read(activeWorkspaceIdProvider);
+    final leaseId = tenant.leaseId;
+    if (workspaceId == null || leaseId == null) return;
+
+    final picker = ImagePicker();
+    String? signatureUrl;
+    String? fileName;
+    bool isUploading = false;
+    bool isSubmitting = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Future<void> pickSignature(ImageSource source) async {
+            try {
+              final XFile? file = await LifecycleService.wrapSystemPicker(
+                () => picker.pickImage(
+                  source: source,
+                  maxWidth: 1600,
+                  maxHeight: 1600,
+                  imageQuality: 85,
+                ),
+              );
+              if (file == null) return;
+              setSheetState(() => isUploading = true);
+              final bytes = await file.readAsBytes();
+              final lower = file.name.toLowerCase();
+              final isPng = lower.endsWith('.png');
+              final url = await ref.read(tenantsRepositoryProvider).uploadImageToStorage(
+                    bytes: bytes,
+                    fileName: (lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg'))
+                        ? file.name
+                        : '${file.name}.jpg',
+                    contentType: isPng ? 'image/png' : 'image/jpeg',
+                  );
+              if (ctx.mounted) {
+                setSheetState(() {
+                  signatureUrl = url;
+                  fileName = file.name;
+                  isUploading = false;
+                });
+              }
+            } catch (e) {
+              if (ctx.mounted) {
+                setSheetState(() => isUploading = false);
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(content: Text('Failed to upload signature: $e')),
+                );
+              }
+            }
+          }
+
+          return Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Text(
+                  'Upload Signed Agreement (${tenant.name})',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Upload the signed lease agreement document. Once uploaded, it will be returned to the Property Manager to forward to the tenant.',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+                ),
+                const SizedBox(height: 16),
+                if (isUploading)
+                  const Row(
+                    children: [
+                      SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                      SizedBox(width: 10),
+                      Text('Uploading signature...', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                    ],
+                  )
+                else if (signatureUrl != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            fileName ?? 'Signature Uploaded',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFEF4444)),
+                          onPressed: () => setSheetState(() {
+                            signatureUrl = null;
+                            fileName = null;
+                          }),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => pickSignature(ImageSource.gallery),
+                          icon: const Icon(Icons.draw_outlined, size: 16),
+                          label: const Text('Upload Signature'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => pickSignature(ImageSource.camera),
+                          icon: const Icon(Icons.camera_alt_outlined, size: 16),
+                          label: const Text('Take Photo'),
+                        ),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: (signatureUrl == null || isUploading || isSubmitting)
+                        ? null
+                        : () async {
+                            setSheetState(() => isSubmitting = true);
+                            try {
+                              await ref.read(tenantsRepositoryProvider).landlordSignLease(
+                                    workspaceId,
+                                    leaseId,
+                                    signatureUrl: signatureUrl!,
+                                  );
+                              ref.invalidate(tenantsProvider);
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Signed! Returned to Property Manager to send to the tenant.'),
+                                    backgroundColor: Color(0xFF16A34A),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (ctx.mounted) {
+                                setSheetState(() => isSubmitting = false);
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  SnackBar(
+                                    content: Text(e.toString().replaceFirst('Exception: ', '')),
+                                    backgroundColor: const Color(0xFFDC2626),
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.brandCobalt,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: isSubmitting
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text('Sign & Return to Manager', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _showAgreementDialog(TenantModel tenant) {
+    if (tenant.legalDocUrl != null && tenant.legalDocUrl!.trim().isNotEmpty) {
+      _viewAttachment(tenant);
+      return;
+    }
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -922,7 +1177,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             color: const Color(0xFFEFF6FF),
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: const Icon(Icons.description_outlined, color: Color(0xFF2563EB), size: 22),
+                          child: const Icon(Icons.description_outlined, color: AppTheme.brandCobalt, size: 22),
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -931,7 +1186,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             children: [
                               const Text(
                                 'Lease Agreement',
-                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
                               ),
                               Text(
                                 tenant.locationSubtitle,
@@ -984,7 +1239,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                                 const Text('Yearly Rent:', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
                                 Text(
                                   rentFormatted,
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
                                 ),
                               ],
                             ),
@@ -1043,7 +1298,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                                     SizedBox(height: 2),
                                     Text(
                                       'Verified Passport Photograph',
-                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
                                     ),
                                     SizedBox(height: 2),
                                     Text(
@@ -1059,33 +1314,37 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         const SizedBox(height: 16),
                       ],
 
-                      // Tenancy Agreement Terms Document Text
-                      const Text(
-                        'Tenancy Agreement Terms',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                      if (tenant.legalDocUrl != null && tenant.legalDocUrl!.trim().isNotEmpty) ...[
+                        _buildAttachedAgreementSection(tenant),
+                      ] else ...[
+                        // Tenancy Agreement Terms Document Text (only shown when no document file is attached)
+                        const Text(
+                          'Tenancy Agreement Terms',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
                         ),
-                        child: Text(
-                          (tenant.agreementText != null && tenant.agreementText!.trim().isNotEmpty)
-                              ? tenant.agreementText!
-                              : 'Standard lease agreement terms agreed by parties upon assignment.',
-                          style: const TextStyle(fontSize: 13, height: 1.5, color: Color(0xFF334155)),
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Text(
+                            (tenant.agreementText != null && tenant.agreementText!.trim().isNotEmpty)
+                                ? tenant.agreementText!
+                                : 'Standard lease agreement terms agreed by parties upon assignment.',
+                            style: const TextStyle(fontSize: 13, height: 1.5, color: Color(0xFF334155)),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
+                        const SizedBox(height: 16),
+                      ],
 
                       // Signatures Box
                       const Text(
                         'Digital Signatures',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -1105,7 +1364,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                                   const SizedBox(height: 6),
                                   Text(
                                     tenant.managerSignature ?? 'Authorized',
-                                    style: const TextStyle(fontSize: 15, fontStyle: FontStyle.italic, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                    style: const TextStyle(fontSize: 15, fontStyle: FontStyle.italic, fontWeight: FontWeight.w600, color: AppTheme.brandNavy),
                                   ),
                                 ],
                               ),
@@ -1165,24 +1424,6 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         ],
                       ),
                       const SizedBox(height: 20),
-
-                      // Attached Legal PDF Document Button (if any)
-                      if (tenant.legalDocUrl != null && tenant.legalDocUrl!.isNotEmpty) ...[
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFDC2626)),
-                            label: const Text('Open Attached Agreement PDF Document'),
-                            onPressed: () => _viewAttachment(tenant),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              side: const BorderSide(color: Color(0xFFCBD5E1)),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
                     ],
                   ),
                 ),
@@ -1195,7 +1436,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                 child: ElevatedButton(
                   onPressed: () => Navigator.pop(ctx),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: AppTheme.brandCobalt,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
@@ -1207,6 +1448,127 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
         );
       },
     );
+  }
+
+  Future<void> _confirmSendLegalToTenant(BuildContext context, TenantModel tenant) async {
+    final workspaceId = ref.read(activeWorkspaceIdProvider);
+    final leaseId = tenant.leaseId;
+    if (workspaceId == null || leaseId == null) return;
+
+    final isForwardToTenant = tenant.leaseStatus == 'LANDLORD_SIGNED';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          isForwardToTenant
+              ? 'Send Legal Agreement to Tenant?'
+              : 'Send Legal Agreement to Landlord?',
+        ),
+        content: Text(
+          isForwardToTenant
+              ? 'The landlord has signed this agreement. Send it to ${tenant.name} for their digital signature?'
+              : 'Send the legal-drafted agreement to the landlord first to sign? Once the landlord signs, it will return to you to send to ${tenant.name}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(isForwardToTenant ? 'Send to Tenant' : 'Send to Landlord'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await ref
+          .read(tenantsRepositoryProvider)
+          .sendLegalAgreementToTenant(workspaceId, tenant.id, leaseId);
+      ref.invalidate(tenantsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isForwardToTenant
+                  ? 'Legal agreement sent to tenant for signature!'
+                  : 'Legal agreement sent to landlord for signature!',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final msg = e.toString().replaceFirst('Exception: ', '');
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          SnackBar(
+            content: Text('Failed: $msg'),
+            backgroundColor: const Color(0xFFDC2626),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmCancelLegalRequest(BuildContext context, TenantModel tenant) async {
+    final workspaceId = ref.read(activeWorkspaceIdProvider);
+    final leaseId = tenant.leaseId;
+    if (workspaceId == null || leaseId == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cancel Legal Drafting Request?'),
+        content: Text(
+          'Cancel the pending legal drafting request for ${tenant.name}? This will unblock the tenant so you can assign a new lease.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Keep Request'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: const Color(0xFFDC2626)),
+            child: const Text('Cancel Request'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await ref
+          .read(tenantsRepositoryProvider)
+          .cancelLegalLeaseRequest(workspaceId, tenant.id, leaseId);
+      ref.invalidate(tenantsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          const SnackBar(
+            content: Text('Pending legal drafting request cancelled.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final msg = e.toString().replaceFirst('Exception: ', '');
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          SnackBar(
+            content: Text('Failed: $msg'),
+            backgroundColor: const Color(0xFFDC2626),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
   void _showUploadAgreementSheet(BuildContext context, TenantModel tenant) {
@@ -1259,7 +1621,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         color: const Color(0xFFEFF6FF),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.cloud_upload_outlined, color: Color(0xFF2563EB), size: 24),
+                      child: const Icon(Icons.cloud_upload_outlined, color: AppTheme.brandCobalt, size: 24),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -1268,7 +1630,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         children: [
                           const Text(
                             'Upload Final Agreement',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
                           ),
                           Text(
                             'Tenant: ${tenant.name} (${tenant.locationSubtitle})',
@@ -1369,7 +1731,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                               icon: const Icon(Icons.photo_library_outlined, size: 16),
                               label: const Text('Choose File'),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFF2563EB),
+                                foregroundColor: AppTheme.brandCobalt,
                                 side: const BorderSide(color: Color(0xFFBFDBFE)),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               ),
@@ -1452,7 +1814,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             }
                           },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
+                      backgroundColor: AppTheme.brandCobalt,
                       foregroundColor: Colors.white,
                       disabledBackgroundColor: const Color(0xFF94A3B8),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1603,7 +1965,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                           color: const Color(0xFFEFF6FF),
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        child: const Icon(Icons.shield_outlined, color: Color(0xFF2563EB), size: 22),
+                        child: const Icon(Icons.shield_outlined, color: AppTheme.brandCobalt, size: 22),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -1612,7 +1974,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                           children: [
                             const Text(
                               'Payment Settings',
-                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
                             ),
                             Text(
                               tenant.name,
@@ -1641,7 +2003,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             children: [
                               const Text(
                                 'Allow Partial Payments',
-                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -1660,7 +2022,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                               : (val) {
                                   setSheetState(() => localValue = val);
                                 },
-                          activeColor: const Color(0xFF2563EB),
+                          activeColor: AppTheme.brandCobalt,
                         ),
                       ],
                     ),
@@ -1679,7 +2041,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                               if (ctx.mounted) Navigator.of(ctx).pop();
                             },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
+                        backgroundColor: AppTheme.brandCobalt,
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -1741,7 +2103,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                   ),
                   const Text(
                     'End Tenancy',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -1766,7 +2128,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: selectedReason == reason
-                                  ? const Color(0xFF2563EB)
+                                  ? AppTheme.brandCobalt
                                   : const Color(0xFFE2E8F0),
                               width: selectedReason == reason ? 1.5 : 1,
                             ),
@@ -1778,7 +2140,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                                     ? Icons.radio_button_checked_rounded
                                     : Icons.radio_button_off_rounded,
                                 color: selectedReason == reason
-                                    ? const Color(0xFF2563EB)
+                                    ? AppTheme.brandCobalt
                                     : const Color(0xFF94A3B8),
                                 size: 20,
                               ),
@@ -1788,7 +2150,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: selectedReason == reason ? FontWeight.w700 : FontWeight.w500,
-                                  color: const Color(0xFF0F172A),
+                                  color: AppTheme.brandNavy,
                                 ),
                               ),
                             ],
@@ -1973,16 +2335,245 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
     }
   }
 
+  Widget _buildAttachedAgreementSection(TenantModel tenant) {
+    final rawUrl = tenant.legalDocUrl!.trim();
+    final lower = rawUrl.split('?').first.toLowerCase();
+    final isImage = rawUrl.startsWith('data:image/') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp');
+    final isPdf = rawUrl.startsWith('data:application/pdf') || lower.endsWith('.pdf');
+    final isWord = lower.endsWith('.doc') ||
+        lower.endsWith('.docx') ||
+        rawUrl.contains('msword') ||
+        rawUrl.contains('wordprocessingml');
+
+    final formatLabel = isImage
+        ? 'Image Agreement'
+        : isPdf
+            ? 'PDF Agreement Document'
+            : isWord
+                ? 'Word Agreement Document'
+                : 'Attached Agreement Document';
+
+    final IconData formatIcon = isImage
+        ? Icons.image_outlined
+        : isPdf
+            ? Icons.picture_as_pdf_rounded
+            : Icons.description_outlined;
+
+    final Color iconColor = isPdf
+        ? const Color(0xFFDC2626)
+        : isWord
+            ? AppTheme.brandCobalt
+            : const Color(0xFF0F766E);
+
+    Widget? imagePreview;
+    if (isImage) {
+      if (rawUrl.startsWith('data:image/')) {
+        try {
+          final commaIdx = rawUrl.indexOf(',');
+          if (commaIdx != -1) {
+            final bytes = base64Decode(rawUrl.substring(commaIdx + 1));
+            imagePreview = Image.memory(bytes, fit: BoxFit.contain);
+          }
+        } catch (_) {}
+      } else if (rawUrl.startsWith('http')) {
+        imagePreview = Image.network(
+          rawUrl,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => const Padding(
+            padding: EdgeInsets.all(24),
+            child: Text('Unable to load image preview', style: TextStyle(color: Color(0xFF64748B))),
+          ),
+        );
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          formatLabel,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
+        ),
+        const SizedBox(height: 8),
+        if (imagePreview != null)
+          Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(maxHeight: 320),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: InteractiveViewer(child: imagePreview),
+            ),
+          )
+        else
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Row(
+              children: [
+                Icon(formatIcon, color: iconColor, size: 28),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    isPdf
+                        ? 'Official PDF agreement document attached. Tap below to preview or download.'
+                        : isWord
+                            ? 'Word agreement document attached. Tap below to preview or download.'
+                            : 'Agreement document attached. Tap below to preview or download.',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (rawUrl.startsWith('http')) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: Icon(formatIcon, color: iconColor, size: 18),
+              label: Text(isImage ? 'Open / Download Image' : 'Open / Download $formatLabel'),
+              onPressed: () => _viewAttachment(tenant),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                side: const BorderSide(color: Color(0xFFCBD5E1)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
   void _viewAttachment(TenantModel tenant) async {
-    if (tenant.legalDocUrl != null && tenant.legalDocUrl!.startsWith('http')) {
-      final uri = Uri.parse(tenant.legalDocUrl!);
+    final raw = tenant.legalDocUrl?.trim();
+    if (raw == null || raw.isEmpty) return;
+
+    final lower = raw.split('?').first.toLowerCase();
+    final isPdf = raw.startsWith('data:application/pdf') || lower.endsWith('.pdf');
+    final isImage = raw.startsWith('data:image/') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp');
+
+    if ((isPdf || isImage) && mounted) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (viewerContext) => Scaffold(
+            backgroundColor: const Color(0xFF09090B),
+            appBar: AppBar(
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                tooltip: 'Back',
+                onPressed: () => Navigator.of(viewerContext).pop(),
+              ),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tenant.locationSubtitle.isNotEmpty
+                        ? '${tenant.locationSubtitle} — Lease Agreement'
+                        : 'Lease Agreement',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    tenant.displayLeaseStatus,
+                    style: const TextStyle(fontSize: 11, color: Color(0xFFA1A1AA)),
+                  ),
+                ],
+              ),
+              backgroundColor: const Color(0xFF09090B),
+              foregroundColor: Colors.white,
+              iconTheme: const IconThemeData(color: Colors.white),
+              actionsIconTheme: const IconThemeData(color: Colors.white),
+              elevation: 0,
+              actions: [
+                if (raw.startsWith('http'))
+                  IconButton(
+                    icon: const Icon(Icons.download_rounded, color: Colors.white),
+                    tooltip: 'Download / Open Externally',
+                    onPressed: () async {
+                      final uri = Uri.parse(raw);
+                      if (await canLaunchUrl(uri)) {
+                        await launchUrl(uri, mode: LaunchMode.externalApplication);
+                      }
+                    },
+                  ),
+              ],
+            ),
+            body: isPdf
+                ? PdfPreview(
+                    canChangePageFormat: false,
+                    canChangeOrientation: false,
+                    canDebug: false,
+                    pdfPreviewPageDecoration: const BoxDecoration(color: Colors.white),
+                    build: (_) async {
+                      if (raw.startsWith('data:application/pdf')) {
+                        final commaIdx = raw.indexOf(',');
+                        return base64Decode(commaIdx != -1 ? raw.substring(commaIdx + 1) : raw);
+                      }
+                      final res = await Dio().get<List<int>>(
+                        raw,
+                        options: Options(responseType: ResponseType.bytes),
+                      );
+                      return Uint8List.fromList(res.data ?? const []);
+                    },
+                  )
+                : Center(
+                    child: InteractiveViewer(
+                      minScale: 0.5,
+                      maxScale: 4.0,
+                      child: raw.startsWith('data:image/')
+                          ? Image.memory(
+                              base64Decode(raw.contains(',') ? raw.split(',').last : raw),
+                              fit: BoxFit.contain,
+                            )
+                          : Image.network(
+                              raw,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => const Text(
+                                'Unable to load agreement image',
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                            ),
+                    ),
+                  ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (raw.startsWith('http')) {
+      final uri = Uri.parse(raw);
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Document viewer coming soon'),
+          content: Text('Document preview is not available for this file format'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -2012,7 +2603,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
   Widget _buildAvatarFallback(String name) {
     final initials = name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'T';
     return Container(
-      color: const Color(0xFF2563EB),
+      color: AppTheme.brandCobalt,
       alignment: Alignment.center,
       child: Text(
         initials,
