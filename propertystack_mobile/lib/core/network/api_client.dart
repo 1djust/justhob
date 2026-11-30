@@ -1,10 +1,8 @@
 import 'package:dio/dio.dart';
-import 'package:dio_cookie_manager/dio_cookie_manager.dart';
-import 'package:cookie_jar/cookie_jar.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/foundation.dart';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, Platform;
 
 class ApiConfig {
   static const String _env = String.fromEnvironment('ENVIRONMENT', defaultValue: '');
@@ -25,7 +23,6 @@ class ApiClient {
   factory ApiClient() => _instance;
 
   late final Dio dio;
-  late final CookieJar cookieJar;
   late final FlutterSecureStorage storage;
   String? inMemoryToken;
   void Function()? onUnauthorized;
@@ -35,25 +32,46 @@ class ApiClient {
 
   ApiClient._internal();
 
+  /// Returns true only when the target request resolves to our own trusted API origin.
+  bool _isTrustedApiTarget(RequestOptions options) {
+    try {
+      final apiOrigin = Uri.parse(ApiConfig.baseUrl);
+      final targetUri = options.uri;
+      return targetUri.scheme == apiOrigin.scheme &&
+          targetUri.host.toLowerCase() == apiOrigin.host.toLowerCase() &&
+          targetUri.port == apiOrigin.port;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Removes any legacy plaintext cookie jar directory from older app builds.
+  Future<void> _purgeLegacyCookies() async {
+    try {
+      final appDocDir = await getApplicationDocumentsDirectory();
+      final cookieDir = Directory('${appDocDir.path}/.cookies');
+      if (await cookieDir.exists()) {
+        await cookieDir.delete(recursive: true);
+      }
+    } catch (e) {
+      debugPrint('[ApiClient] Legacy cookie cleanup skipped: $e');
+    }
+  }
+
   Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
-    // Configure secure storage with encryptedSharedPreferences for physical Android devices.
-    // Without this, the Android Keystore can silently fail on real hardware.
-    if (Platform.isAndroid) {
-      storage = const FlutterSecureStorage(
-        aOptions: AndroidOptions(encryptedSharedPreferences: true),
-      );
-    } else {
-      storage = const FlutterSecureStorage();
-    }
 
-    final appDocDir = await getApplicationDocumentsDirectory();
-    final String path = appDocDir.path;
-    
-    cookieJar = PersistCookieJar(
-      storage: FileStorage("$path/.cookies/"),
+    // Security: Store tokens strictly in platform secure storage (Android Keystore / iOS Keychain,
+    // non-iCloud-synced) and never persist session cookies to plaintext disk files.
+    storage = const FlutterSecureStorage(
+      aOptions: AndroidOptions(encryptedSharedPreferences: true),
+      iOptions: IOSOptions(
+        accessibility: KeychainAccessibility.first_unlock_this_device,
+      ),
     );
+
+    await _purgeLegacyCookies();
 
     dio = Dio(
       BaseOptions(
@@ -69,40 +87,36 @@ class ApiClient {
       ),
     );
 
-    dio.interceptors.add(CookieManager(cookieJar));
-    
-    // Auth Interceptor for JWT
+    // Auth Interceptor for JWT (Bearer-only, pinned to trusted API origin)
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          try {
-            String? token = inMemoryToken;
-            if (token == null) {
-              token = await storage.read(key: 'access_token');
+          if (_isTrustedApiTarget(options) &&
+              !options.headers.containsKey('Authorization')) {
+            try {
+              String? token = inMemoryToken;
+              token ??= await storage.read(key: 'access_token');
+              if (token != null && token.isNotEmpty) {
+                options.headers['Authorization'] = 'Bearer $token';
+              }
+            } catch (e) {
+              // If secure storage read fails, fallback to inMemoryToken
+              if (inMemoryToken != null && inMemoryToken!.isNotEmpty) {
+                options.headers['Authorization'] = 'Bearer $inMemoryToken';
+              }
+              debugPrint('[ApiClient] Secure storage read failed: $e');
             }
-            if (token != null) {
-              options.headers['Authorization'] = 'Bearer $token';
-            }
-          } catch (e) {
-            debugPrint('Caught error: $e');
-            // If secure storage read fails, fallback to inMemoryToken
-            if (inMemoryToken != null) {
-              options.headers['Authorization'] = 'Bearer $inMemoryToken';
-            }
-            debugPrint('[ApiClient] Secure storage read failed: $e');
           }
 
           // Fastify / JSON safety: ensure POST/PUT/PATCH with application/json has a non-null body
           if (['POST', 'PUT', 'PATCH'].contains(options.method.toUpperCase())) {
-            if (options.data == null) {
-              options.data = {};
-            }
+            options.data ??= {};
           }
 
           return handler.next(options);
         },
         onError: (DioException e, handler) async {
-          if (e.response?.statusCode == 401) {
+          if (e.response?.statusCode == 401 && _isTrustedApiTarget(e.requestOptions)) {
             // Token expired or invalid, purge session data and invoke callback
             await clearSession();
             onUnauthorized?.call();
@@ -115,22 +129,22 @@ class ApiClient {
     if (!ApiConfig.isProduction) {
       dio.interceptors.add(
         LogInterceptor(
-          requestBody: true,
-          responseBody: true,
+          requestBody: false,
+          responseBody: false,
+          requestHeader: false,
         ),
       );
     }
   }
 
-  /// Security: Purges all stored tokens, session cookies, and in-memory caches
+  /// Security: Purges all stored tokens, legacy cookie files, and in-memory caches
   Future<void> clearSession() async {
     inMemoryToken = null;
     try {
       await storage.delete(key: 'access_token');
-      await cookieJar.deleteAll();
     } catch (clearErr) {
       debugPrint('[ApiClient] Failed to clear storage during session purge: $clearErr');
     }
+    await _purgeLegacyCookies();
   }
 }
-

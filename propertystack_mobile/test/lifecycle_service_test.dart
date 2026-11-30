@@ -26,7 +26,7 @@ class _MockAuthNotifier extends StateNotifier<AsyncValue<User?>> implements Auth
   }
 
   @override
-  Future<bool> changePassword(String newPassword) async => false;
+  Future<bool> changePassword(String newPassword, {String? currentPassword}) async => false;
 
   @override
   Future<void> resetPassword(String email) async {}

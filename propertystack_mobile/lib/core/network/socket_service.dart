@@ -131,8 +131,19 @@ class SocketService {
     debugPrint('[Socket] Left maintenance room: $requestId');
   }
 
-  void dispose() {
+  /// Security: Disconnects socket and clears room state on logout so the next
+  /// authenticated user on this device never inherits prior workspace subscriptions.
+  void disconnect() {
+    _currentWorkspaceId = null;
+    _currentMaintenanceRooms.clear();
+    _socket?.disconnect();
     _socket?.dispose();
+    _socket = null;
+    debugPrint('[Socket] Disconnected and cleared room state');
+  }
+
+  void dispose() {
+    disconnect();
     _eventController.close();
   }
 }

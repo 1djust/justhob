@@ -19,13 +19,15 @@ class AppUpdateDialog extends StatelessWidget {
   }
 
   Future<void> _launchDownloadUrl() async {
+    if (!UpdateInfo.isTrustedDownloadUrl(updateInfo.downloadUrl)) {
+      debugPrint('[AppUpdateDialog] Refused to launch untrusted update URL');
+      return;
+    }
     final uri = Uri.parse(updateInfo.downloadUrl);
     try {
-      // Direct launch without checking canLaunchUrl helps bypass Android 11+ query restrictions
-      // if the developer forgets to add the intent in AndroidManifest.xml
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e) {
-      debugPrint('Could not launch \$uri: \$e');
+      debugPrint('Could not launch $uri: $e');
     }
   }
 

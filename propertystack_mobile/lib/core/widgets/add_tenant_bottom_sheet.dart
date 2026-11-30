@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class AddTenantBottomSheet extends StatefulWidget {
   final Future<Map<String, dynamic>> Function(String name, String? email, String? phone) onSubmit;
@@ -136,7 +137,7 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
                 ),
                 child: const Icon(
                   Icons.person_add_alt_1_rounded,
-                  color: Color(0xFF2563EB),
+                  color: AppTheme.brandCobalt,
                   size: 22,
                 ),
               ),
@@ -150,7 +151,7 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
+                        color: AppTheme.brandNavy,
                         letterSpacing: -0.5,
                       ),
                     ),
@@ -236,7 +237,7 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
             child: ElevatedButton(
               onPressed: _isLoading ? null : _handleSubmit,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2563EB),
+                backgroundColor: AppTheme.brandCobalt,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -267,8 +268,10 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
   }
 
   Widget _buildSuccessState() {
-    final email = _credentials?['email'] ?? '';
-    final tempPassword = _credentials?['tempPassword'] ?? '';
+    final email = (_credentials?['email'] ?? '').toString();
+    final message = (_credentials?['message'] ??
+            'An official onboarding email with sign-in instructions has been sent directly to the tenant.')
+        .toString();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -295,7 +298,7 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
             borderRadius: BorderRadius.circular(20),
           ),
           child: const Icon(
-            Icons.check_circle_rounded,
+            Icons.mark_email_read_rounded,
             color: Color(0xFF15803D),
             size: 36,
           ),
@@ -303,24 +306,25 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
         const SizedBox(height: 16),
 
         const Text(
-          'Tenant Created!',
+          'Invitation Sent Securely',
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w800,
-            color: Color(0xFF0F172A),
+            color: AppTheme.brandNavy,
             letterSpacing: -0.5,
           ),
         ),
         const SizedBox(height: 8),
-        const Text(
-          'Share these login credentials with the tenant:',
-          style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+        Text(
+          message,
+          style: const TextStyle(fontSize: 14, color: Color(0xFF64748B)),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 24),
 
-        // Credentials card
+        // Recipient summary card (no plaintext password displayed)
         Container(
+          width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: const Color(0xFFF8FAFC),
@@ -328,45 +332,18 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
             border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildCredentialRow('Email', email),
-              const SizedBox(height: 16),
-              _buildCredentialRow('Temporary Password', tempPassword),
+              _buildCredentialRow('Recipient Email', email),
+              const SizedBox(height: 12),
+              const Text(
+                'For account security, temporary credentials are sent exclusively via email and are not shown in-app.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              ),
             ],
           ),
         ),
         const SizedBox(height: 20),
-
-        // Copy all button
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: OutlinedButton.icon(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(
-                text: 'Email: $email\nPassword: $tempPassword',
-              ));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Credentials copied to clipboard'),
-                  behavior: SnackBarBehavior.floating,
-                  duration: Duration(seconds: 2),
-                ),
-              );
-            },
-            icon: const Icon(Icons.copy_rounded, size: 18),
-            label: const Text(
-              'Copy Credentials',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF2563EB),
-              side: const BorderSide(color: Color(0xFF2563EB)),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
 
         // Done button
         SizedBox(
@@ -375,7 +352,7 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
           child: ElevatedButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2563EB),
+              backgroundColor: AppTheme.brandCobalt,
               foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -412,7 +389,7 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
                 style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.brandNavy,
                 ),
               ),
             ],
@@ -467,7 +444,7 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
       controller: controller,
       keyboardType: keyboardType,
       validator: validator,
-      style: const TextStyle(fontSize: 15, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
+      style: const TextStyle(fontSize: 15, color: AppTheme.brandNavy, fontWeight: FontWeight.w500),
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
@@ -484,7 +461,7 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+          borderSide: const BorderSide(color: AppTheme.brandCobalt, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),

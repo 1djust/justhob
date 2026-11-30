@@ -12,6 +12,7 @@ class ChangePasswordScreen extends ConsumerStatefulWidget {
 }
 
 class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
+  final _currentPasswordController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   bool _isLoading = false;
@@ -19,12 +20,20 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   @override
   void dispose() {
+    _currentPasswordController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    final user = ref.read(authStateProvider).valueOrNull;
+    final requiresCurrentPassword = !(user?.mustChangePassword ?? false);
+
+    if (requiresCurrentPassword && _currentPasswordController.text.isEmpty) {
+      setState(() => _error = 'Please enter your current password');
+      return;
+    }
     if (_passwordController.text.length < 8) {
       setState(() => _error = 'Password must be at least 8 characters');
       return;
@@ -42,6 +51,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     try {
       final success = await ref.read(authStateProvider.notifier).changePassword(
         _passwordController.text,
+        currentPassword: requiresCurrentPassword
+            ? _currentPasswordController.text
+            : null,
       );
 
       if (!mounted) return;
@@ -85,6 +97,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final user = ref.watch(authStateProvider).valueOrNull;
+    final requiresCurrentPassword = !(user?.mustChangePassword ?? false);
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -145,12 +160,29 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                   ),
                 ),
 
+              if (requiresCurrentPassword) ...[
+                TextField(
+                  controller: _currentPasswordController,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: 'Current Password',
+                    prefixIcon: const Icon(Icons.lock_person_outlined),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
+                    filled: true,
+                    fillColor: Colors.grey.shade100,
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               TextField(
                 controller: _passwordController,
                 obscureText: true,
                 decoration: InputDecoration(
                   labelText: 'New Password',
-                  helperText: 'Minimum 8 characters',
+                  helperText: 'Min 8 chars with uppercase, lowercase, number & symbol',
                   prefixIcon: const Icon(Icons.lock_outline),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),

@@ -21,6 +21,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   AuthNotifier(this._repository) : super(const AsyncValue.loading()) {
     ApiClient().onUnauthorized = () {
       debugPrint('[AuthNotifier] HTTP 401 Unauthorized detected. Redirecting user to login...');
+      SocketService().disconnect();
       state = const AsyncValue.data(null);
     };
     checkAuth();
@@ -57,6 +58,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   }
 
   Future<void> logout() async {
+    SocketService().disconnect();
     try {
       await _repository.logout();
     } finally {
@@ -69,10 +71,18 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
 
   String? lastError;
 
-  Future<bool> changePassword(String newPassword) async {
+  Future<bool> changePassword(
+    String newPassword, {
+    String? currentPassword,
+  }) async {
     lastError = null;
     try {
-      final updatedUser = await _repository.changePassword(newPassword);
+      final updatedUser = await _repository.changePassword(
+        newPassword,
+        currentPassword: currentPassword,
+      );
+      // Security: Clear cached biometric password so stale credentials are not retained
+      await BiometricService().disableBiometric();
       if (updatedUser != null) {
         // Directly set the new user state (with mustChangePassword: false and fresh token)
         state = AsyncValue.data(updatedUser);

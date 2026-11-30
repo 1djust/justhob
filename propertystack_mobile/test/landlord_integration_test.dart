@@ -33,7 +33,7 @@ class _StubAuthNotifier extends StateNotifier<AsyncValue<User?>>
   Future<void> logout() async => state = const AsyncValue.data(null);
 
   @override
-  Future<bool> changePassword(String newPassword) async => false;
+  Future<bool> changePassword(String newPassword, {String? currentPassword}) async => false;
 
   @override
   Future<void> resetPassword(String email) async {}

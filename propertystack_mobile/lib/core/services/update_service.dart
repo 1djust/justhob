@@ -18,17 +18,37 @@ class UpdateInfo {
     required this.releaseNotes,
   });
 
+  static const Set<String> allowedDownloadHosts = {
+    'propertystack.vercel.app',
+    'justhob.vercel.app',
+    'github.com',
+    'objects.githubusercontent.com',
+  };
+
+  static bool isTrustedDownloadUrl(String rawUrl) {
+    try {
+      final uri = Uri.parse(rawUrl);
+      return uri.scheme == 'https' &&
+          allowedDownloadHosts.contains(uri.host.toLowerCase());
+    } catch (_) {
+      return false;
+    }
+  }
+
   factory UpdateInfo.fromJson(Map<String, dynamic> json) {
     final rawUrl = (json['downloadUrl'] as String?) ?? '';
-    final fullDownloadUrl = rawUrl.startsWith('http')
+    final candidateUrl = rawUrl.startsWith('http')
         ? rawUrl
         : 'https://propertystack.vercel.app$rawUrl';
+    final safeDownloadUrl = isTrustedDownloadUrl(candidateUrl)
+        ? candidateUrl
+        : 'https://propertystack.vercel.app/download';
 
     return UpdateInfo(
       latestVersion: json['latestVersion'] ?? '1.0.0',
       latestBuildNumber: json['latestBuildNumber'] ?? 1,
       isMandatory: json['isMandatory'] ?? false,
-      downloadUrl: fullDownloadUrl,
+      downloadUrl: safeDownloadUrl,
       releaseNotes: json['releaseNotes'] ?? 'A new update is available.',
     );
   }
