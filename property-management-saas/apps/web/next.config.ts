@@ -1,18 +1,62 @@
 import type { NextConfig } from "next";
 
-const cspHeader = `
-  default-src 'self';
-  script-src 'self' 'unsafe-eval' 'unsafe-inline';
-  style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
-  img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://images.unsplash.com;
-  font-src 'self' data: https://fonts.gstatic.com;
-  connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.onrender.com http://localhost:3001 ws://localhost:3001 http://127.0.0.1:3001 ws://127.0.0.1:3001 http://localhost:3002 ws://localhost:3002 http://127.0.0.1:3002 ws://127.0.0.1:3002;
-  frame-ancestors 'none';
-  form-action 'self';
-  base-uri 'self';
-`
-  .replace(/\s{2,}/g, " ")
-  .trim();
+const isProd = process.env.NODE_ENV === "production";
+
+function extractOrigin(rawUrl: string | undefined): string | null {
+  if (!rawUrl) return null;
+  try {
+    return new URL(rawUrl).origin;
+  } catch {
+    return null;
+  }
+}
+
+const configuredApiOrigin = extractOrigin(process.env.NEXT_PUBLIC_API_URL);
+const configuredWsOrigin = configuredApiOrigin
+  ? configuredApiOrigin.replace(/^http/i, "ws")
+  : null;
+
+const connectSources = [
+  "'self'",
+  "https://*.supabase.co",
+  "wss://*.supabase.co",
+  "https://propertystack.onrender.com",
+  "wss://propertystack.onrender.com",
+  ...(configuredApiOrigin ? [configuredApiOrigin] : []),
+  ...(configuredWsOrigin ? [configuredWsOrigin] : []),
+  ...(!isProd
+    ? [
+        "http://localhost:3001",
+        "ws://localhost:3001",
+        "http://127.0.0.1:3001",
+        "ws://127.0.0.1:3001",
+        "http://localhost:3002",
+        "ws://localhost:3002",
+        "http://127.0.0.1:3002",
+        "ws://127.0.0.1:3002",
+      ]
+    : []),
+].join(" ");
+
+const scriptSources = isProd
+  ? "'self' 'unsafe-inline'"
+  : "'self' 'unsafe-eval' 'unsafe-inline'";
+
+const cspHeader = [
+  "default-src 'self'",
+  `script-src ${scriptSources}`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://images.unsplash.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  `connect-src ${connectSources}`,
+  "worker-src 'self' blob:",
+  "frame-src 'self' blob:",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "base-uri 'self'",
+  ...(isProd ? ["upgrade-insecure-requests"] : []),
+].join("; ");
 
 const securityHeaders = [
   {
