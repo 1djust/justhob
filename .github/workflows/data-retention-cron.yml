@@ -7,10 +7,14 @@ on:
   # Allows manual triggering from the GitHub Actions tab anytime
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   run-retention-job:
     name: Run Data Retention & Audit Cleanup
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout Code

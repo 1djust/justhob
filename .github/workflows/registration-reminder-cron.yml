@@ -13,10 +13,14 @@ on:
         default: 'false'
         type: boolean
 
+permissions:
+  contents: read
+
 jobs:
   run-registration-reminders:
     name: Run Registration Follow-up Email Job
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout Code
@@ -54,9 +58,10 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER || 'propertystackapp@gmail.com' }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL || 'propertystackapp@gmail.com' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: |
           cd property-management-saas/apps/api
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+          if [ "$DRY_RUN" = "true" ]; then
             npx tsx src/scripts/run-registration-reminder.ts --dry-run
           else
             npx tsx src/scripts/run-registration-reminder.ts

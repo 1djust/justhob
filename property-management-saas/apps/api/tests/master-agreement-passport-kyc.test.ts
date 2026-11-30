@@ -131,14 +131,14 @@ describe("Master Tenancy Agreement & Tenant KYC Passport Photo Suite", () => {
         name: "Grand View Towers",
         address: "123 Skyline Blvd",
         agreementDocUrl: sampleMasterAgreementPdf,
-        units: [{ unitNumber: "A101", type: "RESIDENTIAL" }],
+        units: [{ unitNumber: "A101", type: "MINI_FLAT" }],
       },
     });
 
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode).toBe(201);
     const body = res.json();
-    testPropertyId = body.id;
-    testUnitId = body.units[0].id;
+    testPropertyId = body.property.id;
+    testUnitId = body.property.units[0].id;
 
     // Verify stored in DB
     const property = await prisma.property.findUnique({

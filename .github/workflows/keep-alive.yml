@@ -5,6 +5,9 @@ on:
   # Run manually from the Actions tab to wake the backend on demand.
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   ping-backend:
     name: Ping Render Health Check

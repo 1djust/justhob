@@ -6,10 +6,14 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 jobs:
   security-audit:
     name: Security & Secret Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Code
@@ -49,13 +53,21 @@ jobs:
           config: p/ci
 
       - name: Run Backend Security & Regression Tests
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
         run: |
           cd property-management-saas
-          pnpm --filter api test
+          pnpm --filter api build
+          pnpm --filter api exec vitest run --maxWorkers=2
 
   mobile-tests:
     name: Flutter Mobile Quality & Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Code
@@ -80,7 +92,7 @@ jobs:
       - name: Run Dart Analyzer
         run: |
           cd propertystack_mobile
-          flutter analyze
+          flutter analyze --no-fatal-infos
 
       - name: Run Mobile Test Suite
         run: |

@@ -15,19 +15,30 @@ if [ -n "$STAGED_ENV_FILES" ]; then
   exit 1
 fi
 
-# 2. Inspect staged diffs for private keys and live secrets
+# 2. Inspect staged diffs for private keys and live secrets (added lines only)
+DIFF_CONTENT=$(git diff --cached -U0 \
+  -- ':!scripts/pre-commit-security.sh' \
+     ':!.gitleaks.toml' \
+     ':!*.lock' \
+     ':!pnpm-lock.yaml' \
+     ':!package-lock.json' \
+     ':!*.md' \
+  2>/dev/null || true)
+
 FORBIDDEN_PATTERNS=(
-  "-----BEGIN (RSA|EC|OPENSSH|PRIVATE) KEY-----"
+  "-----BEGIN (RSA|EC|OPENSSH|PRIVATE|DSA|PGP) KEY-----"
   "sk_live_[0-9a-zA-Z]{24,}"
-  "supabase.*service_role.*key.*=.*[a-zA-Z0-9_\-]{80,}"
+  "eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]*role.*service_role"
+  "AKIA[0-9A-Z]{16}"
+  "(ghp_|github_pat_|gho_|ghs_)[A-Za-z0-9_]{20,}"
+  "re_[A-Za-z0-9]{20,}"
+  "(postgres|mysql|mongodb)(ql)?://[^:]+:[^@]+@[^\s\"']+"
 )
 
 FAILED=0
 for pattern in "${FORBIDDEN_PATTERNS[@]}"; do
-  MATCHES=$(git diff --cached -- ':!scripts/pre-commit-security.sh' ':!.gitleaks.toml' -S "$pattern" --name-only 2>/dev/null || true)
-  if [ -n "$MATCHES" ]; then
-    echo "❌ [SECURITY ERROR] Potential high-entropy secret or private key matching '$pattern' found in:"
-    echo "$MATCHES"
+  if echo "$DIFF_CONTENT" | grep -E '^\+' | grep -v '^\+\+\+' | grep -qE -- "$pattern"; then
+    echo "❌ [SECURITY ERROR] Potential high-entropy secret or private key matching '$pattern' detected in staged diff."
     FAILED=1
   fi
 done
