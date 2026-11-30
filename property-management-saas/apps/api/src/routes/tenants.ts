@@ -73,7 +73,13 @@ const CreateLegalLeaseRequestBody = Type.Object({
   tenantAddress: Type.String(),
   landlordName: Type.String(),
   landlordAddress: Type.String(),
+  landlordOccupation: Type.Optional(Type.String({ maxLength: 150 })),
+  managerAddress: Type.Optional(Type.String({ maxLength: 300 })),
+  managerOccupation: Type.Optional(Type.String({ maxLength: 150 })),
+  managerSignatureUrl: Type.Optional(Type.String()),
+  peculiarClauses: Type.Optional(Type.String({ maxLength: 3000 })),
   proofUrl: Type.String(),
+  paymentReference: Type.Optional(Type.String({ maxLength: 120 })),
 });
 
 const UploadLegalDocParams = Type.Object({
@@ -824,6 +830,32 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
   const server = fastify.withTypeProvider<TypeBoxTypeProvider>();
   server.addHook("preHandler", authenticate);
   server.addHook("preHandler", verifyWorkspaceAccess);
+
+  // Shared legal drafting escrow & fee configuration for managers
+  server.get<{ Params: Static<typeof WorkspaceParams> }>(
+    "/legal-drafting-config",
+    {
+      preHandler: requireManager,
+      schema: { params: WorkspaceParams },
+    },
+    async (_request, reply) => {
+      return reply.send({
+        bankName:
+          process.env.LEGAL_BANK_NAME ||
+          process.env.NEXT_PUBLIC_LEGAL_BANK_NAME ||
+          "Providus Bank",
+        accountNumber:
+          process.env.LEGAL_ACCOUNT_NUMBER ||
+          process.env.NEXT_PUBLIC_LEGAL_ACCOUNT_NUMBER ||
+          "0100293847",
+        accountName:
+          process.env.LEGAL_ACCOUNT_NAME ||
+          process.env.NEXT_PUBLIC_LEGAL_ACCOUNT_NAME ||
+          "PropertyStack Legal Escrow",
+        feePercentage: 10,
+      });
+    },
+  );
 
   // List tenants with active lease info (Management only)
   server.get<{
@@ -1591,15 +1623,21 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
           .status(404)
           .send({ error: "Property not found in this workspace" });
 
-      // If unitId is provided, verify it belongs to this property
+      // If unitId is provided, verify it belongs to this property and is vacant
       if (unitId) {
         const unit = await prisma.unit.findFirst({
           where: { id: unitId, propertyId, workspaceId },
+          select: { id: true, status: true },
         });
         if (!unit)
           return reply
             .status(404)
             .send({ error: "Unit not found in this property" });
+        if (unit.status !== "VACANT") {
+          return reply
+            .status(400)
+            .send({ error: "Selected unit is not vacant" });
+        }
       }
 
       const lease = await prisma.lease.create({
@@ -1969,6 +2007,8 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
               in: [
                 "ACTIVE",
                 "PENDING_SIGNATURE",
+                "PENDING_LANDLORD_SIGNATURE",
+                "LANDLORD_SIGNED",
                 "PENDING_LEGAL_VERIFICATION",
                 "PENDING_LEGAL_UPLOAD",
                 "PENDING_RENEWAL",
@@ -2111,33 +2151,77 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
         tenantAddress,
         landlordName,
         landlordAddress,
+        landlordOccupation,
+        managerAddress,
+        managerOccupation,
+        managerSignatureUrl,
+        peculiarClauses,
         proofUrl,
+        paymentReference,
       } = request.body;
 
-      // Check if tenant already has an active or pending lease
-      const existingLease = await prisma.lease.findFirst({
-        where: {
-          tenantId,
-          tenant: { workspaceId },
-          status: {
-            in: [
-              "ACTIVE",
-              "PENDING_RENEWAL",
-              "PENDING_SIGNATURE",
-              "PENDING_LEGAL_VERIFICATION",
-              "PENDING_LEGAL_UPLOAD",
-            ],
-          },
-        },
-      });
+      const rentNum = Number(yearlyRent);
+      if (!Number.isFinite(rentNum) || rentNum <= 0) {
+        return reply
+          .status(400)
+          .send({ error: "Yearly rent must be a positive number" });
+      }
 
-      if (existingLease) {
+      const trimmedSignature = managerSignature.trim();
+      const trimmedTenantName = tenantName.trim();
+      const trimmedTenantAddr = tenantAddress.trim();
+      const trimmedLandlordName = landlordName.trim();
+      const trimmedLandlordAddr = landlordAddress.trim();
+      const trimmedProofUrl = proofUrl.trim();
+      const trimmedLandlordOccupation = landlordOccupation?.trim() || null;
+      const trimmedManagerAddr = managerAddress?.trim() || null;
+      const trimmedManagerOccupation = managerOccupation?.trim() || null;
+      const trimmedSignatureUrl = managerSignatureUrl?.trim() || null;
+      const trimmedPaymentRef = paymentReference?.trim() || null;
+      const trimmedPeculiarClauses = peculiarClauses?.trim() || null;
+      if (
+        !trimmedSignature ||
+        !trimmedTenantName ||
+        !trimmedTenantAddr ||
+        !trimmedLandlordName ||
+        !trimmedLandlordAddr ||
+        !trimmedProofUrl
+      ) {
         return reply.status(400).send({
-          error: "Tenant already has an active or pending lease request.",
+          error: "All legal lease details and payment proof are required",
+        });
+      }
+      if (!/^(https?:\/\/|data:image\/)/i.test(trimmedProofUrl)) {
+        return reply.status(400).send({
+          error: "Payment proof must be a valid image upload or URL",
+        });
+      }
+      if (
+        trimmedSignatureUrl &&
+        !/^(https?:\/\/|data:image\/)/i.test(trimmedSignatureUrl)
+      ) {
+        return reply.status(400).send({
+          error: "Manager signature must be a valid image upload or URL",
         });
       }
 
-      // Verify workspace, tenant & property access
+      const parsedStartDate = new Date(startDate);
+      const parsedEndDate = endDate ? new Date(endDate) : null;
+      if (Number.isNaN(parsedStartDate.getTime())) {
+        return reply.status(400).send({ error: "Invalid start date" });
+      }
+      if (parsedEndDate) {
+        if (Number.isNaN(parsedEndDate.getTime())) {
+          return reply.status(400).send({ error: "Invalid end date" });
+        }
+        if (parsedEndDate <= parsedStartDate) {
+          return reply
+            .status(400)
+            .send({ error: "End date must be after the start date" });
+        }
+      }
+
+      // Verify workspace & property access
       const property = await prisma.property.findFirst({
         where: { id: propertyId, workspaceId, deletedAt: null },
       });
@@ -2145,42 +2229,114 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
         return reply.status(404).send({ error: "Property not found" });
       }
 
-      if (unitId) {
-        const unit = await prisma.unit.findFirst({
-          where: { id: unitId, propertyId, workspaceId },
-        });
-        if (!unit) {
-          return reply.status(404).send({ error: "Unit not found" });
-        }
-      }
+      // 10% drafting fee, rounded to the nearest kobo
+      const feeAmount = Math.round(rentNum * 10) / 100;
 
-      const rentNum = Number(yearlyRent) || 0;
-      const feeAmount = rentNum * 0.1; // 10% fee
+      const formatLegalDate = (date: Date): string =>
+        date.toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        });
 
       // Security: Sanitize template inputs to prevent format string, markdown, or delimiter injection
-      const cleanLandlord = sanitizePromptInput(landlordName || "", 100).replace(/[\r\n]+/g, " ");
-      const cleanLandlordAddr = sanitizePromptInput(landlordAddress || "", 150).replace(/[\r\n]+/g, " ");
-      const cleanTenant = sanitizePromptInput(tenantName || "", 100).replace(/[\r\n]+/g, " ");
-      const cleanTenantAddr = sanitizePromptInput(tenantAddress || "", 150).replace(/[\r\n]+/g, " ");
+      const cleanLandlord = sanitizePromptInput(trimmedLandlordName, 100).replace(/[\r\n]+/g, " ");
+      const cleanLandlordAddr = sanitizePromptInput(trimmedLandlordAddr, 150).replace(/[\r\n]+/g, " ");
+      const cleanTenant = sanitizePromptInput(trimmedTenantName, 100).replace(/[\r\n]+/g, " ");
+      const cleanTenantAddr = sanitizePromptInput(trimmedTenantAddr, 150).replace(/[\r\n]+/g, " ");
       const cleanPropName = sanitizePromptInput(property.name || "", 100).replace(/[\r\n]+/g, " ");
 
-      // Generate default legal lease agreement text to save
-      const agreementText = `LEGAL LEASE AGREEMENT
+      const txResult = await prisma.$transaction(
+        async (tx: Prisma.TransactionClient) => {
+          const lockedTenants = await tx.$queryRaw<Array<{ id: string }>>(
+            Prisma.sql`SELECT id FROM "Tenant" WHERE id = ${tenantId} AND "workspaceId" = ${workspaceId} AND "deletedAt" IS NULL FOR UPDATE`,
+          );
+          if (lockedTenants.length === 0) {
+            return {
+              ok: false as const,
+              error: "Tenant not found in this workspace",
+              status: 404 as const,
+            };
+          }
 
-This Agreement is made on ${new Date().toLocaleDateString()} between ${cleanLandlord} (Landlord) of ${cleanLandlordAddr} and ${cleanTenant} (Tenant) of ${cleanTenantAddr}.
+          // Check if tenant already has an active or pending lease
+          const existingLease = await tx.lease.findFirst({
+            where: {
+              tenantId,
+              tenant: { workspaceId },
+              status: {
+                in: [
+                  "ACTIVE",
+                  "PENDING_RENEWAL",
+                  "PENDING_SIGNATURE",
+                  "PENDING_LEGAL_VERIFICATION",
+                  "PENDING_LEGAL_UPLOAD",
+                ],
+              },
+            },
+          });
 
-1. PROPERTY & UNIT: The Landlord agrees to rent to the Tenant, and the Tenant agrees to lease, the property located at ${cleanPropName}, specifically Unit ${
-        unitId
-          ? (await prisma.unit.findUnique({ where: { id: unitId } }))
-              ?.unitNumber || ""
-          : "the assigned unit"
-      }.
+          if (existingLease) {
+            return {
+              ok: false as const,
+              error: "Tenant already has an active or pending lease request.",
+              status: 400 as const,
+            };
+          }
 
-2. TERM: The lease term begins on ${new Date(startDate).toLocaleDateString()}${
-        endDate
-          ? ` and ends on ${new Date(endDate).toLocaleDateString()}`
-          : " and will run continuously until terminated"
-      }.
+          let unitNumber: string | null = null;
+          if (unitId) {
+            const unit = await tx.unit.findFirst({
+              where: { id: unitId, propertyId, workspaceId },
+              select: { id: true, unitNumber: true, status: true },
+            });
+            if (!unit) {
+              return { ok: false as const, error: "Unit not found", status: 404 as const };
+            }
+            if (unit.status !== "VACANT") {
+              return {
+                ok: false as const,
+                error: "Selected unit is not vacant",
+                status: 400 as const,
+              };
+            }
+            const unitInUse = await tx.lease.findFirst({
+              where: {
+                unitId,
+                status: {
+                  in: [
+                    "ACTIVE",
+                    "PENDING_RENEWAL",
+                    "PENDING_SIGNATURE",
+                    "PENDING_LEGAL_VERIFICATION",
+                    "PENDING_LEGAL_UPLOAD",
+                  ],
+                },
+              },
+              select: { id: true },
+            });
+            if (unitInUse) {
+              return {
+                ok: false as const,
+                error: "Selected unit already has an active or pending lease",
+                status: 400 as const,
+              };
+            }
+            unitNumber = unit.unitNumber;
+          }
+
+          // Generate default legal lease agreement text to save
+          const agreementText = `LEGAL LEASE AGREEMENT
+
+This Agreement is made on ${formatLegalDate(new Date())} between ${cleanLandlord} (Landlord) of ${cleanLandlordAddr} and ${cleanTenant} (Tenant) of ${cleanTenantAddr}.
+
+1. PROPERTY & UNIT: The Landlord agrees to rent to the Tenant, and the Tenant agrees to lease, the property located at ${cleanPropName}, specifically Unit ${unitNumber ?? "the assigned unit"}.
+
+2. TERM: The lease term begins on ${formatLegalDate(parsedStartDate)}${
+            parsedEndDate
+              ? ` and ends on ${formatLegalDate(parsedEndDate)}`
+              : " and will run continuously until terminated"
+          }.
 
 3. RENT: The Tenant agrees to pay a yearly rent of ₦${rentNum.toLocaleString()}, payable in advance.
 
@@ -2197,36 +2353,61 @@ Landlord/Property Manager: ${cleanLandlord}
 ____________________________________
 Tenant: ${cleanTenant}`;
 
-      // Create the lease first with status PENDING_LEGAL_VERIFICATION
-      const lease = await prisma.lease.create({
-        data: {
-          tenantId,
-          propertyId,
-          unitId: unitId || null,
-          startDate: new Date(startDate),
-          endDate: endDate ? new Date(endDate) : null,
-          yearlyRent: rentNum,
-          status: "PENDING_LEGAL_VERIFICATION",
-          agreementText,
-          managerSignature,
-        },
-      });
+          // Create the lease first with status PENDING_LEGAL_VERIFICATION
+          const lease = await tx.lease.create({
+            data: {
+              tenantId,
+              propertyId,
+              unitId: unitId || null,
+              startDate: parsedStartDate,
+              endDate: parsedEndDate,
+              yearlyRent: rentNum,
+              status: "PENDING_LEGAL_VERIFICATION",
+              agreementText,
+              managerSignature: trimmedSignature,
+            },
+          });
 
-      // Create the legal lease request record
-      const legalRequest = await prisma.legalLeaseRequest.create({
-        data: {
-          workspaceId,
-          tenantId,
-          leaseId: lease.id,
-          tenantName,
-          tenantAddress,
-          landlordName,
-          landlordAddress,
-          feeAmount,
-          proofUrl,
-          status: "PENDING",
+          // Create the legal lease request record
+          const legalRequest = await tx.legalLeaseRequest.create({
+            data: {
+              workspaceId,
+              tenantId,
+              leaseId: lease.id,
+              requestedById: request.userId ?? null,
+              tenantName: trimmedTenantName,
+              tenantAddress: trimmedTenantAddr,
+              landlordName: trimmedLandlordName,
+              landlordAddress: trimmedLandlordAddr,
+              landlordOccupation: trimmedLandlordOccupation,
+              managerAddress: trimmedManagerAddr,
+              managerOccupation: trimmedManagerOccupation,
+              managerSignatureUrl: trimmedSignatureUrl,
+              peculiarClauses: trimmedPeculiarClauses,
+              feeAmount,
+              paymentReference: trimmedPaymentRef,
+              proofUrl: trimmedProofUrl,
+              status: "PENDING",
+            },
+          });
+
+          // Persist manager's witness signature on their User profile for one-off reuse
+          if (trimmedSignatureUrl && request.userId) {
+            await tx.user.update({
+              where: { id: request.userId },
+              data: { signatureUrl: trimmedSignatureUrl },
+            });
+          }
+
+          return { ok: true as const, lease, legalRequest };
         },
-      });
+      );
+
+      if (!txResult.ok) {
+        return reply.status(txResult.status).send({ error: txResult.error });
+      }
+
+      const { lease, legalRequest } = txResult;
 
       // Send automated email to the manager asynchronously
       const managerUser = await prisma.user.findUnique({
@@ -2237,11 +2418,11 @@ Tenant: ${cleanTenant}`;
           managerUser.email,
           "Legal Lease Request Submitted - Verification Pending",
           `Hello ${managerUser.name || "Manager"},\n\n` +
-            `Your request for a legal lease agreement document for tenant "${tenantName}" has been successfully submitted.\n` +
+            `Your request for a legal lease agreement document for tenant "${trimmedTenantName}" has been successfully submitted.\n` +
             `- Property: ${property.name}\n` +
             `- Yearly Rent: ₦${rentNum.toLocaleString()}\n` +
             `- Service Fee (10%): ₦${feeAmount.toLocaleString()}\n\n` +
-            `Our admin team is currently verifying your proof of payment. Once verified, the legal lease agreement document will be sent to your email (${managerUser.email}) within 48 hours.\n\n` +
+            `Our admin team is currently verifying your proof of payment. Once verified, our legal team will draft and upload the official lease agreement directly to PropertyStack within 48 hours for your tenant to sign.\n\n` +
             `Best regards,\nPropertyStack Support Team`,
         ).catch((emailErr) => {
           request.log.error({ err: emailErr }, "[LegalLeaseRequestEmailError]");
@@ -2304,6 +2485,7 @@ Tenant: ${cleanTenant}`;
           tenant: true,
           property: { select: { id: true, name: true } },
           unit: { select: { id: true, unitNumber: true } },
+          legalLeaseRequest: { select: { id: true } },
         },
       });
 
@@ -2311,6 +2493,13 @@ Tenant: ${cleanTenant}`;
         return reply
           .status(404)
           .send({ error: "Lease not found or not in pending upload status" });
+      }
+
+      if (lease.legalLeaseRequest) {
+        return reply.status(403).send({
+          error:
+            "Legal drafting agreements are uploaded directly by the PropertyStack legal team.",
+        });
       }
 
       const updatedLease = await prisma.lease.update({
@@ -2381,6 +2570,308 @@ Tenant: ${cleanTenant}`;
 
       clearWorkspaceCache(workspaceId);
       return reply.send({ success: true, lease: updatedLease });
+    },
+  );
+
+  // Cancel a pending legal lease drafting request (unblocks the tenant)
+  server.post<{
+    Params: Static<typeof LeaseAgreementParams>;
+  }>(
+    "/:id/leases/:leaseId/cancel-legal-request",
+    {
+      preHandler: requireManager,
+      schema: { params: LeaseAgreementParams },
+    },
+    async (request, reply) => {
+      const { workspaceId, id: tenantId, leaseId } = request.params;
+
+      const txResult = await prisma.$transaction(
+        async (tx: Prisma.TransactionClient) => {
+          const lease = await tx.lease.findFirst({
+            where: {
+              id: leaseId,
+              tenantId,
+              tenant: { workspaceId },
+            },
+            include: {
+              tenant: { select: { name: true } },
+              legalLeaseRequest: true,
+            },
+          });
+
+          if (!lease || !lease.legalLeaseRequest) {
+            return {
+              ok: false as const,
+              status: 404 as const,
+              error: "Legal lease request not found",
+            };
+          }
+
+          if (
+            lease.status !== "PENDING_LEGAL_VERIFICATION" ||
+            lease.legalLeaseRequest.status !== "PENDING"
+          ) {
+            return {
+              ok: false as const,
+              status: 400 as const,
+              error: "Only pending legal drafting requests can be cancelled",
+            };
+          }
+
+          const reqGuard = await tx.legalLeaseRequest.updateMany({
+            where: { id: lease.legalLeaseRequest.id, status: "PENDING" },
+            data: {
+              status: "CANCELLED",
+              rejectionReason: "Cancelled by property manager",
+            },
+          });
+          if (reqGuard.count === 0) {
+            return {
+              ok: false as const,
+              status: 400 as const,
+              error: "Only pending legal drafting requests can be cancelled",
+            };
+          }
+
+          const [updatedLease, updatedRequest] = await Promise.all([
+            tx.lease.update({
+              where: { id: leaseId },
+              data: {
+                status: "TERMINATED",
+                rejectionReason: "Cancelled by property manager",
+              },
+            }),
+            tx.legalLeaseRequest.findUniqueOrThrow({
+              where: { id: lease.legalLeaseRequest.id },
+            }),
+          ]);
+
+          return {
+            ok: true as const,
+            tenantName: lease.tenant.name,
+            lease: updatedLease,
+            legalRequest: updatedRequest,
+          };
+        },
+      );
+
+      if (!txResult.ok) {
+        return reply.status(txResult.status).send({ error: txResult.error });
+      }
+
+      fastify.io.to(`workspace:${workspaceId}`).emit("LEASE_UPDATED", {
+        leaseId,
+        message: "Legal lease request cancelled",
+      });
+
+      await logAction({
+        userId: request.userId!,
+        action: "CANCEL_LEGAL_LEASE_REQUEST",
+        entityType: "LEGAL_LEASE_REQUEST",
+        entityId: txResult.legalRequest.id,
+        details: `Cancelled pending legal drafting request for tenant "${txResult.tenantName}" (Lease ID: ${leaseId}).`,
+        workspaceId,
+        req: request,
+      });
+
+      clearWorkspaceCache(workspaceId);
+      return reply.send({
+        success: true,
+        lease: txResult.lease,
+        legalRequest: txResult.legalRequest,
+      });
+    },
+  );
+
+  // Manager reviews and sends the locked legal draft to the tenant for digital signature
+  server.post<{
+    Params: Static<typeof LeaseAgreementParams>;
+  }>(
+    "/:id/leases/:leaseId/send-legal-agreement",
+    {
+      preHandler: requireManager,
+      schema: { params: LeaseAgreementParams },
+    },
+    async (request, reply) => {
+      const { workspaceId, id: tenantId, leaseId } = request.params;
+
+      const txResult = await prisma.$transaction(
+        async (tx: Prisma.TransactionClient) => {
+          const lease = await tx.lease.findFirst({
+            where: {
+              id: leaseId,
+              tenantId,
+              tenant: { workspaceId },
+            },
+            include: {
+              tenant: true,
+              property: {
+                select: {
+                  id: true,
+                  name: true,
+                  ownerId: true,
+                  owner: { select: { id: true, name: true, email: true } },
+                },
+              },
+              unit: { select: { id: true, unitNumber: true } },
+              legalLeaseRequest: { select: { id: true, status: true } },
+            },
+          });
+
+          if (!lease || !lease.legalLeaseRequest) {
+            return {
+              ok: false as const,
+              status: 404 as const,
+              error: "Legal lease not found",
+            };
+          }
+
+          const isFirstSend = lease.status === "PENDING_LEGAL_UPLOAD";
+          const isManagerForwardToTenant = lease.status === "LANDLORD_SIGNED";
+
+          if (
+            (!isFirstSend && !isManagerForwardToTenant) ||
+            lease.legalLeaseRequest.status !== "DELIVERED" ||
+            !lease.legalDocUrl
+          ) {
+            return {
+              ok: false as const,
+              status: 400 as const,
+              error:
+                "Legal agreement must be uploaded by the legal team before sending",
+            };
+          }
+
+          const nextStatus = isFirstSend && lease.property.ownerId
+            ? "PENDING_LANDLORD_SIGNATURE"
+            : "PENDING_SIGNATURE";
+
+          const guard = await tx.lease.updateMany({
+            where: {
+              id: leaseId,
+              status: lease.status,
+              legalDocUrl: { not: null },
+            },
+            data: { status: nextStatus },
+          });
+          if (guard.count === 0) {
+            return {
+              ok: false as const,
+              status: 400 as const,
+              error: "Legal agreement has already been sent for signature",
+            };
+          }
+
+          const updatedLease = await tx.lease.findUniqueOrThrow({
+            where: { id: leaseId },
+          });
+
+          return {
+            ok: true as const,
+            lease: updatedLease,
+            nextStatus,
+            owner: lease.property.owner,
+            tenantName: lease.tenant.name,
+            propertyName: lease.property.name,
+            unitNumber: lease.unit?.unitNumber || null,
+            startDate: lease.startDate,
+            endDate: lease.endDate,
+            yearlyRent: lease.yearlyRent,
+          };
+        },
+      );
+
+      if (!txResult.ok) {
+        return reply.status(txResult.status).send({ error: txResult.error });
+      }
+
+      const frontendUrl =
+        process.env.FRONTEND_URL &&
+        !process.env.FRONTEND_URL.includes("localhost") &&
+        !process.env.FRONTEND_URL.includes("127.0.0.1")
+          ? process.env.FRONTEND_URL
+          : "https://propertystack.vercel.app";
+
+      if (txResult.nextStatus === "PENDING_LANDLORD_SIGNATURE" && txResult.owner) {
+        const landlord = txResult.owner;
+        (async () => {
+          try {
+            const notif = await prisma.notification.create({
+              data: {
+                userId: landlord.id,
+                type: "LANDLORD_SIGNATURE_REQUIRED",
+                title: "Lease Agreement Awaiting Your Signature",
+                message: `The drafted lease agreement for ${txResult.tenantName} (${txResult.propertyName}) is ready for your signature before being sent to the tenant.`,
+              },
+            });
+            fastify.io.to(`user:${landlord.id}`).emit("NOTIFICATION_CREATED", notif);
+
+            if (landlord.email) {
+              const { sendEmail } = await import("../lib/mailer");
+              await sendEmail(
+                landlord.email,
+                `Action Required: Sign Lease Agreement for ${txResult.tenantName}`,
+                `Hello ${landlord.name || "Landlord"},\n\n` +
+                  `The drafted lease agreement for ${txResult.tenantName} at ${txResult.propertyName} is ready for your signature.\n\n` +
+                  `Please sign in to PropertyStack (${frontendUrl}/link?action=dashboard) to review and sign the agreement. Once you sign, it will automatically be sent to the tenant for their signature.`,
+              );
+            }
+          } catch (err) {
+            fastify.log.error(err, `[Send Legal Doc] Failed to notify landlord ${landlord.id}`);
+          }
+        })();
+      } else {
+        Promise.all([
+          prisma.user.findUnique({
+            where: { id: request.userId },
+            select: { name: true },
+          }),
+          prisma.workspace.findUnique({
+            where: { id: workspaceId },
+            select: { name: true },
+          }),
+        ])
+          .then(([manager, workspace]) => {
+            return notifyTenantOfLeaseReadyToSign({
+              fastify,
+              workspaceId,
+              tenantId,
+              leaseId,
+              propertyName: txResult.propertyName,
+              unitNumber: txResult.unitNumber,
+              startDate: txResult.startDate,
+              endDate: txResult.endDate,
+              yearlyRent: txResult.yearlyRent,
+              managerName: manager?.name || "Your Property Manager",
+              workspaceName: workspace?.name || "PropertyStack Workspace",
+              frontendUrl,
+            });
+          })
+          .catch((notifErr) => {
+            fastify.log.error(
+              notifErr,
+              `[Send Legal Doc] Failed to notify tenant ${tenantId}`,
+            );
+          });
+      }
+
+      fastify.io.to(`workspace:${workspaceId}`).emit("LEASE_UPDATED", {
+        leaseId,
+        message: "Legal lease sent to tenant for signature",
+      });
+
+      await logAction({
+        userId: request.userId!,
+        action: "SEND_LEGAL_LEASE_TO_TENANT",
+        entityType: "LEASE",
+        entityId: leaseId,
+        details: `Reviewed and sent legal lease agreement to tenant "${txResult.tenantName}" for digital signature.`,
+        workspaceId,
+        req: request,
+      });
+
+      clearWorkspaceCache(workspaceId);
+      return reply.send({ success: true, lease: txResult.lease });
     },
   );
 }

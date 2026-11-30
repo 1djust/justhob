@@ -14,6 +14,9 @@ model User {
   id                  String               @id
   email               String               @unique
   name                String?
+  address             String?
+  occupation          String?
+  signatureUrl        String?              @db.Text
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   role                Role                 @default(PROPERTY_MANAGER)
@@ -21,8 +24,11 @@ model User {
   maintenanceMessages MaintenanceMessage[]
   notifications       Notification[]
   propertiesOwned     Property[]
-  workspaces          WorkspaceMember[]
-  upgradeRequests     UpgradeRequest[]
+  workspaces                  WorkspaceMember[]
+  upgradeRequests             UpgradeRequest[]
+  legalLeaseRequests          LegalLeaseRequest[]
+  landlordBankChangeRequests  BankAccountChangeRequest[] @relation("LandlordBankChangeRequests")
+  requestedBankChangeRequests BankAccountChangeRequest[] @relation("RequestedBankChangeRequests")
 }
 
 model Workspace {
@@ -43,9 +49,10 @@ model Workspace {
   properties            Property[]
   tenants               Tenant[]
   units                 Unit[]
-  members               WorkspaceMember[]
-  upgradeRequests       UpgradeRequest[]
-  legalLeaseRequests    LegalLeaseRequest[]
+  members                   WorkspaceMember[]
+  upgradeRequests           UpgradeRequest[]
+  legalLeaseRequests        LegalLeaseRequest[]
+  bankAccountChangeRequests BankAccountChangeRequest[]
 }
 
 model WorkspaceMember {
@@ -139,8 +146,12 @@ model Lease {
   agreementText String?
   rejectionReason String?
   signatureUrl  String?
+  landlordSignatureUrl String?      @db.Text
+  landlordSignedAt DateTime?
+  tenantSignedAt DateTime?
   managerSignature String?
   legalDocUrl   String?             @db.Text
+  executedDocUrl String?            @db.Text
   passportPhotoUrl String?          @db.Text
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
@@ -364,6 +375,8 @@ enum LeaseStatus {
   TERMINATED
   PENDING_RENEWAL
   PENDING_SIGNATURE
+  PENDING_LANDLORD_SIGNATURE
+  LANDLORD_SIGNED
   PENDING_LEGAL_VERIFICATION
   PENDING_LEGAL_UPLOAD
   REJECTED
@@ -414,26 +427,35 @@ model UpgradeRequest {
 }
 
 model LegalLeaseRequest {
-  id              String    @id @default(uuid())
-  workspaceId     String
-  tenantId        String?
-  leaseId         String    @unique
-  tenantName      String
-  tenantAddress   String
-  landlordName    String
-  landlordAddress String
-  feeAmount       Float
-  proofUrl        String    @db.Text
-  status          String    @default("PENDING") // PENDING, VERIFIED, REJECTED
-  rejectionReason String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  tenant          Tenant?   @relation(fields: [tenantId], references: [id], onDelete: SetNull)
-  lease           Lease     @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  id               String    @id @default(uuid())
+  workspaceId      String
+  tenantId         String?
+  leaseId          String    @unique
+  requestedById    String?
+  tenantName       String
+  tenantAddress    String
+  landlordName        String
+  landlordAddress     String
+  landlordOccupation  String?
+  managerAddress      String?
+  managerOccupation   String?
+  managerSignatureUrl String?   @db.Text
+  peculiarClauses     String?   @db.Text
+  feeAmount        Float
+  paymentReference String?
+  proofUrl         String    @db.Text
+  status           String    @default("PENDING") // PENDING, VERIFIED, DELIVERED, REJECTED, CANCELLED
+  rejectionReason  String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tenant           Tenant?   @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  lease            Lease     @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  requestedBy      User?     @relation(fields: [requestedById], references: [id], onDelete: SetNull)
 
   @@index([workspaceId])
   @@index([tenantId])
+  @@index([requestedById])
 }
 
 model AuditLog {
@@ -452,4 +474,30 @@ model AuditLog {
   @@index([actorId])
   @@index([workspaceId])
   @@index([createdAt])
+}
+
+model BankAccountChangeRequest {
+  id                    String    @id @default(uuid())
+  workspaceId           String
+  landlordId            String
+  requestedById         String
+  currentBankCode       String?
+  currentAccountNumber  String?
+  currentAccountName    String?
+  proposedBankCode      String
+  proposedAccountNumber String
+  proposedAccountName   String
+  reason                String?
+  status                String    @default("PENDING") // PENDING, APPROVED, REJECTED, CANCELLED
+  rejectionReason       String?
+  respondedAt           DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  workspace             Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  landlord              User      @relation("LandlordBankChangeRequests", fields: [landlordId], references: [id], onDelete: Cascade)
+  requestedBy           User      @relation("RequestedBankChangeRequests", fields: [requestedById], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([landlordId])
+  @@index([status])
 }

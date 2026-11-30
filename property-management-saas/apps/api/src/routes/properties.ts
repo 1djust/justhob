@@ -248,7 +248,7 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
         where: whereClause,
         orderBy: { createdAt: "desc" },
         include: {
-          owner: { select: { id: true, name: true, email: true } },
+          owner: { select: { id: true, name: true, email: true, address: true, occupation: true } },
           units: { orderBy: { unitNumber: "asc" } },
           leases: {
             where: { status: "ACTIVE" },

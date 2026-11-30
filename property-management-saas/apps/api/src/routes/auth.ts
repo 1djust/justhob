@@ -57,10 +57,16 @@ const UpdateProfileBody = Type.Object({
 });
 const OnboardManagerBody = Type.Object({
   workspaceName: Type.String({ minLength: 2 }),
+  address: Type.String({ minLength: 3 }),
+  occupation: Type.String({ minLength: 2 }),
   bankCode: Type.Optional(Type.String()),
   accountNumber: Type.Optional(Type.String()),
   accountName: Type.Optional(Type.String()),
   phone: Type.Optional(Type.String()),
+});
+const CompleteProfileBody = Type.Object({
+  address: Type.String({ minLength: 3 }),
+  occupation: Type.String({ minLength: 2 }),
 });
 
 function getPrimaryWorkspace(workspaces?: any[]): any {
@@ -87,10 +93,17 @@ function extractBankDetails(primaryWS: any) {
     return { bankCode: null, accountNumber: null, accountName: null };
   }
   if (primaryWS.role === "LANDLORD") {
+    const hasLandlordBank = Boolean(primaryWS.bankCode && primaryWS.accountNumber);
     return {
-      bankCode: primaryWS.bankCode || null,
-      accountNumber: primaryWS.accountNumber || null,
-      accountName: primaryWS.accountName || null,
+      bankCode: hasLandlordBank
+        ? primaryWS.bankCode
+        : (primaryWS.workspace?.bankCode || null),
+      accountNumber: hasLandlordBank
+        ? primaryWS.accountNumber
+        : (primaryWS.workspace?.accountNumber || null),
+      accountName: hasLandlordBank
+        ? primaryWS.accountName
+        : (primaryWS.workspace?.accountName || null),
     };
   }
   return {
@@ -1357,11 +1370,17 @@ export default async function authRoutes(fastify: FastifyInstance) {
         );
       }
 
-      const { workspaceName, bankCode, accountNumber, accountName, phone } =
+      const { workspaceName, address, occupation, bankCode, accountNumber, accountName } =
         request.body;
 
       if (!workspaceName || workspaceName.trim().length < 2) {
         throw new AppError("Workspace or Company name must be at least 2 characters.", 400);
+      }
+      if (!address || address.trim().length < 3) {
+        throw new AppError("Current house address is required.", 400);
+      }
+      if (!occupation || occupation.trim().length < 2) {
+        throw new AppError("Occupation is required.", 400);
       }
 
       let user = await prisma.user.findUnique({
@@ -1399,7 +1418,18 @@ export default async function authRoutes(fastify: FastifyInstance) {
             id: supaUser.id,
             email: supaUser.email!,
             name: supaUser.user_metadata?.name || null,
+            address: address.trim(),
+            occupation: occupation.trim(),
             role: "PROPERTY_MANAGER",
+          },
+          include: { workspaces: { include: { workspace: true } } },
+        });
+      } else {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            address: address.trim(),
+            occupation: occupation.trim(),
           },
           include: { workspaces: { include: { workspace: true } } },
         });
@@ -1445,6 +1475,9 @@ export default async function authRoutes(fastify: FastifyInstance) {
         console.error("[OnboardManager] Failed to dispatch welcome message:", welcomeErr);
       });
 
+      const onboardedPrimaryWS = getPrimaryWorkspace(updatedUser?.workspaces as any);
+      const bankDetails = extractBankDetails(onboardedPrimaryWS);
+
       return reply.send({
         success: true,
         message: "Onboarding completed successfully!",
@@ -1454,6 +1487,62 @@ export default async function authRoutes(fastify: FastifyInstance) {
           globalRole: updatedUser!.role,
           workspaceId: workspace.id,
           isOnboarded: true,
+          ...bankDetails,
+        },
+      });
+    },
+  );
+
+  // Complete missing address & occupation profile (e.g. Landlord first login)
+  server.post<{ Body: Static<typeof CompleteProfileBody> }>(
+    "/complete-profile",
+    { schema: { body: CompleteProfileBody } },
+    async (request, reply) => {
+      const token = request.headers.authorization?.replace("Bearer ", "");
+      if (!token) throw new UnauthorizedError("Authentication required.");
+
+      const { data: supaData, error: supaError } =
+        await supabaseAdmin.auth.getUser(token);
+      if (supaError || !supaData?.user) {
+        throw new UnauthorizedError("Invalid session.");
+      }
+
+      const { address, occupation } = request.body;
+      if (!address || address.trim().length < 3) {
+        throw new AppError("Current house address is required.", 400);
+      }
+      if (!occupation || occupation.trim().length < 2) {
+        throw new AppError("Occupation is required.", 400);
+      }
+
+      const existingCompleteUser = await prisma.user.findUnique({
+        where: { id: supaData.user.id },
+        select: { isActive: true },
+      });
+      if (existingCompleteUser && existingCompleteUser.isActive === false) {
+        throw new AppError("Account has been deactivated. Contact support.", 403);
+      }
+
+      const updatedUser = await prisma.user.update({
+        where: { id: supaData.user.id },
+        data: {
+          address: address.trim(),
+          occupation: occupation.trim(),
+        },
+        include: { workspaces: { include: { workspace: true } } },
+      });
+
+      deleteMeCache(token);
+
+      const primaryWS = getPrimaryWorkspace(updatedUser.workspaces);
+      return reply.send({
+        success: true,
+        user: {
+          ...updatedUser,
+          role: primaryWS?.role || updatedUser.role,
+          globalRole: updatedUser.role,
+          workspaceId: primaryWS?.workspaceId || null,
+          isOnboarded: Boolean(updatedUser.workspaces && updatedUser.workspaces.length > 0),
         },
       });
     },

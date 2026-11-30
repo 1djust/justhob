@@ -41,6 +41,7 @@ const LeaseIdParams = Type.Object({ leaseId: Type.String() });
 const ApproveLeaseBody = Type.Object({
   signatureUrl: Type.String(),
   passportPhotoUrl: Type.Optional(Type.String()),
+  signedDocUrl: Type.Optional(Type.String()),
 });
 const RejectLeaseBody = Type.Object({ reason: Type.String() });
 
@@ -132,7 +133,14 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
         deletedAt: null,
       },
       include: {
-        workspace: { select: { allowPartialPayments: true } },
+        workspace: {
+          select: {
+            allowPartialPayments: true,
+            bankCode: true,
+            accountNumber: true,
+            accountName: true,
+          },
+        },
         leases: {
           include: {
             property: {
@@ -176,10 +184,15 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
     if (!tenant)
       return reply.status(404).send({ error: "Tenant profile not found" });
 
-    // For each lease, look up the landlord's bank info from WorkspaceMember
+    // Resolve each lease's rent payment bank account per assigned landlord first,
+    // falling back to the manager's workspace bank account when no owner bank exists.
+    // Pending change requests are ignored so tenants always see the active approved account.
     const leasesWithPaymentInfo = await Promise.all(
       (tenant.leases || []).map(async (lease) => {
-        let paymentInfo = null;
+        let bankCode = tenant.workspace?.bankCode || null;
+        let accountNumber = tenant.workspace?.accountNumber || null;
+        let accountName = tenant.workspace?.accountName || null;
+
         if (lease.property?.owner?.id) {
           const member = await prisma.workspaceMember.findUnique({
             where: {
@@ -189,21 +202,28 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
               },
             },
             select: {
-              payoutStrategy: true,
               bankCode: true,
               accountNumber: true,
               accountName: true,
             },
           });
-          if (member) {
-            paymentInfo = {
-              payoutStrategy: member.payoutStrategy,
-              bankCode: member.bankCode,
-              accountNumber: member.accountNumber,
-              accountName: member.accountName,
-            };
+          if (member?.bankCode && member?.accountNumber) {
+            bankCode = member.bankCode;
+            accountNumber = member.accountNumber;
+            accountName = member.accountName;
           }
         }
+
+        const paymentInfo =
+          bankCode || accountNumber || accountName
+            ? {
+                payoutStrategy: "MANAGER_COLLECTS",
+                bankCode,
+                accountNumber,
+                accountName,
+              }
+            : null;
+
         return {
           ...lease,
           paymentInfo,
@@ -992,7 +1012,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const userId = request.userId!;
       const { leaseId } = request.params;
-      const { signatureUrl, passportPhotoUrl } = request.body;
+      const { signatureUrl, passportPhotoUrl, signedDocUrl } = request.body;
 
       // Security: Bind strictly to the authenticated tenant's own profile BEFORE validating payload (prevents IDOR)
       const { user, tenant, workspaceId } = await getAuthenticatedTenant(userId);
@@ -1020,6 +1040,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
         const trimmed = val.trim();
         if (!trimmed || trimmed.length > 500_000) return false;
         if (isValidAssetUrl(trimmed)) return true;
+        // Allow plain typed signatures (e.g. full name) while blocking script/URI schemes and HTML
         if (
           trimmed.length <= 200 &&
           !/^\s*(javascript|vbscript|data|file|blob):/i.test(trimmed) &&
@@ -1036,14 +1057,19 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       if (passportPhotoUrl && !isValidAssetUrl(passportPhotoUrl)) {
         return reply.status(400).send({ error: "Valid passport photo upload or URL is required" });
       }
+      if (signedDocUrl && !isValidAssetUrl(signedDocUrl)) {
+        return reply.status(400).send({ error: "Valid signed document upload or URL is required" });
+      }
 
       const guard = await prisma.lease.updateMany({
         where: { id: leaseId, tenantId: tenant.id, status: "PENDING_SIGNATURE" },
         data: {
           status: "ACTIVE",
           signatureUrl: signatureUrl.trim(),
+          tenantSignedAt: new Date(),
           rejectionReason: null,
           ...(passportPhotoUrl ? { passportPhotoUrl: passportPhotoUrl.trim() } : {}),
+          ...(signedDocUrl ? { legalDocUrl: signedDocUrl.trim() } : {}),
         },
       });
       if (guard.count === 0) {
@@ -1053,6 +1079,18 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       }
 
       const updatedLease = await prisma.lease.findUniqueOrThrow({ where: { id: leaseId } });
+
+      // Generate final executed PDF (with Landlord, Witness & Tenant signatures) and email to Admin
+      import("../lib/executed-lease-pdf")
+        .then(({ generateAndDeliverExecutedLease }) =>
+          generateAndDeliverExecutedLease(leaseId),
+        )
+        .catch((pdfErr) => {
+          fastify.log.error(
+            pdfErr,
+            `[TenantSign] Failed to generate/deliver executed PDF for lease ${leaseId}`,
+          );
+        });
 
       // Update tenant profile with passport photograph so it reflects for manager & landlord
       if (passportPhotoUrl) {

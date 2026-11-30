@@ -8,8 +8,11 @@ import {
 } from "../lib/middleware";
 import { supabaseAdmin } from "../lib/supabase";
 import { logAction } from "../lib/audit";
-import { deleteMeCacheForUser } from "../lib/cache";
+import { clearWorkspaceCache, deleteMeCacheForUser } from "../lib/cache";
+import { fetchAllowedSupabaseAsset } from "../lib/url-security";
 import { broadcastMobileUpdate, DEFAULT_HIGHLIGHTS } from "../cron/broadcast-mobile-update";
+import { sendEmail } from "../lib/mailer";
+import { renderEmailLayout, escapeHtml } from "../lib/email-template";
 import {
   AppError,
   ForbiddenError,
@@ -60,6 +63,24 @@ const ApproveUpgradeBody = Type.Object({
 const VerifyLegalLeaseBody = Type.Object({
   status: Type.Union([Type.Literal("VERIFIED"), Type.Literal("REJECTED")]),
   reason: Type.Optional(Type.String({ maxLength: 500 })),
+});
+
+const UploadLegalDraftBody = Type.Object({
+  legalDocUrl: Type.String({ minLength: 1 }),
+});
+
+const LegalLeaseRequestsQuery = Type.Object({
+  page: Type.Optional(Type.Number({ minimum: 1 })),
+  limit: Type.Optional(Type.Number({ minimum: 1, maximum: 100 })),
+  status: Type.Optional(
+    Type.Union([
+      Type.Literal("PENDING"),
+      Type.Literal("VERIFIED"),
+      Type.Literal("DELIVERED"),
+      Type.Literal("REJECTED"),
+      Type.Literal("CANCELLED"),
+    ]),
+  ),
 });
 
 // Security: All string inputs are bounded to prevent ReDoS and DB performance attacks
@@ -1424,25 +1445,62 @@ export default async function superAdminRoutes(
     },
   );
 
-  // GET /legal-lease-requests - Get all legal lease requests
-  server.get("/legal-lease-requests", async () => {
-    const requests = await prisma.legalLeaseRequest.findMany({
-      include: {
-        workspace: { select: { id: true, name: true } },
-        tenant: { select: { id: true, name: true, email: true } },
-        lease: {
-          select: {
-            id: true,
-            startDate: true,
-            endDate: true,
-            yearlyRent: true,
+  // GET /legal-lease-requests - Get paginated legal lease requests
+  server.get<{ Querystring: Static<typeof LegalLeaseRequestsQuery> }>(
+    "/legal-lease-requests",
+    {
+      schema: { querystring: LegalLeaseRequestsQuery },
+    },
+    async (request) => {
+      const { page = 1, limit = 20, status } = request.query;
+      const skip = (page - 1) * limit;
+
+      const where: Prisma.LegalLeaseRequestWhereInput = {};
+      if (status) where.status = status;
+
+      const [requests, total] = await Promise.all([
+        prisma.legalLeaseRequest.findMany({
+          where,
+          skip,
+          take: limit,
+          include: {
+            workspace: { select: { id: true, name: true } },
+            tenant: { select: { id: true, name: true, email: true } },
+            requestedBy: { select: { id: true, name: true, email: true } },
+            lease: {
+              select: {
+                id: true,
+                startDate: true,
+                endDate: true,
+                yearlyRent: true,
+                status: true,
+                legalDocUrl: true,
+                executedDocUrl: true,
+                signatureUrl: true,
+                landlordSignatureUrl: true,
+                landlordSignedAt: true,
+                tenantSignedAt: true,
+                managerSignature: true,
+                property: { select: { id: true, name: true, address: true } },
+                unit: { select: { id: true, unitNumber: true, type: true } },
+              },
+            },
           },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
-    return { success: true, requests };
-  });
+          orderBy: { createdAt: "desc" },
+        }),
+        prisma.legalLeaseRequest.count({ where }),
+      ]);
+
+      return {
+        success: true,
+        requests,
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      };
+    },
+  );
 
   // POST /legal-lease-requests/:id/verify - Verify a legal lease request
   server.post<{
@@ -1456,75 +1514,53 @@ export default async function superAdminRoutes(
     async (request) => {
       const { id } = request.params;
       const { status, reason } = request.body;
+      const trimmedReason = reason?.trim() || null;
+
+      if (status === "REJECTED" && !trimmedReason) {
+        throw new ValidationError("Rejection reason is required");
+      }
 
       const legalRequest = await prisma.legalLeaseRequest.findUnique({
         where: { id },
         include: {
           lease: true,
           workspace: true,
+          requestedBy: { select: { id: true, name: true, email: true } },
         },
       });
 
       if (!legalRequest)
         throw new NotFoundError("Legal lease request not found");
-      if (legalRequest.status !== "PENDING") {
-        throw new ValidationError(
-          "Legal lease request has already been processed",
-        );
-      }
 
-      const updatedRequest = await prisma.legalLeaseRequest.update({
-        where: { id },
-        data: {
-          status,
-          rejectionReason: status === "REJECTED" ? reason || null : null,
-        },
-      });
-
-      // Update associated lease status
       const newLeaseStatus =
         status === "VERIFIED" ? "PENDING_LEGAL_UPLOAD" : "REJECTED";
-      await prisma.lease.update({
-        where: { id: legalRequest.leaseId },
-        data: {
-          status: newLeaseStatus,
-          rejectionReason: status === "REJECTED" ? reason || null : null,
-        },
-      });
 
-      // Try to send automated email notification to the manager
-      const managerMember = await prisma.workspaceMember.findFirst({
-        where: {
-          workspaceId: legalRequest.workspaceId,
-          role: "PROPERTY_MANAGER",
-        },
-        include: { user: true },
-      });
-
-      if (managerMember?.user?.email) {
-        const { sendEmail } = await import("../lib/mailer");
-        if (status === "VERIFIED") {
-          await sendEmail(
-            managerMember.user.email,
-            "Legal Lease Payment Verified - Action Required",
-            `Hello ${managerMember.user.name || "Manager"},\n\n` +
-              `Your payment for the legal lease agreement of tenant "${legalRequest.tenantName}" has been verified.\n\n` +
-              `The legal team will email the final drafted PDF/JPG document to your email (${managerMember.user.email}) within 48 hours.\n` +
-              `Once you receive the document, please log into the application, expand the tenant details row, and upload the file to make it available for the tenant to sign.\n\n` +
-              `Best regards,\nPropertyStack Support Team`,
-          );
-        } else {
-          await sendEmail(
-            managerMember.user.email,
-            "Legal Lease Payment Verification Rejected",
-            `Hello ${managerMember.user.name || "Manager"},\n\n` +
-              `Your request for a legal lease agreement of tenant "${legalRequest.tenantName}" was rejected.\n` +
-              (reason ? `Reason provided: "${reason}"\n\n` : "") +
-              `Please check that your uploaded proof of payment image matches the transaction or contact support for help.\n\n` +
-              `Best regards,\nPropertyStack Support Team`,
+      const updatedRequest = await prisma.$transaction(async (tx) => {
+        const guard = await tx.legalLeaseRequest.updateMany({
+          where: { id, status: "PENDING" },
+          data: {
+            status,
+            rejectionReason: status === "REJECTED" ? trimmedReason : null,
+          },
+        });
+        if (guard.count === 0) {
+          throw new ValidationError(
+            "Legal lease request has already been processed",
           );
         }
-      }
+
+        await tx.lease.update({
+          where: { id: legalRequest.leaseId },
+          data: {
+            status: newLeaseStatus,
+            rejectionReason: status === "REJECTED" ? trimmedReason : null,
+          },
+        });
+
+        return tx.legalLeaseRequest.findUniqueOrThrow({ where: { id } });
+      });
+
+      clearWorkspaceCache(legalRequest.workspaceId);
 
       fastify.io
         .to(`workspace:${legalRequest.workspaceId}`)
@@ -1533,9 +1569,289 @@ export default async function superAdminRoutes(
           message: "Lease status changed",
         });
 
+      await logAction({
+        userId: request.userId!,
+        action:
+          status === "VERIFIED"
+            ? "VERIFY_LEGAL_LEASE_REQUEST"
+            : "REJECT_LEGAL_LEASE_REQUEST",
+        entityType: "LEGAL_LEASE_REQUEST",
+        entityId: id,
+        details:
+          status === "VERIFIED"
+            ? `Verified legal drafting fee of ₦${legalRequest.feeAmount.toLocaleString()} for tenant "${legalRequest.tenantName}".`
+            : `Rejected legal drafting request for tenant "${legalRequest.tenantName}". Reason: ${trimmedReason}`,
+        workspaceId: legalRequest.workspaceId,
+        req: request,
+      });
+
+      // Notify the exact manager who submitted the request (falling back to workspace manager for legacy rows)
+      let recipient = legalRequest.requestedBy;
+      if (!recipient?.email) {
+        const managerMember = await prisma.workspaceMember.findFirst({
+          where: {
+            workspaceId: legalRequest.workspaceId,
+            role: "PROPERTY_MANAGER",
+          },
+          include: { user: { select: { id: true, name: true, email: true } } },
+        });
+        recipient = managerMember?.user ?? null;
+      }
+
+      if (recipient?.email) {
+        try {
+          const { sendEmail } = await import("../lib/mailer");
+          if (status === "VERIFIED") {
+            await sendEmail(
+              recipient.email,
+              "Legal Lease Payment Verified - Drafting in Progress",
+              `Hello ${recipient.name || "Manager"},\n\n` +
+                `Your payment for the legal lease agreement of tenant "${legalRequest.tenantName}" has been verified.\n\n` +
+                `Our legal team is now drafting the official tenancy agreement and will upload it directly to PropertyStack within 48 hours.\n` +
+                `Once uploaded, the agreement will automatically be sent to the tenant for review and digital signature.\n\n` +
+                `Best regards,\nPropertyStack Support Team`,
+            );
+          } else {
+            await sendEmail(
+              recipient.email,
+              "Legal Lease Payment Verification Rejected",
+              `Hello ${recipient.name || "Manager"},\n\n` +
+                `Your request for a legal lease agreement of tenant "${legalRequest.tenantName}" was rejected.\n` +
+                (trimmedReason ? `Reason provided: "${trimmedReason}"\n\n` : "") +
+                `Please check that your uploaded proof of payment image matches the transaction or contact support for help.\n\n` +
+                `Best regards,\nPropertyStack Support Team`,
+            );
+          }
+        } catch (emailErr) {
+          request.log.error(
+            { err: emailErr },
+            "[VerifyLegalLeaseEmailError]",
+          );
+        }
+      }
+
       return {
         success: true,
         legalLeaseRequest: updatedRequest,
+      };
+    },
+  );
+
+  // POST /legal-lease-requests/:id/upload-document - Legal team uploads the drafted agreement in-app
+  server.post<{
+    Params: { id: string };
+    Body: Static<typeof UploadLegalDraftBody>;
+  }>(
+    "/legal-lease-requests/:id/upload-document",
+    {
+      schema: { body: UploadLegalDraftBody },
+    },
+    async (request) => {
+      const { id } = request.params;
+      const trimmedDocUrl = request.body.legalDocUrl.trim();
+
+      if (
+        !trimmedDocUrl ||
+        !/^(https?:\/\/|data:(application\/pdf|image\/))/i.test(trimmedDocUrl)
+      ) {
+        throw new ValidationError(
+          "Legal document must be a valid PDF or image upload URL",
+        );
+      }
+
+      const legalRequest = await prisma.legalLeaseRequest.findUnique({
+        where: { id },
+        include: {
+          workspace: { select: { id: true, name: true } },
+          requestedBy: { select: { id: true, name: true, email: true } },
+          lease: {
+            include: {
+              tenant: true,
+              property: { select: { id: true, name: true } },
+              unit: { select: { id: true, unitNumber: true } },
+            },
+          },
+        },
+      });
+
+      if (!legalRequest) {
+        throw new NotFoundError("Legal lease request not found");
+      }
+
+      const { updatedRequest, updatedLease } = await prisma.$transaction(
+        async (tx) => {
+          const reqGuard = await tx.legalLeaseRequest.updateMany({
+            where: { id, status: "VERIFIED" },
+            data: { status: "DELIVERED" },
+          });
+          if (reqGuard.count === 0) {
+            throw new ValidationError(
+              "Legal lease request must be verified before uploading a drafted document",
+            );
+          }
+
+          const leaseGuard = await tx.lease.updateMany({
+            where: {
+              id: legalRequest.leaseId,
+              status: "PENDING_LEGAL_UPLOAD",
+            },
+            data: {
+              legalDocUrl: trimmedDocUrl,
+            },
+          });
+          if (leaseGuard.count === 0) {
+            throw new ValidationError(
+              "Lease is not awaiting a legal document upload",
+            );
+          }
+
+          const [nextRequest, nextLease] = await Promise.all([
+            tx.legalLeaseRequest.findUniqueOrThrow({ where: { id } }),
+            tx.lease.findUniqueOrThrow({ where: { id: legalRequest.leaseId } }),
+          ]);
+
+          return { updatedRequest: nextRequest, updatedLease: nextLease };
+        },
+      );
+
+      clearWorkspaceCache(legalRequest.workspaceId);
+
+      fastify.io
+        .to(`workspace:${legalRequest.workspaceId}`)
+        .emit("LEASE_UPDATED", {
+          leaseId: legalRequest.leaseId,
+          message: "Legal lease agreement uploaded and ready for manager review",
+        });
+
+      await logAction({
+        userId: request.userId!,
+        action: "UPLOAD_LEGAL_LEASE_DOCUMENT",
+        entityType: "LEGAL_LEASE_REQUEST",
+        entityId: id,
+        details: `Uploaded drafted legal lease agreement for manager review (Tenant: "${legalRequest.tenantName}", Lease ID: ${legalRequest.leaseId}).`,
+        workspaceId: legalRequest.workspaceId,
+        req: request,
+      });
+
+      let recipient = legalRequest.requestedBy;
+      if (!recipient?.email) {
+        const managerMember = await prisma.workspaceMember.findFirst({
+          where: {
+            workspaceId: legalRequest.workspaceId,
+            role: "PROPERTY_MANAGER",
+          },
+          include: { user: { select: { id: true, name: true, email: true } } },
+        });
+        recipient = managerMember?.user ?? null;
+      }
+
+      // Notify property manager in-app and via email with the drafted agreement attached
+      if (recipient?.id) {
+        try {
+          const notif = await prisma.notification.create({
+            data: {
+              userId: recipient.id,
+              type: "LEGAL_DRAFT_READY",
+              title: "Drafted Lease Agreement Ready for Review",
+              message: `The legal team has uploaded the drafted lease agreement for ${legalRequest.tenantName} (${legalRequest.lease.property.name}). Please review and download it before sending to the tenant.`,
+            },
+          });
+          (fastify as any).io
+            ?.to(`user:${recipient.id}`)
+            ?.emit("NOTIFICATION_CREATED", notif);
+        } catch (notifErr) {
+          request.log.warn({ err: notifErr }, "[UploadLegalDraftNotificationError]");
+        }
+      }
+
+      if (recipient?.email) {
+        try {
+          const attachments: {
+            filename: string;
+            content: Buffer;
+            contentType?: string;
+          }[] = [];
+
+          if (/^data:([^;]+);base64,(.+)$/i.test(trimmedDocUrl)) {
+            const match = trimmedDocUrl.match(/^data:([^;]+);base64,(.+)$/i);
+            if (match) {
+              const mime = match[1];
+              const ext = mime.includes("pdf")
+                ? "pdf"
+                : mime.includes("png")
+                  ? "png"
+                  : "jpg";
+              attachments.push({
+                filename: `Lease-Agreement-${legalRequest.tenantName.replace(/[^a-zA-Z0-9_-]/g, "_")}.${ext}`,
+                content: Buffer.from(match[2], "base64"),
+                contentType: mime,
+              });
+            }
+          } else if (/^https?:\/\//i.test(trimmedDocUrl)) {
+            // Security: Prevent SSRF by fetching attachments ONLY from our configured Supabase Storage origin
+            const fetchedAsset = await fetchAllowedSupabaseAsset(trimmedDocUrl);
+            if (fetchedAsset) {
+              const contentType = fetchedAsset.contentType || "application/pdf";
+              const urlExt = trimmedDocUrl.split("?")[0].split(".").pop()?.toLowerCase();
+              const ext =
+                urlExt && ["pdf", "png", "jpg", "jpeg"].includes(urlExt)
+                  ? urlExt
+                  : contentType.includes("png")
+                    ? "png"
+                    : contentType.includes("jpeg") || contentType.includes("jpg")
+                      ? "jpg"
+                      : "pdf";
+              attachments.push({
+                filename: `Lease-Agreement-${legalRequest.tenantName.replace(/[^a-zA-Z0-9_-]/g, "_")}.${ext}`,
+                content: Buffer.from(fetchedAsset.bytes),
+                contentType,
+              });
+            }
+          }
+
+          const managerDisplay = escapeHtml(recipient.name?.trim() || "Manager");
+          const tenantDisplay = escapeHtml(legalRequest.tenantName);
+          const propertyDisplay = escapeHtml(legalRequest.lease.property.name);
+          const html = renderEmailLayout({
+            title: "Drafted Lease Agreement Ready for Review",
+            badge: "LEASE AGREEMENT",
+            recipientEmail: recipient.email,
+            preheader: `Review the drafted lease agreement for ${legalRequest.tenantName} before sending it to the tenant.`,
+            bodyHtml: `
+              <p>Hello ${managerDisplay},</p>
+              <p>Our legal team has uploaded the drafted lease agreement for <strong>${tenantDisplay}</strong> (${propertyDisplay}).</p>
+              <p>The agreement document is <strong>attached to this email</strong> and is also available in the PropertyStack app for you to review and download before clicking <strong>&ldquo;Send to Tenant&rdquo;</strong>.</p>
+              ${
+                /^https?:\/\//i.test(trimmedDocUrl)
+                  ? `<div style="margin:20px 0;"><a href="${escapeHtml(trimmedDocUrl)}" style="display:inline-block;padding:12px 24px;background-color:#2563EB;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:14px;">Download Drafted Agreement</a></div>`
+                  : ""
+              }
+              <p>Please log in to PropertyStack to review the document and send it to the tenant when ready.</p>
+            `,
+          });
+
+          await sendEmail(
+            recipient.email,
+            "Drafted Lease Agreement Ready for Review - Action Required",
+            `Hello ${recipient.name || "Manager"},\n\n` +
+              `Our legal team has uploaded the drafted lease agreement for tenant "${legalRequest.tenantName}" (${legalRequest.lease.property.name}).\n\n` +
+              `The document is attached to this email and is also available in PropertyStack to review and download before you click "Send to Tenant".\n\n` +
+              `Best regards,\nPropertyStack Legal & Support Team`,
+            html,
+            attachments,
+          );
+        } catch (emailErr) {
+          request.log.error(
+            { err: emailErr },
+            "[UploadLegalDraftManagerEmailError]",
+          );
+        }
+      }
+
+      return {
+        success: true,
+        legalLeaseRequest: updatedRequest,
+        lease: updatedLease,
       };
     },
   );
@@ -1698,4 +2014,96 @@ export default async function superAdminRoutes(
       }
     },
   );
+
+  // POST /notify-incomplete-profiles - Notify existing managers/landlords missing address or occupation
+  server.post("/notify-incomplete-profiles", async (request, reply) => {
+    const incompleteUsers = await prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { in: [Role.PROPERTY_MANAGER, Role.LANDLORD] },
+        OR: [
+          { address: null },
+          { address: "" },
+          { occupation: null },
+          { occupation: "" },
+        ],
+      },
+      select: { id: true, email: true, name: true, role: true },
+    });
+
+    const frontendUrl =
+      process.env.PUBLIC_FRONTEND_URL ||
+      (process.env.FRONTEND_URL && !process.env.FRONTEND_URL.includes("localhost")
+        ? process.env.FRONTEND_URL
+        : "https://justhob.vercel.app");
+
+    let notifiedCount = 0;
+
+    for (const u of incompleteUsers) {
+      try {
+        const notif = await prisma.notification.create({
+          data: {
+            userId: u.id,
+            type: "PROFILE_UPDATE_REQUIRED",
+            title: "Action Required: Update Your Legal Profile",
+            message:
+              "Please add your current house address and occupation so lease agreements can be auto-populated.",
+          },
+        });
+        (fastify as any).io
+          ?.to(`user:${u.id}`)
+          ?.emit("NOTIFICATION_CREATED", notif);
+      } catch (err) {
+        fastify.log.warn({ err, userId: u.id }, "Failed to create notification");
+      }
+
+      if (u.email) {
+        try {
+          const displayName = escapeHtml(u.name?.trim() || "there");
+          const actionUrl = `${frontendUrl}/link?action=dashboard`;
+          const html = renderEmailLayout({
+            title: "Complete Your PropertyStack Legal Profile",
+            badge: "PROFILE UPDATE",
+            recipientEmail: u.email,
+            preheader:
+              "Please add your current house address and occupation so lease agreements auto-populate.",
+            bodyHtml: `
+              <p>Hello ${displayName},</p>
+              <p>To ensure all tenancy agreements and legal documents are accurate and auto-populated without re-typing, we now require your <strong>current house address</strong> and <strong>occupation</strong> on your PropertyStack profile.</p>
+              <p>Please sign in to complete this one-time update:</p>
+              <div style="margin:24px 0;">
+                <a href="${escapeHtml(actionUrl)}" style="display:inline-block;padding:12px 24px;background-color:#2563EB;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:14px;">Update My Profile</a>
+              </div>
+            `,
+          });
+          await sendEmail(
+            u.email,
+            "Action Required: Update Your PropertyStack Legal Profile",
+            `Hello ${u.name?.trim() || "there"}, please sign in to PropertyStack (${actionUrl}) to add your current house address and occupation for lease agreements.`,
+            html,
+          );
+          notifiedCount++;
+        } catch (err) {
+          fastify.log.warn({ err, email: u.email }, "Failed to send profile reminder email");
+        }
+      }
+    }
+
+    if (request.userId) {
+      await logAction({
+        userId: request.userId,
+        action: "NOTIFY_INCOMPLETE_PROFILES",
+        entityType: "USER",
+        details: `Sent profile update reminder (address & occupation) to ${notifiedCount} of ${incompleteUsers.length} incomplete manager/landlord profiles.`,
+        req: request,
+      });
+    }
+
+    return reply.send({
+      success: true,
+      totalFound: incompleteUsers.length,
+      notifiedCount,
+      message: `Notified ${notifiedCount} user(s) with incomplete profiles.`,
+    });
+  });
 }

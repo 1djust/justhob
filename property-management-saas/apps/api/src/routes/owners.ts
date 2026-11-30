@@ -9,12 +9,15 @@ import { logAction } from "../lib/audit";
 import { randomInt } from "crypto";
 import { sendEmail } from "../lib/mailer";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
+import { meCache, clearWorkspaceCache } from "../lib/cache";
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
 const CreateOwnerBody = Type.Object({
   name: Type.String(),
   email: Type.String(),
   password: Type.Optional(Type.String()),
+  address: Type.Optional(Type.String()),
+  occupation: Type.Optional(Type.String()),
   payoutStrategy: Type.Optional(Type.Enum(PayoutStrategy)),
   bankCode: Type.Optional(Type.String()),
   accountNumber: Type.Optional(Type.String()),
@@ -193,11 +196,59 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
         where: { workspaceId, role: "LANDLORD" },
         include: {
           user: {
-            select: { id: true, name: true, email: true, createdAt: true },
+            select: { id: true, name: true, email: true, address: true, occupation: true, createdAt: true },
           },
         },
         orderBy: { createdAt: "desc" },
       });
+
+      const ownerIds = owners.map((o) => o.user.id);
+      const [assignedProperties, changeRequests] = await Promise.all([
+        ownerIds.length > 0
+          ? prisma.property.findMany({
+              where: { workspaceId, deletedAt: null, ownerId: { in: ownerIds } },
+              select: {
+                id: true,
+                name: true,
+                address: true,
+                ownerId: true,
+                _count: { select: { units: true } },
+              },
+              orderBy: { createdAt: "desc" },
+            })
+          : Promise.resolve([]),
+        prisma.bankAccountChangeRequest.findMany({
+          where: { workspaceId },
+          orderBy: { createdAt: "desc" },
+          take: 100,
+        }),
+      ]);
+
+      const propertiesByOwner = new Map<
+        string,
+        Array<{ id: string; name: string; address: string; unitInfo: string }>
+      >();
+      for (const prop of assignedProperties) {
+        if (!prop.ownerId) continue;
+        const list = propertiesByOwner.get(prop.ownerId) || [];
+        const unitCount = prop._count?.units ?? 0;
+        list.push({
+          id: prop.id,
+          name: prop.name,
+          address: prop.address,
+          unitInfo: `${unitCount} unit${unitCount === 1 ? "" : "s"}`,
+        });
+        propertiesByOwner.set(prop.ownerId, list);
+      }
+
+      const historyByLandlord = new Map<string, typeof changeRequests>();
+      for (const req of changeRequests) {
+        const list = historyByLandlord.get(req.landlordId) || [];
+        if (list.length < 10) {
+          list.push(req);
+          historyByLandlord.set(req.landlordId, list);
+        }
+      }
 
       const formatted = await Promise.all(
         owners.map(async (o) => {
@@ -214,16 +265,25 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
             inviteAccepted = true;
           }
 
+          const history = historyByLandlord.get(o.user.id) || [];
+          const pendingBankChange =
+            history.find((req) => req.status === "PENDING") || null;
+
           return {
             id: o.user.id,
             name: o.user.name,
             email: o.user.email,
+            address: o.user.address,
+            occupation: o.user.occupation,
             joinedAt: o.createdAt,
             memberId: o.id,
             payoutStrategy: o.payoutStrategy,
             bankCode: o.bankCode,
             accountNumber: o.accountNumber,
             accountName: o.accountName,
+            assignedProperties: propertiesByOwner.get(o.user.id) || [],
+            pendingBankChange,
+            bankChangeHistory: history,
             status: inviteAccepted ? ("ACTIVE" as const) : ("PENDING" as const),
             inviteAccepted,
           };
@@ -484,12 +544,16 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
   });
 
   const UpdateOwnerBody = Type.Object({
+    name: Type.Optional(Type.String()),
+    address: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    occupation: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     payoutStrategy: Type.Optional(
       Type.Union([Type.Enum(PayoutStrategy), Type.Null()]),
     ),
     bankCode: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     accountNumber: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     accountName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    reason: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   });
 
   server.put<{
@@ -502,16 +566,229 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const { workspaceId, ownerId } = request.params;
-      const { payoutStrategy, bankCode, accountNumber, accountName } =
-        request.body;
+      const {
+        name,
+        address,
+        occupation,
+        payoutStrategy,
+        bankCode,
+        accountNumber,
+        accountName,
+        reason,
+      } = request.body;
 
       try {
         const workspaceMember = await prisma.workspaceMember.findFirst({
           where: { userId: ownerId, workspaceId, role: "LANDLORD" },
+          include: {
+            user: { select: { id: true, name: true, email: true, address: true, occupation: true } },
+            workspace: { select: { id: true, name: true } },
+          },
         });
 
         if (!workspaceMember) {
           return reply.status(404).send({ error: "Landlord member not found" });
+        }
+
+        // Apply profile metadata edits immediately, strictly scoped to this landlord.
+        const hasProfileUpdate =
+          (name !== undefined && name.trim().length > 0 && name.trim() !== workspaceMember.user.name) ||
+          (address !== undefined && (address?.trim() || null) !== workspaceMember.user.address) ||
+          (occupation !== undefined && (occupation?.trim() || null) !== workspaceMember.user.occupation);
+
+        let profileUpdated = false;
+        if (hasProfileUpdate) {
+          await prisma.user.update({
+            where: { id: ownerId },
+            data: {
+              ...(name !== undefined && name.trim().length > 0 ? { name: name.trim() } : {}),
+              ...(address !== undefined ? { address: address?.trim() || null } : {}),
+              ...(occupation !== undefined ? { occupation: occupation?.trim() || null } : {}),
+            },
+          });
+          profileUpdated = true;
+
+          if (name !== undefined && name.trim().length > 0) {
+            supabaseAdmin.auth.admin
+              .updateUserById(ownerId, {
+                user_metadata: { name: name.trim() },
+              })
+              .catch(() => {});
+          }
+        }
+
+        const hasExistingBank = Boolean(
+          workspaceMember.accountNumber &&
+            workspaceMember.accountNumber.trim().length > 0,
+        );
+
+        const nextBankCode =
+          bankCode !== undefined
+            ? bankCode?.trim() || null
+            : workspaceMember.bankCode;
+        const nextAccountNumber =
+          accountNumber !== undefined
+            ? accountNumber?.trim() || null
+            : workspaceMember.accountNumber;
+        const nextAccountName =
+          accountName !== undefined
+            ? accountName?.trim() || null
+            : workspaceMember.accountName;
+
+        const isBankChanging =
+          nextBankCode !== workspaceMember.bankCode ||
+          nextAccountNumber !== workspaceMember.accountNumber ||
+          nextAccountName !== workspaceMember.accountName;
+
+        // If an active bank account already exists and the manager wants to change it,
+        // require landlord approval before updating the live account shown to tenants.
+        if (hasExistingBank && isBankChanging) {
+          if (!nextBankCode || !nextAccountNumber || !nextAccountName) {
+            return reply.status(400).send({
+              error:
+                "Bank, 10-digit account number, and account name are required to request a bank account change.",
+            });
+          }
+
+          await prisma.bankAccountChangeRequest.updateMany({
+            where: { workspaceId, landlordId: ownerId, status: "PENDING" },
+            data: { status: "CANCELLED", respondedAt: new Date() },
+          });
+
+          const changeRequest = await prisma.bankAccountChangeRequest.create({
+            data: {
+              workspaceId,
+              landlordId: ownerId,
+              requestedById: request.userId!,
+              currentBankCode: workspaceMember.bankCode,
+              currentAccountNumber: workspaceMember.accountNumber,
+              currentAccountName: workspaceMember.accountName,
+              proposedBankCode: nextBankCode,
+              proposedAccountNumber: nextAccountNumber,
+              proposedAccountName: nextAccountName,
+              reason: reason?.trim() || null,
+              status: "PENDING",
+            },
+          });
+
+          const manager = await prisma.user.findUnique({
+            where: { id: request.userId! },
+            select: { name: true, email: true },
+          });
+          const managerName =
+            manager?.name?.trim() || manager?.email || "Your Property Manager";
+
+          await prisma.notification.create({
+            data: {
+              userId: ownerId,
+              type: "BANK_CHANGE_REQUEST",
+              title: "Bank Account Change Request",
+              message: `${managerName} requested to change your rent payment bank account to ${nextAccountNumber} (${nextAccountName}). Review and approve or reject in your dashboard.`,
+            },
+          });
+
+          const io = (fastify as any).io;
+          if (io) {
+            io.to(`user:${ownerId}`).emit("BANK_CHANGE_REQUESTED", {
+              requestId: changeRequest.id,
+              workspaceId,
+            });
+            io.to(`user:${ownerId}`).emit("NOTIFICATION_CREATED", {
+              type: "BANK_CHANGE_REQUEST",
+            });
+            io.to(`workspace:${workspaceId}`).emit("OWNER_UPDATED", {
+              ownerId,
+              workspaceId,
+            });
+          }
+
+          if (workspaceMember.user?.email) {
+            const rawFrontend =
+              process.env.FRONTEND_URL || "https://propertystack.vercel.app";
+            const publicBaseUrl =
+              !rawFrontend.includes("localhost") &&
+              !rawFrontend.includes("127.0.0.1")
+                ? rawFrontend.replace(/\/$/, "")
+                : "https://propertystack.vercel.app";
+            const landlordName =
+              workspaceMember.user.name?.trim() || "Landlord";
+            const workspaceName =
+              workspaceMember.workspace?.name || "your workspace";
+
+            const bodyHtml = `
+              <h2 style="margin: 0 0 12px 0; color: #0A192F; font-size: 20px; font-weight: 700;">
+                Rent Payment Bank Account Change Request
+              </h2>
+              <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #334155;">
+                Hi <strong>${escapeHtml(landlordName)}</strong>,
+              </p>
+              <p style="margin: 0 0 20px 0; font-size: 15px; line-height: 1.6; color: #475569;">
+                <strong>${escapeHtml(managerName)}</strong> has requested to update the rent payment bank account for your properties in <strong>${escapeHtml(workspaceName)}</strong>. Tenants will continue seeing your current account until you approve this change.
+              </p>
+              <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 18px; margin: 0 0 18px 0;">
+                <p style="margin: 0 0 6px 0; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase;">Current Active Account</p>
+                <p style="margin: 0 0 12px 0; font-size: 14px; color: #1e293b;">
+                  <strong>${escapeHtml(workspaceMember.accountNumber || "—")}</strong> · ${escapeHtml(workspaceMember.accountName || "—")} (Bank code: ${escapeHtml(workspaceMember.bankCode || "—")})
+                </p>
+                <p style="margin: 0 0 6px 0; font-size: 12px; font-weight: 700; color: #0066FF; text-transform: uppercase;">Proposed New Account</p>
+                <p style="margin: 0; font-size: 14px; color: #0A192F;">
+                  <strong>${escapeHtml(nextAccountNumber)}</strong> · ${escapeHtml(nextAccountName)} (Bank code: ${escapeHtml(nextBankCode)})
+                </p>
+                ${
+                  reason?.trim()
+                    ? `<p style="margin: 12px 0 0 0; font-size: 13px; color: #475569;"><strong>Reason:</strong> ${escapeHtml(reason.trim())}</p>`
+                    : ""
+                }
+              </div>
+              <div style="text-align: center; margin: 24px 0 12px 0;">
+                <a href="${publicBaseUrl}/dashboard" target="_blank" style="display: inline-block; background-color: #0066FF; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 8px;">
+                  Review &amp; Approve on PropertyStack
+                </a>
+              </div>
+            `;
+
+            const html = renderEmailLayout({
+              title: "Action Required: Approve Rent Bank Account Change",
+              badge: "BANK CHANGE APPROVAL",
+              bodyHtml,
+              recipientEmail: workspaceMember.user.email,
+              preheader: `${managerName} requested to update your rent payment bank account in ${workspaceName}.`,
+            });
+
+            const text = `Hi ${landlordName},\n\n${managerName} requested to change your rent payment bank account in ${workspaceName}.\n\nCurrent: ${workspaceMember.accountNumber || "—"} (${workspaceMember.accountName || "—"})\nProposed: ${nextAccountNumber} (${nextAccountName})\n${reason?.trim() ? `Reason: ${reason.trim()}\n` : ""}\nPlease sign in to PropertyStack Web or Mobile to approve or reject this request. Tenants will continue using your current account until you approve.`;
+
+            sendEmail(
+              workspaceMember.user.email,
+              `Approval Required: Rent Bank Change for ${workspaceName}`,
+              text,
+              html,
+            ).catch((emailErr) => {
+              request.log.error(
+                { err: emailErr },
+                "[BankChangeRequest] Failed to send landlord approval email",
+              );
+            });
+          }
+
+          await logAction({
+            userId: request.userId!,
+            action: "REQUEST_BANK_ACCOUNT_CHANGE",
+            entityType: "LANDLORD",
+            entityId: ownerId,
+            details: `Requested landlord bank account change for "${ownerId}" from ${workspaceMember.accountNumber || "—"} to ${nextAccountNumber} (${nextAccountName}).`,
+            workspaceId,
+            req: request,
+          });
+
+          return reply.send({
+            success: true,
+            requiresApproval: true,
+            profileUpdated,
+            changeRequest,
+            message: profileUpdated
+              ? "Profile saved. Bank change request sent to this landlord for approval — current account remains active until approved."
+              : "Bank change request sent to this landlord for approval. Current account remains active until approved.",
+          });
         }
 
         const updatedMember = await prisma.workspaceMember.update({
@@ -523,6 +800,9 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
             ...(accountName !== undefined ? { accountName } : {}),
           },
         });
+
+        clearWorkspaceCache(workspaceId);
+        meCache.clear();
 
         (fastify as any).io
           .to(`workspace:${workspaceId}`)
@@ -541,8 +821,14 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
           req: request,
         });
 
-        return reply.send({ success: true, member: updatedMember });
+        return reply.send({
+          success: true,
+          requiresApproval: false,
+          member: updatedMember,
+          message: "Landlord bank details updated successfully.",
+        });
       } catch (e) {
+        request.log.error({ err: e }, "[UpdateOwnerError]");
         return reply.status(500).send({ error: "Failed to update landlord" });
       }
     },

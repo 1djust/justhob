@@ -22,6 +22,7 @@ import publicRoutes from "./routes/public";
 import tenantProfileRoutes from "./routes/tenant-profile";
 import webhookRoutes from "./routes/webhooks";
 import ownerRoutes from "./routes/owners";
+import bankChangeRequestRoutes from "./routes/bank-change-requests";
 import notificationRoutes from "./routes/notifications";
 import bankVerificationRoutes from "./routes/bank-verification";
 import leaseRoutes from "./routes/leases";
@@ -377,6 +378,9 @@ export function buildApp() {
   });
   fastify.register(ownerRoutes, {
     prefix: "/api/workspaces/:workspaceId/owners",
+  });
+  fastify.register(bankChangeRequestRoutes, {
+    prefix: "/api/workspaces/:workspaceId/bank-change-requests",
   });
   fastify.register(tenantProfileRoutes, { prefix: "/api/tenant" });
   fastify.register(notificationRoutes, { prefix: "/api/notifications" });

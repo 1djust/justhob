@@ -200,6 +200,12 @@ function getAntiSpamHeaders(senderEmail: string) {
   };
 }
 
+export interface MailAttachment {
+  filename: string;
+  content: Buffer | string;
+  contentType?: string;
+}
+
 /**
  * Sends an email using Brevo/Resend with automatic Nodemailer fallback,
  * strictly guaranteeing the standardized PropertyStack Header & Footer layout.
@@ -209,6 +215,7 @@ export const sendEmail = async (
   rawSubject: string,
   rawContent: string,
   rawHtml?: string,
+  attachments?: MailAttachment[],
 ) => {
   if (process.env.NODE_ENV === "test") {
     return { messageId: "mock-test-email-id", provider: "mock" };
@@ -272,6 +279,15 @@ export const sendEmail = async (
       text: cleanPlainText,
       html: finalHtml,
       headers: antiSpamHeaders,
+      ...(attachments?.length
+        ? {
+            attachments: attachments.map((a) => ({
+              filename: a.filename,
+              content: a.content,
+              ...(a.contentType ? { contentType: a.contentType } : {}),
+            })),
+          }
+        : {}),
     });
     if (info.messageId === "mock-id") {
       throw new Error("SMTP transporter is in mock mode; live delivery failed");
@@ -317,6 +333,18 @@ export const sendEmail = async (
             subject,
             html: finalHtml,
             text: cleanPlainText,
+            ...(attachments?.length
+              ? {
+                  attachments: attachments.map((a) => ({
+                    filename: a.filename,
+                    content: Buffer.isBuffer(a.content)
+                      ? a.content.toString("base64")
+                      : a.content,
+                    encoding: "base64",
+                    ...(a.contentType ? { contentType: a.contentType } : {}),
+                  })),
+                }
+              : {}),
           }),
           signal: AbortSignal.timeout(15000),
         });
@@ -360,6 +388,16 @@ export const sendEmail = async (
         html: finalHtml,
         reply_to: `PropertyStack Support <${fromAddress}>`,
         headers: antiSpamHeaders,
+        ...(attachments?.length
+          ? {
+              attachments: attachments.map((a) => ({
+                filename: a.filename,
+                content: Buffer.isBuffer(a.content)
+                  ? a.content.toString("base64")
+                  : Buffer.from(a.content).toString("base64"),
+              })),
+            }
+          : {}),
       }),
     });
 
@@ -400,6 +438,16 @@ export const sendEmail = async (
           email: fromAddress,
         },
         headers: antiSpamHeaders,
+        ...(attachments?.length
+          ? {
+              attachment: attachments.map((a) => ({
+                name: a.filename,
+                content: Buffer.isBuffer(a.content)
+                  ? a.content.toString("base64")
+                  : Buffer.from(a.content).toString("base64"),
+              })),
+            }
+          : {}),
       }),
     });
 
@@ -418,6 +466,16 @@ export const sendEmail = async (
   // Google DMARC strictly rejects/quarantines emails claiming to be from @gmail.com if sent from Brevo
   // because Brevo cannot sign DKIM for Google. Direct Google SMTP (via Vercel Relay or native SMTP) is REQUIRED.
   if (isGmailSender) {
+    // When attachments are present and local SMTP is configured, send directly via SMTP first
+    // so attachments are never stripped by an older relay deployment.
+    if (attachments?.length && hasSmtp) {
+      try {
+        return await sendViaSmtp();
+      } catch (smtpErr) {
+        console.warn("[Mailer:SMTP] Direct attachment send failed, falling back to VercelRelay:", smtpErr);
+      }
+    }
+
     // Primary: Vercel HTTPS Relay (Google SMTP authenticated on AWS/Vercel with port 465 open)
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
