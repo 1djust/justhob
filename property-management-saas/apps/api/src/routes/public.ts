@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { authenticate } from "../lib/middleware";
+import { isSafeAssetUri } from "../lib/url-security";
 
 const TenantParams = Type.Object({ tenantId: Type.String() });
 const MaintenanceBody = Type.Object({
@@ -45,7 +46,12 @@ export default async function publicRoutes(fastify: FastifyInstance) {
             select: {
               name: true,
               id: true,
-              members: { where: { userId: request.userId } },
+              members: {
+                where: {
+                  userId: request.userId,
+                  role: { in: ["PROPERTY_MANAGER", "LANDLORD"] },
+                },
+              },
             },
           },
           maintenanceRequests: {
@@ -137,6 +143,12 @@ export default async function publicRoutes(fastify: FastifyInstance) {
         return reply.status(400).send({ error: "Description is too long" });
       }
 
+      if (imageUrl && !isSafeAssetUri(imageUrl)) {
+        return reply
+          .status(400)
+          .send({ error: "Image must be a valid HTTP(S) or image URL" });
+      }
+
       // Verify tenant exists
       const tenant = await prisma.tenant.findUnique({
         where: { id: tenantId, deletedAt: null },
@@ -146,17 +158,23 @@ export default async function publicRoutes(fastify: FastifyInstance) {
         return reply.status(404).send({ error: "Tenant not found" });
       }
 
-      // Security: Verify the requester is either this tenant (by email) or a member of the workspace
+      // Security: Verify the requester is either this tenant (by email/ID) or workspace management (never another tenant)
       const requestUser = await prisma.user.findUnique({
         where: { id: request.userId! },
         select: { email: true },
       });
-      const isSelf = requestUser?.email === tenant.email;
-      const isWorkspaceMember = await prisma.workspaceMember.findFirst({
-        where: { userId: request.userId!, workspaceId: tenant.workspaceId },
+      const isSelf =
+        tenant.id === request.userId ||
+        Boolean(requestUser?.email && tenant.email && requestUser.email === tenant.email);
+      const isWorkspaceManagement = await prisma.workspaceMember.findFirst({
+        where: {
+          userId: request.userId!,
+          workspaceId: tenant.workspaceId,
+          role: { in: ["PROPERTY_MANAGER", "LANDLORD"] },
+        },
       });
 
-      if (!isSelf && !isWorkspaceMember) {
+      if (!isSelf && !isWorkspaceManagement) {
         return reply
           .status(403)
           .send({ error: "You are not authorized to submit requests for this tenant" });

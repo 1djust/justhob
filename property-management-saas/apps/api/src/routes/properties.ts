@@ -4,7 +4,9 @@ import {
   authenticate,
   verifyWorkspaceAccess,
   requireManager,
+  requireManagement,
 } from "../lib/middleware";
+import { isSafeAssetUri } from "../lib/url-security";
 import { Prisma, PropertyType } from "@prisma/client";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
@@ -215,10 +217,11 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
   server.addHook("preHandler", authenticate);
   server.addHook("preHandler", verifyWorkspaceAccess);
 
-  // List Properties
+  // List Properties (Management only)
   server.get<{ Params: Static<typeof WorkspaceParams> }>(
     "/",
     {
+      preHandler: requireManagement,
       schema: { params: WorkspaceParams },
     },
     async (request, reply) => {
@@ -287,6 +290,33 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
         return reply
           .status(400)
           .send({ error: "Name and address are required" });
+      }
+
+      if (imageUrl && !isSafeAssetUri(imageUrl)) {
+        return reply
+          .status(400)
+          .send({ error: "Property image must be a valid HTTP(S) or image URL" });
+      }
+      if (agreementDocUrl && !isSafeAssetUri(agreementDocUrl)) {
+        return reply
+          .status(400)
+          .send({ error: "Agreement document must be a valid HTTP(S) or PDF/image URL" });
+      }
+
+      // Security: Prevent cross-workspace ownerId injection; owner must be a Landlord/Manager in this workspace
+      if (ownerId) {
+        const ownerMembership = await prisma.workspaceMember.findFirst({
+          where: {
+            workspaceId,
+            userId: ownerId,
+            role: { in: ["LANDLORD", "PROPERTY_MANAGER"] },
+          },
+        });
+        if (!ownerMembership) {
+          return reply.status(400).send({
+            error: "Selected owner is not a landlord or manager in this workspace",
+          });
+        }
       }
 
       // Atomic subscription limit check and creation with row-level locking
@@ -428,6 +458,31 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const { workspaceId, id } = request.params;
       const { name, address, ownerId, imageUrl, agreementDocUrl } = request.body;
+
+      if (imageUrl && !isSafeAssetUri(imageUrl)) {
+        return reply
+          .status(400)
+          .send({ error: "Property image must be a valid HTTP(S) or image URL" });
+      }
+      if (agreementDocUrl && !isSafeAssetUri(agreementDocUrl)) {
+        return reply
+          .status(400)
+          .send({ error: "Agreement document must be a valid HTTP(S) or PDF/image URL" });
+      }
+      if (ownerId) {
+        const ownerMembership = await prisma.workspaceMember.findFirst({
+          where: {
+            workspaceId,
+            userId: ownerId,
+            role: { in: ["LANDLORD", "PROPERTY_MANAGER"] },
+          },
+        });
+        if (!ownerMembership) {
+          return reply.status(400).send({
+            error: "Selected owner is not a landlord or manager in this workspace",
+          });
+        }
+      }
 
       try {
         const existingProperty = await prisma.property.findUnique({

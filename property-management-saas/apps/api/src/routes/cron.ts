@@ -3,35 +3,57 @@ import { runAllReminders } from "../cron/registration-reminder";
 import { broadcastMobileUpdate } from "../cron/broadcast-mobile-update";
 import { timingSafeEqual } from "crypto";
 
+function isTimingSafeBearerMatch(authHeader: string, secret: string): boolean {
+  const expectedAuth = `Bearer ${secret}`;
+  const authBuffer = Buffer.from(authHeader);
+  const expectedBuffer = Buffer.from(expectedAuth);
+  return (
+    authBuffer.length === expectedBuffer.length &&
+    timingSafeEqual(authBuffer, expectedBuffer)
+  );
+}
+
+const ALLOWED_APK_HOSTS = new Set([
+  "propertystack.vercel.app",
+  "justhob.vercel.app",
+  "github.com",
+  "objects.githubusercontent.com",
+]);
+
+function isSafeApkUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    return ALLOWED_APK_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 export default async function cronRoutes(fastify: FastifyInstance) {
-  // Public/Automated Cron Hook (e.g. for Vercel Cron, GitHub Actions, or Cron-Job.org)
-  // Supports both GET and POST requests
+  // Automated Cron Hook (e.g. for Vercel Cron, GitHub Actions, or Cron-Job.org)
+  // Security: Fail closed in ALL environments when CRON_SECRET is missing or mismatched
   fastify.route({
     method: ["GET", "POST"],
     url: "/reminders",
     schema: {},
     handler: async (request, reply) => {
-      const isProd = process.env.NODE_ENV === "production";
-      const cronSecret = process.env.CRON_SECRET;
+      const cronSecret = (process.env.CRON_SECRET || "").trim();
 
-      // In production, enforce CRON_SECRET authentication
-      if (isProd && cronSecret) {
-        const authHeader = request.headers["authorization"] || "";
-        const expectedAuth = `Bearer ${cronSecret}`;
+      if (!cronSecret) {
+        fastify.log.error("[CRON/REMINDERS] CRON_SECRET is not configured");
+        return reply
+          .status(503)
+          .send({ error: "Cron authentication is not configured" });
+      }
 
-        const authBuffer = Buffer.from(authHeader);
-        const expectedBuffer = Buffer.from(expectedAuth);
-
-        if (
-          authBuffer.length !== expectedBuffer.length ||
-          !timingSafeEqual(authBuffer, expectedBuffer)
-        ) {
-          fastify.log.warn(
-            { ip: request.ip },
-            "[CRON/REMINDERS] Unauthorized access attempt to /api/cron/reminders",
-          );
-          return reply.status(401).send({ error: "Unauthorized" });
-        }
+      const authHeader = String(request.headers["authorization"] || "");
+      if (!isTimingSafeBearerMatch(authHeader, cronSecret)) {
+        fastify.log.warn(
+          { ip: request.ip },
+          "[CRON/REMINDERS] Unauthorized access attempt to /api/cron/reminders",
+        );
+        return reply.status(401).send({ error: "Unauthorized" });
       }
 
       // Parse query and body options (supports ?dryRun=true, ?force=true, etc.)
@@ -92,44 +114,56 @@ export default async function cronRoutes(fastify: FastifyInstance) {
         );
         return reply.status(500).send({
           success: false,
-          error: (err as Error).message,
+          error: "Failed to execute scheduled reminders",
         });
       }
     },
   });
 
-  // Mobile App Update Announcement Endpoint
+  // Mobile App Update Announcement Endpoint (POST only, fail-closed secret auth)
   fastify.route({
-    method: ["GET", "POST"],
+    method: "POST",
     url: "/broadcast-mobile-update",
     handler: async (request, reply) => {
-      const isProd = process.env.NODE_ENV === "production";
-      const cronSecret = process.env.CRON_SECRET;
-      const adminKey = process.env.ADMIN_SECURITY_KEY;
+      const cronSecret = (process.env.CRON_SECRET || "").trim();
+      const adminKey = (process.env.ADMIN_SECURITY_KEY || "").trim();
 
-      const authHeader = request.headers["authorization"] || "";
+      if (!cronSecret && !adminKey) {
+        fastify.log.error(
+          "[CRON/BROADCAST] Neither CRON_SECRET nor ADMIN_SECURITY_KEY is configured",
+        );
+        return reply
+          .status(503)
+          .send({ error: "Broadcast authentication is not configured" });
+      }
+
+      const authHeader = String(request.headers["authorization"] || "");
       const isAuthorized =
-        (!isProd && !cronSecret && !adminKey) ||
-        (cronSecret && authHeader === `Bearer ${cronSecret}`) ||
-        (adminKey && authHeader === `Bearer ${adminKey}`);
+        (Boolean(cronSecret) && isTimingSafeBearerMatch(authHeader, cronSecret)) ||
+        (Boolean(adminKey) && isTimingSafeBearerMatch(authHeader, adminKey));
 
-      if (isProd && !isAuthorized) {
+      if (!isAuthorized) {
         return reply.status(401).send({ error: "Unauthorized" });
       }
 
-      const query = (request.query as Record<string, unknown>) || {};
       const body = (request.body as Record<string, unknown>) || {};
 
-      const dryRun = body.dryRun === true || query.dryRun === "true";
-      const version = (body.version as string) || (query.version as string) || "0.3.5";
-      const buildNumber = Number(body.buildNumber ?? query.buildNumber) || 23;
-      const title = (body.title as string) || (query.title as string);
-      const customMessage = (body.customMessage as string) || (query.customMessage as string);
-      const targetEmail = (body.targetEmail as string) || (query.targetEmail as string);
-      const apkUrl = (body.apkUrl as string) || (query.apkUrl as string);
+      const dryRun = body.dryRun === true;
+      const version = (body.version as string) || "0.3.5";
+      const buildNumber = Number(body.buildNumber) || 23;
+      const title = body.title as string | undefined;
+      const customMessage = body.customMessage as string | undefined;
+      const targetEmail = body.targetEmail as string | undefined;
+      const apkUrl = body.apkUrl as string | undefined;
       const highlights = Array.isArray(body.highlights)
         ? (body.highlights as string[])
         : undefined;
+
+      if (apkUrl && !isSafeApkUrl(apkUrl)) {
+        return reply.status(400).send({
+          error: "apkUrl must be an HTTPS URL on an allowlisted release host",
+        });
+      }
 
       fastify.log.info(
         `[CRON/BROADCAST] Triggered broadcast mobile update (dryRun=${dryRun}, v${version}+${buildNumber}, target=${targetEmail || "all"})`,
@@ -167,7 +201,7 @@ export default async function cronRoutes(fastify: FastifyInstance) {
         );
         return reply.status(500).send({
           success: false,
-          error: (err as Error).message,
+          error: "Failed to broadcast mobile update",
         });
       }
     },

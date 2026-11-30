@@ -27,11 +27,9 @@ export const logger = {
           context: {
             ...context,
             url:
-              typeof window !== "undefined" ? window.location.href : undefined,
-            localStorage:
               typeof window !== "undefined"
-                ? { ...window.localStorage }
-                : undefined, // Useful but use with caution regarding PI
+                ? `${window.location.origin}${window.location.pathname}`
+                : undefined,
           },
         }),
       });
@@ -59,7 +57,9 @@ export const logger = {
           context: {
             ...context,
             url:
-              typeof window !== "undefined" ? window.location.href : undefined,
+              typeof window !== "undefined"
+                ? `${window.location.origin}${window.location.pathname}`
+                : undefined,
           },
         }),
       });

@@ -1,8 +1,14 @@
 import { FastifyInstance } from "fastify";
 import { prisma } from "../lib/database";
 import { Prisma, Role } from "@prisma/client";
-import { authenticate, requireSuperAdmin } from "../lib/middleware";
+import {
+  authenticate,
+  requireSuperAdmin,
+  invalidateAuthCacheForUser,
+} from "../lib/middleware";
 import { supabaseAdmin } from "../lib/supabase";
+import { logAction } from "../lib/audit";
+import { deleteMeCacheForUser } from "../lib/cache";
 import { broadcastMobileUpdate, DEFAULT_HIGHLIGHTS } from "../cron/broadcast-mobile-update";
 import {
   AppError,
@@ -773,13 +779,22 @@ export default async function superAdminRoutes(
         { id: { startsWith: "test-" } },
       ];
 
-      const requesterEmail = (request as any).user?.email;
+      const requesterRecord = request.userId
+        ? await prisma.user.findUnique({
+            where: { id: request.userId },
+            select: { email: true },
+          })
+        : null;
+      const requesterEmail = requesterRecord?.email;
       const notFilters: Prisma.UserWhereInput[] = [
         { email: { endsWith: "@gmail.com" } },
         { role: "SUPER_ADMIN" },
       ];
       if (requesterEmail) {
         notFilters.push({ email: requesterEmail });
+      }
+      if (request.userId) {
+        notFilters.push({ id: request.userId });
       }
 
       // CRITICAL SAFETY CHECK: NEVER purge real admin accounts or @gmail.com accounts
@@ -1118,6 +1133,10 @@ export default async function superAdminRoutes(
           user_metadata: { banned: false },
         });
       }
+
+      // Immediately evict cached auth/profile entries so revocation takes effect instantly
+      invalidateAuthCacheForUser(id);
+      deleteMeCacheForUser(id);
 
       return {
         success: true,
@@ -1652,22 +1671,14 @@ export default async function superAdminRoutes(
           },
         });
 
-        const reqUser = (request as unknown as { user?: { id: string; email: string; name?: string } }).user;
-        if (reqUser) {
-          await prisma.auditLog
-            .create({
-              data: {
-                action: "BROADCAST_MOBILE_RELEASE",
-                entityType: "MOBILE_RELEASE",
-                actorId: reqUser.id,
-                actorEmail: reqUser.email,
-                actorName: reqUser.name || "Super Admin",
-                details: `Dispatched Mobile Release v${version}+${buildNumber} announcement to ${results.sent} active users (dryRun=${dryRun}, target=${targetEmail || "all"})`,
-              },
-            })
-            .catch((err) =>
-              fastify.log.warn({ err }, "Failed to write audit log"),
-            );
+        if (request.userId) {
+          await logAction({
+            userId: request.userId,
+            action: "BROADCAST_MOBILE_RELEASE",
+            entityType: "MOBILE_RELEASE",
+            details: `Dispatched Mobile Release v${version}+${buildNumber} announcement to ${results.sent} active users (dryRun=${dryRun}, target=${targetEmail || "all"})`,
+            req: request,
+          });
         }
 
         return reply.send({
@@ -1682,7 +1693,7 @@ export default async function superAdminRoutes(
         );
         return reply.status(500).send({
           success: false,
-          error: (err as Error).message,
+          error: "Failed to broadcast mobile release",
         });
       }
     },

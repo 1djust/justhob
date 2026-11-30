@@ -194,7 +194,7 @@ export function AdminLoginForm() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="flex h-12 w-full rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
-                placeholder="propertystackapp@gmail.com"
+                placeholder="admin@yourdomain.com"
                 required
                 disabled={loading}
               />
@@ -322,7 +322,7 @@ export function AdminLoginForm() {
                   className="flex h-12 w-full rounded-2xl border border-rose-200 dark:border-rose-900/30 bg-white/50 dark:bg-zinc-900/50 px-4 pr-12 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/20 transition-all font-mono"
                   required
                   disabled={loading}
-                  placeholder="8d5e1b2f... or JH-SAFE-2026-X"
+                  placeholder="Enter your admin security key"
                   autoFocus
                 />
                 <button
@@ -338,7 +338,7 @@ export function AdminLoginForm() {
                 </button>
               </div>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                Enter your 32-character master key or mnemonic key (<code className="text-rose-500 font-mono">JH-SAFE-2026-X</code>).
+                Enter your configured Admin Security Key to unlock administrative controls.
               </p>
             </div>
 

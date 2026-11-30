@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { timingSafeEqual } from "crypto";
 
 /**
  * Automated Reminders Cron Proxy Route (Vercel Cron)
@@ -7,12 +8,23 @@ import { NextResponse } from "next/server";
  * Forwards execution to the backend Fastify API at /api/cron/reminders.
  */
 export async function GET(request: Request): Promise<NextResponse> {
-  // Verify the request is from Vercel Cron (in production)
-  const authHeader = request.headers.get("authorization");
+  const cronSecret = (process.env.CRON_SECRET || "").trim();
+  if (!cronSecret) {
+    console.error("[CronRemindersProxy] CRON_SECRET is not configured");
+    return NextResponse.json(
+      { error: "Cron authentication is not configured" },
+      { status: 503 },
+    );
+  }
+
+  // Security: Fail closed in all environments using timing-safe comparison
+  const authHeader = request.headers.get("authorization") || "";
+  const expected = `Bearer ${cronSecret}`;
+  const authBuf = Buffer.from(authHeader);
+  const expectedBuf = Buffer.from(expected);
   if (
-    process.env.NODE_ENV === "production" &&
-    process.env.CRON_SECRET &&
-    authHeader !== `Bearer ${process.env.CRON_SECRET}`
+    authBuf.length !== expectedBuf.length ||
+    !timingSafeEqual(authBuf, expectedBuf)
   ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -25,10 +37,9 @@ export async function GET(request: Request): Promise<NextResponse> {
       : "https://propertystack.onrender.com");
 
   try {
-    const headers: Record<string, string> = {};
-    if (process.env.CRON_SECRET) {
-      headers["Authorization"] = `Bearer ${process.env.CRON_SECRET}`;
-    }
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${cronSecret}`,
+    };
 
     const url = new URL(request.url);
     const search = url.search;
@@ -43,19 +54,16 @@ export async function GET(request: Request): Promise<NextResponse> {
 
     return NextResponse.json({
       success: res.ok,
-      api: apiUrl,
       status: res.status,
       results: data,
       timestamp: new Date().toISOString(),
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Unknown reminder trigger failure";
+    console.error("[CronRemindersProxy] Trigger failure:", error);
     return NextResponse.json(
       {
         success: false,
-        api: apiUrl,
-        error: message,
+        error: "Reminder trigger failed",
         timestamp: new Date().toISOString(),
       },
       { status: 502 },

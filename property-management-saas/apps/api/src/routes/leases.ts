@@ -4,6 +4,7 @@ import {
   authenticate,
   verifyWorkspaceAccess,
   requireManager,
+  requireManagement,
 } from "../lib/middleware";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
@@ -28,10 +29,11 @@ export default async function leaseRoutes(fastify: FastifyInstance) {
   server.addHook("preHandler", authenticate);
   server.addHook("preHandler", verifyWorkspaceAccess);
 
-  // List all leases in a workspace
+  // List all leases in a workspace (Management only)
   server.get<{ Params: Static<typeof WorkspaceParams> }>(
     "/",
     {
+      preHandler: requireManagement,
       schema: { params: WorkspaceParams },
     },
     async (request, reply) => {

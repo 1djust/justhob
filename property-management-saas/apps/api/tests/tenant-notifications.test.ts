@@ -253,7 +253,9 @@ describe("Tenant Creation Notifications & Welcome Emails", () => {
     expect(body.tenant.name).toBe("Jane Smith");
     expect(body.credentials).toBeDefined();
     expect(body.credentials.email).toBe(newTenantEmail);
-    expect(body.credentials.tempPassword).toBeDefined();
+    // Security: Never expose temporary passwords or magic invite links in HTTP API responses
+    expect(body.credentials.tempPassword).toBeUndefined();
+    expect(body.credentials.inviteLink).toBeUndefined();
 
     // Resiliently poll for the unawaited background notifications to complete
     let landlordNotifs: unknown[] = [];

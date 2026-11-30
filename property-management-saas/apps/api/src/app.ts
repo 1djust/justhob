@@ -48,15 +48,17 @@ interface FastifyErrorWithMeta extends Error {
 export function buildApp() {
   const fastify = Fastify({
     logger: true,
-    trustProxy: true,
+    trustProxy: 1, // Trust single reverse proxy hop (Render/Vercel) to prevent X-Forwarded-For spoofing
     bodyLimit: 10 * 1024 * 1024, // 10MB for image uploads
   }).withTypeProvider<TypeBoxTypeProvider>();
 
   // Gracefully handle empty JSON bodies instead of throwing FST_ERR_CTP_EMPTY_JSON_BODY
+  // and retain rawBody for cryptographic webhook HMAC verification
   fastify.addContentTypeParser(
     "application/json",
     { parseAs: "string" },
     (req, body: string, done) => {
+      (req as unknown as { rawBody?: string }).rawBody = body;
       if (!body || body.trim().length === 0) {
         return done(null, {});
       }
@@ -200,7 +202,9 @@ export function buildApp() {
       rawUrl.startsWith("/api/tenant") ||
       rawUrl.startsWith("/api/admin") ||
       rawUrl.startsWith("/api/super-admin") ||
-      rawUrl.startsWith("/api/auth")
+      rawUrl.startsWith("/api/auth") ||
+      rawUrl.startsWith("/api/notifications") ||
+      rawUrl.startsWith("/api/uploads")
     ) {
       reply.header(
         "Cache-Control",

@@ -25,7 +25,7 @@ export default async function notificationRoutes(fastify: FastifyInstance) {
     } catch (error: unknown) {
       request.log.error({ err: error }, "[GetNotificationsError]");
       return reply.status(500).send({
-        error: "Failed to fetch notifications: " + (error as Error).message,
+        error: "Failed to fetch notifications",
       });
     }
   });

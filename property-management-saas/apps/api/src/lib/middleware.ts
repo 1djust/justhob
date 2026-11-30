@@ -6,7 +6,7 @@ import { SESSION_COOKIE_NAME } from "./session";
 
 // Security (C-4): Hash JWT tokens before using as cache keys to prevent
 // token leakage in logs/memory dumps and reduce memory footprint.
-function tokenHash(token: string): string {
+export function tokenHash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
@@ -31,6 +31,43 @@ interface CachedWorkspaceAccess {
 }
 
 const workspaceAccessCache = new Map<string, CachedWorkspaceAccess>();
+
+export function invalidateAuthCacheForToken(token: string): void {
+  const hashed = tokenHash(token);
+  authCache.delete(hashed);
+  authCache.delete(token);
+  verifiedAdminTokens.delete(hashed);
+  verifiedAdminTokens.delete(token);
+}
+
+export function invalidateAuthCacheForUser(userId: string): void {
+  for (const [key, entry] of authCache.entries()) {
+    if (entry.userId === userId) {
+      authCache.delete(key);
+      verifiedAdminTokens.delete(key);
+    }
+  }
+  for (const key of workspaceAccessCache.keys()) {
+    if (key.startsWith(`${userId}:`)) {
+      workspaceAccessCache.delete(key);
+    }
+  }
+}
+
+export function invalidateWorkspaceAccessCache(
+  userId: string,
+  workspaceId?: string,
+): void {
+  if (workspaceId) {
+    workspaceAccessCache.delete(`${userId}:${workspaceId}`);
+    return;
+  }
+  for (const key of workspaceAccessCache.keys()) {
+    if (key.startsWith(`${userId}:`)) {
+      workspaceAccessCache.delete(key);
+    }
+  }
+}
 
 // Periodic garbage collection to prevent memory leaks
 setInterval(
@@ -61,6 +98,10 @@ export const authenticate = async (
 
   const now = Date.now();
   const hashedToken = tokenHash(token);
+  const rawPathname = (request.raw.url || request.url || "").split("?")[0];
+  const isVerifyRoute =
+    request.method === "POST" && rawPathname === "/api/admin/verify";
+
   const cached = authCache.get(hashedToken) || authCache.get(token);
   if (cached && cached.expiresAt > now) {
     if (cached.globalUserRole === "SUPER_ADMIN") {
@@ -70,7 +111,6 @@ export const authenticate = async (
       const isStillVerified = Boolean(
         cached.isAdminVerified || (verifiedExpiry && verifiedExpiry > now),
       );
-      const isVerifyRoute = request.raw.url?.endsWith("/verify");
       if (!isStillVerified && !isVerifyRoute) {
         return reply.status(401).send({
           error: "Admin Security Key verification required.",
@@ -117,7 +157,6 @@ export const authenticate = async (
       verifiedAdminTokens.get(hashedToken) ||
       verifiedAdminTokens.get(token);
     isAdminVerified = Boolean(verifiedExpiry && verifiedExpiry > now);
-    const isVerifyRoute = request.raw.url?.endsWith("/verify");
     if (!isAdminVerified && !isVerifyRoute) {
       return reply.status(401).send({
         error: "Admin Security Key verification required.",
@@ -212,7 +251,11 @@ export const verifyWorkspaceAccess = async (
   if (!member) return reply.status(403).send({ error: "Forbidden" });
   request.userRole = member.role as any;
 
-  // Cache workspace access role for 60 seconds
+  // Cache workspace access role for 60 seconds (bounded to prevent memory exhaustion)
+  if (workspaceAccessCache.size >= MAX_CACHE_SIZE) {
+    const oldestKey = workspaceAccessCache.keys().next().value;
+    if (oldestKey) workspaceAccessCache.delete(oldestKey);
+  }
   workspaceAccessCache.set(cacheKey, {
     role: member.role,
     expiresAt: now + 60 * 1000,

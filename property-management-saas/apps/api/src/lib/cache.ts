@@ -1,3 +1,42 @@
+import { createHash } from "crypto";
+
+const MAX_CACHE_ENTRIES = 10_000;
+
+export function hashMeCacheKey(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export function setBoundedMeCache(
+  token: string,
+  response: unknown,
+  expiresAt: number,
+): void {
+  const key = hashMeCacheKey(token);
+  if (meCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = meCache.keys().next().value;
+    if (oldestKey) meCache.delete(oldestKey);
+  }
+  meCache.set(key, { response, expiresAt });
+}
+
+export function getMeCache(token: string) {
+  return meCache.get(hashMeCacheKey(token));
+}
+
+export function deleteMeCache(token: string): void {
+  meCache.delete(hashMeCacheKey(token));
+  meCache.delete(token);
+}
+
+export function deleteMeCacheForUser(userId: string): void {
+  for (const [key, entry] of meCache.entries()) {
+    const cachedUserId = (entry.response as { user?: { id?: string } })?.user?.id;
+    if (cachedUserId === userId) {
+      meCache.delete(key);
+    }
+  }
+}
+
 // Shared cache manager for API endpoints to support multi-endpoint invalidation
 export const meCache = new Map<string, { response: any; expiresAt: number }>();
 export const statsCache = new Map<

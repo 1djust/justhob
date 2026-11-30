@@ -23,28 +23,41 @@ const MALICIOUS_USER_AGENTS = [
 // Dangerous path traversal patterns
 const PATH_TRAVERSAL_PATTERN = /(?:\.\.[\\/]|%2e%2e[\\/]|[\\/]\.\.[\\/]|[\\/]\/etc\/passwd|[\\/]\/etc\/shadow|win\.ini|[\\/]\/proc\/self\/)/i;
 
-// SQL injection exploit signatures
-const SQL_INJECTION_PATTERN = /(?:\bunion\b\s+(?:all\s+)?select|\bselect\b\s+.*\bfrom\b\s+information_schema|\bwaitfor\s+delay\b|\bsleep\s*\(\s*\d+\s*\)|\bbenchmark\s*\(\s*\d+|\bdrop\s+table\b|\bexec\s*\(\s*xp_cmdshell|;\s*shutdown\b|'\s*or\s*'1'\s*=\s*'1|"\s*or\s*"1"\s*=\s*"1|'\s*or\s*1\s*=\s*1|"\s*or\s*1\s*=\s*1)/i;
+// SQL injection exploit signatures (bounded match to prevent ReDoS backtracking)
+const SQL_INJECTION_PATTERN = /(?:\bunion\b\s+(?:all\s+)?select|\bselect\b\s+[^\n]{1,200}\bfrom\b\s+information_schema|\bwaitfor\s+delay\b|\bsleep\s*\(\s*\d+\s*\)|\bbenchmark\s*\(\s*\d+|\bdrop\s+table\b|\bexec\s*\(\s*xp_cmdshell|;\s*shutdown\b|'\s*or\s*'1'\s*=\s*'1|"\s*or\s*"1"\s*=\s*"1|'\s*or\s*1\s*=\s*1|"\s*or\s*1\s*=\s*1)/i;
 
 // Malicious script payload signatures
 const XSS_INJECTION_PATTERN = /(?:<script\b[^>]*>|javascript:\s*void|vbscript:|onload\s*=\s*["']?alert|onerror\s*=\s*["']?alert|document\.cookie\s*=)/i;
 
 import { detectPromptInjection } from "../lib/ai-guardrails";
 
-function inspectValueForThreats(val: unknown): { threat: boolean; attackType?: string; snippet?: string } {
-  if (val === null || val === undefined) return { threat: false };
+const MAX_INSPECT_DEPTH = 8;
+const MAX_INSPECT_STR_LEN = 16_384;
+
+function inspectValueForThreats(
+  val: unknown,
+  depth: number = 0,
+): { threat: boolean; attackType?: string; snippet?: string } {
+  if (val === null || val === undefined || depth > MAX_INSPECT_DEPTH) {
+    return { threat: false };
+  }
 
   if (typeof val === "string") {
-    if (PATH_TRAVERSAL_PATTERN.test(val)) {
-      return { threat: true, attackType: "PATH_TRAVERSAL", snippet: val.substring(0, 100) };
+    // Skip huge base64 data URIs (PDF/image uploads) to avoid CPU exhaustion
+    if (val.length > MAX_INSPECT_STR_LEN && /^data:(?:image\/|application\/pdf)/i.test(val)) {
+      return { threat: false };
     }
-    if (SQL_INJECTION_PATTERN.test(val)) {
-      return { threat: true, attackType: "SQL_INJECTION", snippet: val.substring(0, 100) };
+    const sample = val.length > MAX_INSPECT_STR_LEN ? val.slice(0, MAX_INSPECT_STR_LEN) : val;
+    if (PATH_TRAVERSAL_PATTERN.test(sample)) {
+      return { threat: true, attackType: "PATH_TRAVERSAL", snippet: sample.substring(0, 100) };
     }
-    if (XSS_INJECTION_PATTERN.test(val)) {
-      return { threat: true, attackType: "XSS_SCRIPT_PROBE", snippet: val.substring(0, 100) };
+    if (SQL_INJECTION_PATTERN.test(sample)) {
+      return { threat: true, attackType: "SQL_INJECTION", snippet: sample.substring(0, 100) };
     }
-    const injectionCheck = detectPromptInjection(val);
+    if (XSS_INJECTION_PATTERN.test(sample)) {
+      return { threat: true, attackType: "XSS_SCRIPT_PROBE", snippet: sample.substring(0, 100) };
+    }
+    const injectionCheck = detectPromptInjection(sample);
     if (injectionCheck.isInjection) {
       return {
         threat: true,
@@ -54,7 +67,7 @@ function inspectValueForThreats(val: unknown): { threat: boolean; attackType?: s
     }
   } else if (typeof val === "object") {
     for (const subVal of Object.values(val as Record<string, unknown>)) {
-      const result = inspectValueForThreats(subVal);
+      const result = inspectValueForThreats(subVal, depth + 1);
       if (result.threat) return result;
     }
   }

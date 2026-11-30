@@ -39,12 +39,11 @@ export function TenantDrawerForm({
     phone: "",
   });
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [createdTenantId, setCreatedTenantId] = useState<string | null>(null);
   const [credentials, setCredentials] = useState<{
     email: string;
-    tempPassword: string;
-    inviteLink?: string;
+    message?: string;
+    isExistingAccount?: boolean;
   } | null>(null);
 
   // Reset state when opening/closing
@@ -97,14 +96,6 @@ export function TenantDrawerForm({
     e.preventDefault();
     setError(null);
     createMutation.mutate();
-  };
-
-  const handleCopy = () => {
-    if (!credentials) return;
-    const text = `Welcome to PropertyStack!\n\nYour tenant account has been created.\n\nEmail: ${credentials.email}\nTemporary Password: ${credentials.tempPassword}\n\nPlease download the PropertyStack app and sign in with these credentials. Change your password after first login.`;
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
 
   const loading = createMutation.isPending;
@@ -216,8 +207,8 @@ export function TenantDrawerForm({
                           />
                         </div>
                         <p className="text-[10px] text-zinc-500 font-medium ml-1">
-                          Required to auto-generate app credentials and invite
-                          link.
+                          Required to email secure onboarding instructions to the
+                          tenant.
                         </p>
                       </div>
 
@@ -270,61 +261,36 @@ export function TenantDrawerForm({
                     animate={{ opacity: 1, y: 0 }}
                     className="space-y-8"
                   >
-                    {/* Credentials Card */}
+                    {/* Onboarding Confirmation Card */}
                     <div className="bg-primary/5 border border-primary/20 rounded-2xl p-5 space-y-4">
                       <div className="flex items-center gap-3 mb-2">
                         <CheckCircle2 className="w-5 h-5 text-primary" />
                         <h3 className="font-bold text-primary">
-                          Login Details Generated
+                          Invitation Sent Securely
                         </h3>
                       </div>
 
                       <div className="flex items-start gap-2 p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-xl text-xs text-emerald-800 dark:text-emerald-300">
                         <Mail className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" />
                         <span>
-                          An official onboarding email has been sent to the tenant. Landlords in this workspace have also been notified via email &amp; in-app notification.
+                          {credentials.message ||
+                            "An official onboarding email with sign-in instructions has been sent directly to the tenant. Landlords in this workspace have also been notified."}
                         </span>
                       </div>
 
-                      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-4">
+                      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-2">
                         <div>
                           <p className="text-[10px] uppercase font-bold text-zinc-400 tracking-widest mb-1">
-                            Email
+                            Recipient Email
                           </p>
                           <p className="font-semibold text-zinc-900 dark:text-zinc-100">
                             {credentials.email}
                           </p>
                         </div>
-                        <div>
-                          <p className="text-[10px] uppercase font-bold text-zinc-400 tracking-widest mb-1">
-                            Temporary Password
-                          </p>
-                          <p className="font-mono font-bold text-zinc-900 dark:text-zinc-100">
-                            {credentials.tempPassword}
-                          </p>
-                        </div>
-                        {credentials.inviteLink && (
-                          <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                            <p className="text-[10px] uppercase font-bold text-primary/80 tracking-widest mb-1">
-                              Invite Link
-                            </p>
-                            <p className="font-mono text-xs font-bold text-zinc-600 dark:text-zinc-400 truncate">
-                              {credentials.inviteLink}
-                            </p>
-                          </div>
-                        )}
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                          For account security, temporary passwords are delivered exclusively via email and are not displayed in the browser.
+                        </p>
                       </div>
-
-                      <button
-                        onClick={handleCopy}
-                        className={`w-full py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${
-                          copied
-                            ? "bg-primary text-white"
-                            : "bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white hover:bg-zinc-50 dark:hover:bg-zinc-900"
-                        }`}
-                      >
-                        {copied ? "Copied!" : "Copy for WhatsApp"}
-                      </button>
                     </div>
 
                     {/* Upsell: Assign Unit */}

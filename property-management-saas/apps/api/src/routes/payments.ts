@@ -56,13 +56,14 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
   server.addHook("preHandler", authenticate);
   server.addHook("preHandler", verifyWorkspaceAccess);
 
-  // List all payments for a workspace (across all leases)
+  // List all payments for a workspace (across all leases - Management only)
   server.get<{
     Params: Static<typeof WorkspaceParams>;
     Querystring: Static<typeof WorkspaceQuery>;
   }>(
     "/",
     {
+      preHandler: requireManagement,
       schema: { params: WorkspaceParams, querystring: WorkspaceQuery },
     },
     async (request, reply) => {
@@ -142,7 +143,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
   }>(
     "/",
     {
-      preHandler: requireManagement,
+      preHandler: requireManager,
       schema: { params: WorkspaceParams, body: RecordPaymentBody },
     },
     async (request, reply) => {
@@ -251,7 +252,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
   }>(
     "/:id/pay",
     {
-      preHandler: requireManagement,
+      preHandler: requireManager,
       schema: { params: PaymentIdParams, body: PayPaymentBody },
     },
     async (request, reply) => {
@@ -337,10 +338,11 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
     },
   );
 
-  // Get payment history for a specific lease
+  // Get payment history for a specific lease (Management only)
   server.get<{ Params: Static<typeof LeaseIdParams> }>(
     "/lease/:leaseId",
     {
+      preHandler: requireManagement,
       schema: { params: LeaseIdParams },
     },
     async (request, reply) => {
@@ -433,7 +435,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
   }>(
     "/:id/partial-pay",
     {
-      preHandler: requireManagement,
+      preHandler: requireManager,
       schema: { params: PaymentIdParams, body: PartialPayBody },
     },
     async (request, reply) => {
@@ -523,7 +525,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
   }>(
     "/:id/review",
     {
-      preHandler: requireManagement,
+      preHandler: requireManager,
       schema: { params: PaymentIdParams, body: ReviewPaymentBody },
     },
     async (request, reply) => {
@@ -732,6 +734,20 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
       };
       if (request.userRole === "LANDLORD") {
         paymentWhere.lease = { property: { ownerId: request.userId! } };
+      } else if (request.userRole === "TENANT") {
+        // Security: Scope tenant receipt access strictly to their own leases
+        const tenantUser = await prisma.user.findUnique({
+          where: { id: request.userId! },
+          select: { email: true },
+        });
+        paymentWhere.lease = {
+          tenant: {
+            OR: [
+              { id: request.userId! },
+              ...(tenantUser?.email ? [{ email: tenantUser.email }] : []),
+            ],
+          },
+        };
       }
 
       const payment = await prisma.payment.findFirst({
@@ -753,10 +769,11 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
           .send({ error: "Receipt not found or payment not settled" });
       }
 
+      const safeReceiptId = payment.receiptId.replace(/[^a-zA-Z0-9_-]/g, "");
       reply.header("Content-Type", "application/pdf");
       reply.header(
         "Content-Disposition",
-        `attachment; filename=receipt-${payment.receiptId}.pdf`,
+        `attachment; filename="receipt-${safeReceiptId}.pdf"`,
       );
 
       generateReceiptPDF(
@@ -780,7 +797,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
   server.post<{ Params: Static<typeof PaymentIdParams> }>(
     "/:id/remind",
     {
-      preHandler: requireManagement,
+      preHandler: requireManager,
       schema: { params: PaymentIdParams },
     },
     async (request, reply) => {

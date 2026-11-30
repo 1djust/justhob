@@ -16,7 +16,6 @@ paths = [
   '''(?i)pubspec\.lock''',
   '''(?i)\.agent/.*''',
   '''(?i)\.agents/.*''',
-  '''(?i)\.gemini/.*''',
   '''(?i)\.env\.example$''',
   '''(?i)\.env\.test\.example$''',
   '''(?i)mock-data/.*''',

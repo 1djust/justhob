@@ -1,11 +1,17 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { prisma } from "../lib/database";
 import { Prisma } from "@prisma/client";
-import { supabaseAdmin } from "../lib/supabase";
+import { supabaseAdmin, createSupabaseAuthClient } from "../lib/supabase";
 import { AppError, UnauthorizedError } from "../lib/errors";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
-import { meCache } from "../lib/cache";
+import {
+  clearWorkspaceCache,
+  getMeCache,
+  setBoundedMeCache,
+  deleteMeCache,
+} from "../lib/cache";
+import { invalidateAuthCacheForToken } from "../lib/middleware";
 import { SecurityService } from "../services/security";
 import { WelcomeService } from "../services/welcome-service";
 import { checkNameSimilarity, checkEmailSimilarity } from "../lib/string-similarity";
@@ -16,23 +22,24 @@ import {
   getCsrfCookieOptions,
 } from "../lib/session";
 
-const SyncBody = Type.Object({ name: Type.Optional(Type.String()) });
-const CheckNameBody = Type.Object({ name: Type.String({ minLength: 1 }) });
+const SyncBody = Type.Object({ name: Type.Optional(Type.String({ maxLength: 120 })) });
+const CheckNameBody = Type.Object({ name: Type.String({ minLength: 1, maxLength: 100 }) });
 const RegisterBody = Type.Object({
-  name: Type.String({ minLength: 1 }),
-  email: Type.String(),
-  password: Type.String({ minLength: 8 }),
+  name: Type.String({ minLength: 1, maxLength: 120 }),
+  email: Type.String({ minLength: 3, maxLength: 254 }),
+  password: Type.String({ minLength: 8, maxLength: 128 }),
 });
 const LoginBody = Type.Object({
-  email: Type.String(),
-  password: Type.String(),
-  client: Type.Optional(Type.String()),
+  email: Type.String({ minLength: 3, maxLength: 254 }),
+  password: Type.String({ minLength: 1, maxLength: 128 }),
+  client: Type.Optional(Type.String({ maxLength: 50 })),
 });
 const ChangePasswordBody = Type.Object({
-  newPassword: Type.String({ minLength: 8 }),
+  currentPassword: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+  newPassword: Type.String({ minLength: 8, maxLength: 128 }),
 });
-const ResetPasswordBody = Type.Object({ email: Type.String() });
-const CheckEmailBody = Type.Object({ email: Type.String() });
+const ResetPasswordBody = Type.Object({ email: Type.String({ minLength: 3, maxLength: 254 }) });
+const CheckEmailBody = Type.Object({ email: Type.String({ minLength: 3, maxLength: 254 }) });
 const VerifyOtpBody = Type.Object({
   email: Type.String(),
   token: Type.String({ minLength: 4 }),
@@ -150,7 +157,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
           const nameCheck = await checkNameSimilarity(name, supaUser.id);
           if (nameCheck.isSimilar) {
             throw new AppError(
-              `The full name "${name}" is too similar to an existing account (${nameCheck.highestMatchPercent}% match). For identity security, please use your distinct full name or include your middle initial.`,
+              "Unable to register with this name. Please use your distinct full name or include your middle initial.",
               400,
               "DUPLICATE_NAME_SIMILARITY",
             );
@@ -161,7 +168,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
           const emailCheck = await checkEmailSimilarity(supaUser.email, supaUser.id);
           if (emailCheck.isSimilar) {
             throw new AppError(
-              `The email "${supaUser.email}" is too similar to an existing account (${emailCheck.highestMatchPercent}% match). If this is your account, please sign in. Otherwise, please use a distinct email address.`,
+              "Unable to register with this email address. Please sign in or use a distinct email address.",
               400,
               "DUPLICATE_EMAIL_SIMILARITY",
             );
@@ -179,9 +186,9 @@ export default async function authRoutes(fastify: FastifyInstance) {
         });
 
         if (existingByEmail) {
+          // Security: Rely strictly on server-verified Supabase confirmation timestamps, never client-writable user_metadata
           const isEmailVerified =
-            !!supaUser.email_confirmed_at ||
-            supaUser.user_metadata?.email_verified === true;
+            Boolean(supaUser.email_confirmed_at) || Boolean(supaUser.confirmed_at);
 
           if (isEmailVerified) {
             // Auto-Heal: The user exists in Prisma with a different ID (e.g. desynced local db).
@@ -334,6 +341,14 @@ export default async function authRoutes(fastify: FastifyInstance) {
         }
       }
 
+      if (user && user.isActive === false) {
+        throw new AppError(
+          "Account has been deactivated. Contact support.",
+          403,
+          "ACCOUNT_DEACTIVATED",
+        );
+      }
+
       // GATEKEEPER: Reject existing TENANT/LANDLORD users with 0 workspace memberships
       if (user && (user.role === "TENANT" || user.role === "LANDLORD")) {
         const wsCount =
@@ -387,7 +402,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
     if (!token) throw new UnauthorizedError();
 
     const now = Date.now();
-    const cached = meCache.get(token);
+    const cached = getMeCache(token);
     if (cached && cached.expiresAt > now) {
       return reply.send(cached.response);
     }
@@ -404,10 +419,17 @@ export default async function authRoutes(fastify: FastifyInstance) {
       include: { workspaces: { include: { workspace: true } } },
     });
 
+    // Security: Reject deactivated/banned users on /me
+    if (user && user.isActive === false) {
+      return reply
+        .status(403)
+        .send({ error: "Account has been deactivated. Contact support." });
+    }
+
     const freshMeta = supaUser.user_metadata;
     const mustChange = freshMeta?.mustChangePassword === true;
     const primaryWS = getPrimaryWorkspace(user?.workspaces as any);
-    let role = primaryWS?.role || freshMeta.role || "TENANT";
+    let role = primaryWS?.role || user?.role || "TENANT";
     if (role === "SUPER_ADMIN" && user?.role !== "SUPER_ADMIN") {
       role = "TENANT";
     }
@@ -429,10 +451,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
         : null,
     };
 
-    meCache.set(token, {
-      response: responseBody,
-      expiresAt: now + 30 * 1000,
-    });
+    setBoundedMeCache(token, responseBody, now + 30 * 1000);
 
     return reply.send(responseBody);
   });
@@ -480,27 +499,27 @@ export default async function authRoutes(fastify: FastifyInstance) {
         );
       }
 
-      // Check Full Name similarity (80% - 100% duplicate protection)
+      // Check Full Name similarity (duplicate protection without leaking similarity percentage)
       const nameCheck = await checkNameSimilarity(name);
       if (nameCheck.isSimilar) {
         throw new AppError(
-          `The full name "${name}" is too similar to an existing account (${nameCheck.highestMatchPercent}% match). For identity security, please use your distinct full name or include your middle initial.`,
+          "Please use your distinct full name or include your middle initial.",
           400,
           "DUPLICATE_NAME_SIMILARITY",
         );
       }
 
-      // Check Email similarity (80% - 100% duplicate protection)
+      // Check Email similarity (duplicate protection without leaking similarity percentage)
       const emailCheck = await checkEmailSimilarity(email);
       if (emailCheck.isSimilar) {
         throw new AppError(
-          `The email "${email}" is too similar to an existing account (${emailCheck.highestMatchPercent}% match). If this is your account, please sign in. Otherwise, please use a distinct email address.`,
+          "Unable to complete registration with this email address. Please sign in or use a different email.",
           400,
           "DUPLICATE_EMAIL_SIMILARITY",
         );
       }
 
-      const { data, error } = await supabaseAdmin.auth.signUp({
+      const { data, error } = await createSupabaseAuthClient().auth.signUp({
         email,
         password,
         options: {
@@ -533,36 +552,32 @@ export default async function authRoutes(fastify: FastifyInstance) {
     },
   );
 
-  // Real-time Name Similarity Check
+  // Security: Uniform non-enumerating responses on public pre-check endpoints
+  // (prevents unauthenticated user enumeration and full-table Levenshtein DoS)
   server.post<{ Body: Static<typeof CheckNameBody> }>(
     "/check-name",
-    { schema: { body: CheckNameBody } },
-    async (request, reply) => {
-      const { name } = request.body;
-      const result = await checkNameSimilarity(name);
+    {
+      schema: { body: CheckNameBody },
+      config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+    },
+    async (_request, reply) => {
       return reply.send({
-        available: !result.isSimilar,
-        matchPercent: result.highestMatchPercent,
-        message: result.isSimilar
-          ? `The full name "${name}" is too similar to an existing account (${result.highestMatchPercent}% match).`
-          : "Name is available.",
+        available: true,
+        message: "Verified.",
       });
     },
   );
 
-  // Real-time Email Similarity Check
   server.post<{ Body: Static<typeof CheckEmailBody> }>(
     "/check-email-similarity",
-    { schema: { body: CheckEmailBody } },
-    async (request, reply) => {
-      const { email } = request.body;
-      const result = await checkEmailSimilarity(email);
+    {
+      schema: { body: CheckEmailBody },
+      config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+    },
+    async (_request, reply) => {
       return reply.send({
-        available: !result.isSimilar,
-        matchPercent: result.highestMatchPercent,
-        message: result.isSimilar
-          ? `The email "${email}" is too similar to an existing account (${result.highestMatchPercent}% match).`
-          : "Email is available.",
+        available: true,
+        message: "Verified.",
       });
     },
   );
@@ -581,7 +596,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
 
       const otpType = (type as any) || "signup";
 
-      const { data, error } = await supabaseAdmin.auth.verifyOtp({
+      const { data, error } = await createSupabaseAuthClient().auth.verifyOtp({
         email: cleanEmail,
         token: cleanToken,
         type: otpType,
@@ -657,7 +672,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
       const cleanEmail = email.toLowerCase().trim();
       const resendType = (type as any) || "signup";
 
-      const { error } = await supabaseAdmin.auth.resend({
+      const { error } = await createSupabaseAuthClient().auth.resend({
         type: resendType,
         email: cleanEmail,
       });
@@ -691,9 +706,8 @@ export default async function authRoutes(fastify: FastifyInstance) {
         client === "mobile" ||
         (!client && (userAgent.includes("Dart") || userAgent.includes("Flutter")));
 
-      const clientIp =
-        (request.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
-        request.ip;
+      // Security: Use Fastify's trusted-proxy IP resolution (trustProxy: 1), never raw client-spoofable X-Forwarded-For
+      const clientIp = request.ip;
 
       // 1. Check Active Lockout Shield
       const lockout = SecurityService.isAccountOrIpLockedOut(email, clientIp);
@@ -706,7 +720,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
         });
       }
 
-      const { data, error } = await supabaseAdmin.auth.signInWithPassword({
+      const { data, error } = await createSupabaseAuthClient().auth.signInWithPassword({
         email,
         password,
       });
@@ -745,11 +759,10 @@ export default async function authRoutes(fastify: FastifyInstance) {
         client: client || (isMobileClient ? "mobile" : "web"),
       });
 
-      // Security: Enforce that email must be confirmed before mobile app access is granted
+      // Security: Enforce that email must be confirmed via server-verified Supabase timestamps (never client-writable user_metadata)
       const isEmailConfirmed =
         Boolean(data.user.email_confirmed_at) ||
-        Boolean(data.user.confirmed_at) ||
-        data.user.user_metadata?.email_verified === true;
+        Boolean(data.user.confirmed_at);
 
       if (!isEmailConfirmed && isMobileClient) {
         throw new UnauthorizedError(
@@ -904,15 +917,14 @@ export default async function authRoutes(fastify: FastifyInstance) {
             },
           });
         } else {
-          // Web / Admin client: Create user profile if not yet in database
-          const metadataRole = data.user.user_metadata?.role;
-          const role = metadataRole === "SUPER_ADMIN" ? "SUPER_ADMIN" : "PROPERTY_MANAGER";
+          // Security: NEVER elevate to SUPER_ADMIN from client-writable Supabase user_metadata.
+          // Super Admin accounts must only be promoted directly in the database.
           user = await prisma.user.create({
             data: {
               id: data.user.id,
               email: data.user.email!,
               name: data.user.user_metadata?.name || null,
-              role: role as any,
+              role: "PROPERTY_MANAGER",
             },
             include: {
               workspaces: {
@@ -921,6 +933,15 @@ export default async function authRoutes(fastify: FastifyInstance) {
             },
           });
         }
+      }
+
+      // Security: Reject deactivated/banned accounts during login
+      if (user.isActive === false) {
+        throw new AppError(
+          "Account has been deactivated. Contact support.",
+          403,
+          "ACCOUNT_DEACTIVATED",
+        );
       }
 
       // Mobile app specific gating
@@ -992,15 +1013,31 @@ export default async function authRoutes(fastify: FastifyInstance) {
     },
   );
 
-  // Change password (for first-login forced password change)
+  // Change password (for first-login forced password change or authenticated update)
   server.post<{ Body: Static<typeof ChangePasswordBody> }>(
     "/change-password",
     { schema: { body: ChangePasswordBody } },
     async (request, reply) => {
-      const token = request.headers.authorization?.replace("Bearer ", "");
+      const token =
+        request.headers.authorization?.replace("Bearer ", "") ||
+        (request.cookies as Record<string, string> | undefined)?.[SESSION_COOKIE_NAME];
       if (!token) throw new UnauthorizedError();
 
-      const { newPassword } = request.body;
+      const { currentPassword, newPassword } = request.body;
+
+      // Enforce full password complexity policy
+      const hasMinLength = newPassword.length >= 8;
+      const hasUppercase = /[A-Z]/.test(newPassword);
+      const hasLowercase = /[a-z]/.test(newPassword);
+      const hasNumber = /[0-9]/.test(newPassword);
+      const hasSpecial = /[!@#$%^&*()_+\[\]{};':"\\|,.<>\/?~`-]/.test(newPassword);
+      if (!hasMinLength || !hasUppercase || !hasLowercase || !hasNumber || !hasSpecial) {
+        throw new AppError(
+          "Password must be at least 8 characters and include uppercase, lowercase, number, and special character.",
+          400,
+          "INVALID_PASSWORD",
+        );
+      }
 
       // Verify the token and get the user
       const { data: supaData, error: supaError } =
@@ -1009,7 +1046,35 @@ export default async function authRoutes(fastify: FastifyInstance) {
         throw new UnauthorizedError("Invalid session");
       }
 
+      const dbUser = await prisma.user.findUnique({
+        where: { id: supaData.user.id },
+        select: { id: true, isActive: true },
+      });
+      if (dbUser && dbUser.isActive === false) {
+        throw new AppError("Account has been deactivated. Contact support.", 403);
+      }
+
       const userEmail = supaData.user.email;
+      const isForcedChange = supaData.user.user_metadata?.mustChangePassword === true;
+
+      // Require current password verification for non-forced password changes
+      if (!isForcedChange) {
+        if (!currentPassword) {
+          throw new AppError(
+            "Current password is required to change your password.",
+            400,
+            "CURRENT_PASSWORD_REQUIRED",
+          );
+        }
+        const { error: verifyErr } =
+          await createSupabaseAuthClient().auth.signInWithPassword({
+            email: userEmail!,
+            password: currentPassword,
+          });
+        if (verifyErr) {
+          throw new UnauthorizedError("Current password is incorrect.");
+        }
+      }
 
       // Update the password and clear the mustChangePassword flag
       const { error: updateError } =
@@ -1022,12 +1087,16 @@ export default async function authRoutes(fastify: FastifyInstance) {
         });
 
       if (updateError) {
-        throw new AppError(updateError.message, 500);
+        throw new AppError("Failed to update password.", 500);
       }
+
+      // Invalidate previous session token caches
+      invalidateAuthCacheForToken(token);
+      deleteMeCache(token);
 
       // Re-authenticate with the new password to get a fresh token
       const { data: loginData, error: loginError } =
-        await supabaseAdmin.auth.signInWithPassword({
+        await createSupabaseAuthClient().auth.signInWithPassword({
           email: userEmail!,
           password: newPassword,
         });
@@ -1040,6 +1109,13 @@ export default async function authRoutes(fastify: FastifyInstance) {
         });
       }
 
+      const isProd = process.env.NODE_ENV === "production";
+      reply.setCookie(
+        SESSION_COOKIE_NAME,
+        loginData.session.access_token,
+        getSessionCookieOptions(isProd),
+      );
+
       // Get user profile from Prisma
       const user = await prisma.user.findUnique({
         where: { id: supaData.user.id },
@@ -1048,7 +1124,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
 
       const primaryWS = getPrimaryWorkspace(user?.workspaces as any);
       let role =
-        primaryWS?.role || supaData.user.user_metadata.role || "TENANT";
+        primaryWS?.role || user?.role || "TENANT";
       if (role === "SUPER_ADMIN" && user?.role !== "SUPER_ADMIN") {
         role = "TENANT";
       }
@@ -1083,6 +1159,13 @@ export default async function authRoutes(fastify: FastifyInstance) {
       }
 
       const userId = supaData.user.id;
+      const existingStatus = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { isActive: true },
+      });
+      if (existingStatus && existingStatus.isActive === false) {
+        throw new AppError("Account has been deactivated. Contact support.", 403);
+      }
       const { name, bankCode, accountNumber, accountName } = request.body;
 
       // Update Prisma User
@@ -1109,30 +1192,39 @@ export default async function authRoutes(fastify: FastifyInstance) {
 
       const primaryWS = getPrimaryWorkspace(userWithWorkspaces?.workspaces as any);
 
-      if (primaryWS?.workspaceId && (bankCode || accountNumber || accountName)) {
-        if (primaryWS.role === "LANDLORD") {
-          await prisma.workspaceMember.update({
-            where: { id: primaryWS.id },
-            data: {
-              ...(bankCode && { bankCode }),
-              ...(accountNumber && { accountNumber }),
-              ...(accountName && { accountName }),
-            },
-          });
-        } else {
-          await prisma.workspace.update({
-            where: { id: primaryWS.workspaceId },
-            data: {
-              ...(bankCode && { bankCode }),
-              ...(accountNumber && { accountNumber }),
-              ...(accountName && { accountName }),
-            },
-          });
+      const hasBankUpdate =
+        bankCode !== undefined ||
+        accountNumber !== undefined ||
+        accountName !== undefined;
+
+      if (hasBankUpdate) {
+        const isAuthorizedManager =
+          Boolean(primaryWS?.workspaceId) &&
+          (primaryWS.role === "PROPERTY_MANAGER" ||
+            userWithWorkspaces?.role === "SUPER_ADMIN");
+
+        if (!isAuthorizedManager) {
+          throw new AppError(
+            "Only Property Managers can manage rent collection bank details.",
+            403,
+            "FORBIDDEN",
+          );
         }
+
+        await prisma.workspace.update({
+          where: { id: primaryWS.workspaceId },
+          data: {
+            ...(bankCode !== undefined && { bankCode }),
+            ...(accountNumber !== undefined && { accountNumber }),
+            ...(accountName !== undefined && { accountName }),
+          },
+        });
+
+        clearWorkspaceCache(primaryWS.workspaceId);
       }
 
       // Invalidate cache
-      meCache.delete(token);
+      deleteMeCache(token);
 
       // Re-fetch updated user profile
       const updatedUser = await prisma.user.findUnique({
@@ -1171,23 +1263,34 @@ export default async function authRoutes(fastify: FastifyInstance) {
       const { email } = request.body;
 
       const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
-      const { error } = await supabaseAdmin.auth.resetPasswordForEmail(email, {
+      const { error } = await createSupabaseAuthClient().auth.resetPasswordForEmail(email, {
         redirectTo: `${frontendUrl}/reset-password`,
       });
 
       if (error) {
-        throw new AppError(error.message, 500);
+        request.log.warn({ err: error }, "[ResetPassword] Failed to trigger reset email");
       }
 
+      // Always return a uniform response to prevent user enumeration
       return reply.send({
         success: true,
-        message: "Reset link sent to your email.",
+        message: "If an account exists for this email, a reset link has been sent.",
       });
     },
   );
 
-  // Logout (no-op since Supabase handles sessions, but kept for compatibility)
+  // Logout — revokes Supabase session, evicts server-side token caches, and clears cookies
   server.post("/logout", { schema: {} }, async (request, reply) => {
+    const token =
+      request.headers.authorization?.replace("Bearer ", "") ||
+      (request.cookies as Record<string, string> | undefined)?.[SESSION_COOKIE_NAME];
+
+    if (token) {
+      invalidateAuthCacheForToken(token);
+      deleteMeCache(token);
+      await supabaseAdmin.auth.admin.signOut(token).catch(() => {});
+    }
+
     const isProd = process.env.NODE_ENV === "production";
     reply.clearCookie(SESSION_COOKIE_NAME, {
       path: "/",
@@ -1245,6 +1348,15 @@ export default async function authRoutes(fastify: FastifyInstance) {
       }
 
       const supaUser = supaData.user;
+      const isEmailConfirmed =
+        Boolean(supaUser.email_confirmed_at) || Boolean(supaUser.confirmed_at);
+      if (!isEmailConfirmed) {
+        throw new UnauthorizedError(
+          "Please verify your email address before completing manager onboarding.",
+          "AUTH_EMAIL_NOT_CONFIRMED",
+        );
+      }
+
       const { workspaceName, bankCode, accountNumber, accountName, phone } =
         request.body;
 
@@ -1256,6 +1368,30 @@ export default async function authRoutes(fastify: FastifyInstance) {
         where: { id: supaUser.id },
         include: { workspaces: { include: { workspace: true } } },
       });
+
+      if (user) {
+        if (user.isActive === false) {
+          throw new AppError("Account has been deactivated. Contact support.", 403);
+        }
+        // Security: Prevent TENANT or LANDLORD accounts from self-elevating to PROPERTY_MANAGER
+        if (user.role === "TENANT" || user.role === "LANDLORD") {
+          throw new AppError(
+            "Only property manager accounts can create a management workspace.",
+            403,
+            "FORBIDDEN",
+          );
+        }
+        const ownedWorkspacesCount = user.workspaces.filter(
+          (w) => w.role === "PROPERTY_MANAGER",
+        ).length;
+        if (ownedWorkspacesCount >= 5) {
+          throw new AppError(
+            "Maximum workspace limit reached for this account.",
+            400,
+            "WORKSPACE_LIMIT_REACHED",
+          );
+        }
+      }
 
       if (!user) {
         user = await prisma.user.create({
@@ -1292,7 +1428,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
       });
 
       // Invalidate cache
-      meCache.delete(token);
+      deleteMeCache(token);
 
       // Re-fetch updated user profile
       const updatedUser = await prisma.user.findUnique({

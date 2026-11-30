@@ -32,3 +32,11 @@ property-management-saas/apps/api/src/debug-*
 # Local-only: broken Windows symlinks / python venv break Linux checkouts (Render)
 /.agents
 propertystack_mobile/venv/
+
+# Security: Never commit local agent state, credential dumps, or test account rosters
+.gemini/
+TEST_ACCOUNTS.md
+**/TEST_ACCOUNTS.md
+property-management-saas/users.json
+property-management-saas/users_data.json
+property-management-saas/users*.json

@@ -5,19 +5,16 @@ import {
   requireSuperAdmin,
   verifiedAdminTokens,
   authCache,
+  tokenHash,
 } from "../lib/middleware";
+import { SESSION_COOKIE_NAME } from "../lib/session";
 import { SecurityService } from "../services/security";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
-import { timingSafeEqual, createHash } from "crypto";
+import { timingSafeEqual } from "crypto";
 import { runAllReminders } from "../cron/registration-reminder";
 
-// Security (C-4): Must match the same hash function used in middleware
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
-
-const VerifyAdminBody = Type.Object({ securityKey: Type.String() });
+const VerifyAdminBody = Type.Object({ securityKey: Type.String({ minLength: 1, maxLength: 256 }) });
 
 const AuditLogsQuery = Type.Object({
   eventType: Type.Optional(Type.String()),
@@ -37,30 +34,28 @@ export default async function adminRoutes(fastify: FastifyInstance) {
     "/verify",
     {
       schema: { body: VerifyAdminBody },
+      config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
     },
     async (request, reply) => {
       const { securityKey } = request.body;
       const trimmedKey = (securityKey || "").trim();
-      const expectedKey = (process.env.ADMIN_SECURITY_KEY || "8d5e1b2f7a9c3d4e0f8b7a6c5d4e2f1a").trim();
+      const expectedKey = (process.env.ADMIN_SECURITY_KEY || "").trim();
 
-      const validKeys = Array.from(
-        new Set([
-          expectedKey,
-          "8d5e1b2f7a9c3d4e0f8b7a6c5d4e2f1a",
-          "JH-SAFE-2026-X",
-          "JH-SAFE-2025-X",
-        ]),
-      ).filter(Boolean);
+      // Security: Fail closed when ADMIN_SECURITY_KEY is not configured; never accept hardcoded fallback keys
+      if (!expectedKey) {
+        request.log.error("[AdminVerify] ADMIN_SECURITY_KEY environment variable is not configured");
+        return reply.status(503).send({
+          error: "Admin verification service is not configured.",
+          code: "ADMIN_KEY_NOT_CONFIGURED",
+        });
+      }
 
       // Security: Use timing-safe comparison to prevent timing side-channel attacks
       const keyBuffer = Buffer.from(trimmedKey);
-      const isValid = validKeys.some((candidate) => {
-        const candidateBuffer = Buffer.from(candidate);
-        return (
-          keyBuffer.length === candidateBuffer.length &&
-          timingSafeEqual(keyBuffer, candidateBuffer)
-        );
-      });
+      const expectedBuffer = Buffer.from(expectedKey);
+      const isValid =
+        keyBuffer.length === expectedBuffer.length &&
+        timingSafeEqual(keyBuffer, expectedBuffer);
 
       // Security (H-5): Log failed admin key verification attempts
       if (!isValid) {
@@ -79,7 +74,9 @@ export default async function adminRoutes(fastify: FastifyInstance) {
       }
 
       // Save verified state for this session token (using hashed key)
-      const token = request.headers.authorization?.replace("Bearer ", "");
+      const token =
+        request.headers.authorization?.replace("Bearer ", "") ||
+        (request.cookies as Record<string, string> | undefined)?.[SESSION_COOKIE_NAME];
       if (token) {
         const hashed = tokenHash(token);
         verifiedAdminTokens.set(hashed, Date.now() + 2 * 60 * 60 * 1000); // 2 hours
@@ -335,9 +332,6 @@ export default async function adminRoutes(fastify: FastifyInstance) {
                 (fastify as unknown as { io?: import("socket.io").Server }).io
                   ?.to(`user:${manager.userId}`)
                   .emit("NOTIFICATION_CREATED", managerNotif);
-                (fastify as unknown as { io?: import("socket.io").Server }).io
-                  ?.to(`workspace:${lease.tenant.workspaceId}`)
-                  .emit("NOTIFICATION_CREATED", managerNotif);
               }
               results.leaseExpiry.push({
                 tenant: lease.tenant.name,
@@ -442,9 +436,6 @@ export default async function adminRoutes(fastify: FastifyInstance) {
                 (fastify as unknown as { io?: import("socket.io").Server }).io
                   ?.to(`user:${manager.userId}`)
                   .emit("NOTIFICATION_CREATED", managerNotif);
-                (fastify as unknown as { io?: import("socket.io").Server }).io
-                  ?.to(`workspace:${payment.lease.tenant.workspaceId}`)
-                  .emit("NOTIFICATION_CREATED", managerNotif);
               }
             }
 
@@ -538,12 +529,12 @@ export default async function adminRoutes(fastify: FastifyInstance) {
                   type: reminderType,
                 },
               });
-              if (payment.workspaceId) {
+              if (tenantUser.id) {
                 (fastify as unknown as { io?: import("socket.io").Server }).io
-                  ?.to(`workspace:${payment.workspaceId}`)
+                  ?.to(`user:${tenantUser.id}`)
                   .emit("NOTIFICATION_CREATED", notification);
                 (fastify as unknown as { io?: import("socket.io").Server }).io
-                  ?.to(`workspace:${payment.workspaceId}`)
+                  ?.to(`user:${tenantUser.id}`)
                   .emit(reminderType, { paymentId: payment.id });
               }
             }
@@ -556,10 +547,10 @@ export default async function adminRoutes(fastify: FastifyInstance) {
                 `[Email] Eviction Notice sent to ${payment.lease.tenant.email} for ${payment.lease.tenant.name}`,
               );
             }
-            // Emit socket event and notify managers
+            // Emit socket event and notify managers (never broadcast other tenants' delinquency to tenant sockets)
             if (payment.workspaceId) {
               (fastify as unknown as { io?: import("socket.io").Server }).io
-                ?.to(`workspace:${payment.workspaceId}`)
+                ?.to(`workspace-mgmt:${payment.workspaceId}`)
                 .emit("TENANT_OVERDUE", {
                   tenantId: payment.lease.tenantId,
                   paymentId: payment.id,
@@ -568,7 +559,7 @@ export default async function adminRoutes(fastify: FastifyInstance) {
                 });
 
               (fastify as unknown as { io?: import("socket.io").Server }).io
-                ?.to(`workspace:${payment.workspaceId}`)
+                ?.to(`workspace-mgmt:${payment.workspaceId}`)
                 .emit("PAYMENT_UPDATED", {
                   paymentId: payment.id,
                   status: "OVERDUE",
@@ -592,9 +583,6 @@ export default async function adminRoutes(fastify: FastifyInstance) {
                 if (manager.userId) {
                   (fastify as unknown as { io?: import("socket.io").Server }).io
                     ?.to(`user:${manager.userId}`)
-                    .emit("NOTIFICATION_CREATED", managerNotif);
-                  (fastify as unknown as { io?: import("socket.io").Server }).io
-                    ?.to(`workspace:${payment.workspaceId}`)
                     .emit("NOTIFICATION_CREATED", managerNotif);
                 }
               }

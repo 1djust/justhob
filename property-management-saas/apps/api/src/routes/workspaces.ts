@@ -3,7 +3,7 @@ import { prisma } from "../lib/database";
 import { authenticate } from "../lib/middleware";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
-import { statsCache, clearWorkspaceCache, CACHE_TTL } from "../lib/cache";
+import { statsCache, clearWorkspaceCache, meCache, CACHE_TTL } from "../lib/cache";
 import { WelcomeService } from "../services/welcome-service";
 
 const CreateWorkspaceBody = Type.Object({ name: Type.String() });
@@ -45,10 +45,36 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
       const userId = request.userId!;
       const { name } = request.body;
 
+      // Security: Block tenants and landlords from self-escalating into workspace owners
+      if (
+        request.globalUserRole === "TENANT" ||
+        request.globalUserRole === "LANDLORD"
+      ) {
+        return reply.status(403).send({
+          error: "Only property managers can create workspaces",
+        });
+      }
+
+      const trimmedName = name.trim();
+      if (!trimmedName || trimmedName.length > 120) {
+        return reply
+          .status(400)
+          .send({ error: "Workspace name must be between 1 and 120 characters" });
+      }
+
+      const ownedWorkspaceCount = await prisma.workspaceMember.count({
+        where: { userId, role: "PROPERTY_MANAGER" },
+      });
+      if (ownedWorkspaceCount >= 5) {
+        return reply.status(403).send({
+          error: "Maximum workspace limit (5) reached for this account.",
+        });
+      }
+
       // Ensure the default "Monthly" rent mapping doesn't conflict during workspace creation
       const workspace = await prisma.workspace.create({
         data: {
-          name,
+          name: trimmedName,
           members: {
             create: {
               userId,
@@ -121,6 +147,7 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
       }
 
       clearWorkspaceCache(id);
+      meCache.clear();
 
       return reply.send({ workspace });
     },
@@ -181,7 +208,9 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
       const member = await prisma.workspaceMember.findUnique({
         where: { userId_workspaceId: { userId, workspaceId } },
       });
-      if (!member) return reply.status(403).send({ error: "Forbidden" });
+      if (!member || member.role === "TENANT") {
+        return reply.status(403).send({ error: "Forbidden" });
+      }
 
       let propertyWhere: import("@prisma/client").Prisma.PropertyWhereInput = {
         workspaceId,
@@ -346,6 +375,12 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
         });
       }
 
+      if (!/^(https?:\/\/|data:(application\/pdf|image\/))/i.test(proofUrl.trim())) {
+        return reply.status(400).send({
+          error: "Proof of payment must be a valid HTTP(S) or image/PDF URL",
+        });
+      }
+
       // Check if there is already a PENDING upgrade request
       const existingPending = await prisma.upgradeRequest.findFirst({
         where: {
@@ -389,11 +424,12 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
       const userId = request.userId!;
       const { workspaceId } = request.params;
 
-      // Security: Check workspace membership
+      // Security: Check workspace management membership (tenants cannot view workspace billing upgrades)
       const membership = await prisma.workspaceMember.findFirst({
         where: {
           workspaceId,
           userId,
+          role: { in: ["PROPERTY_MANAGER", "LANDLORD"] },
         },
       });
 

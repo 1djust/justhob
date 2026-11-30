@@ -383,7 +383,6 @@ function AddOwnerForm({
   onComplete: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [copied, setCopied] = React.useState(false);
   const [formData, setFormData] = React.useState({
     name: "",
     email: "",
@@ -394,7 +393,7 @@ function AddOwnerForm({
     accountName: "",
   });
   const [error, setError] = React.useState("");
-  const [successLink, setSuccessLink] = React.useState("");
+  const [successEmail, setSuccessEmail] = React.useState("");
 
   const addOwnerMutation = useMutation({
     mutationFn: async () => {
@@ -411,11 +410,10 @@ function AddOwnerForm({
     },
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["owners", workspaceId] });
-      if (res.inviteLink) {
-        setSuccessLink(res.inviteLink);
-      } else {
-        onComplete();
-      }
+      toast.success(
+        res?.message || "Landlord added and onboarding email sent securely.",
+      );
+      setSuccessEmail(formData.email);
     },
     onError: (e: Error) => {
       setError(e.message || "Failed to add owner");
@@ -429,7 +427,7 @@ function AddOwnerForm({
   };
   const loading = addOwnerMutation.isPending;
 
-  if (successLink) {
+  if (successEmail) {
     return (
       <div
         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
@@ -444,35 +442,10 @@ function AddOwnerForm({
             <h4 className="text-xl font-bold text-emerald-900 dark:text-emerald-100">
               Landlord Added Successfully!
             </h4>
-            <p className="text-sm text-emerald-600 dark:text-emerald-400 mt-2">
-              Please copy the secure invite link below and send it to them
-              directly.
+            <p className="text-sm text-emerald-700 dark:text-emerald-300 mt-2">
+              Onboarding and sign-in instructions have been sent securely to{" "}
+              <span className="font-bold">{successEmail}</span>.
             </p>
-          </div>
-          <div className="bg-white dark:bg-black p-4 rounded-xl border border-emerald-100 dark:border-emerald-900/50 break-all flex items-center justify-between gap-4">
-            <code className="text-xs text-emerald-800 dark:text-emerald-200 font-medium text-left">
-              {successLink}
-            </code>
-            <Button
-              type="button"
-              variant={copied ? "success" : "accent"}
-              size="sm"
-              onClick={() => {
-                navigator.clipboard.writeText(successLink);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              }}
-              className="transition-all duration-300 gap-1.5 shrink-0"
-            >
-              {copied ? (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Copied!
-                </>
-              ) : (
-                "Copy Link"
-              )}
-            </Button>
           </div>
           <Button type="button" variant="success" onClick={() => onComplete()}>
             Done
@@ -561,7 +534,7 @@ function AddOwnerForm({
                   setFormData({ ...formData, password: e.target.value })
                 }
                 className="w-full px-4 py-3.5 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-zinc-50/50 dark:bg-zinc-900/30 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-200 transition-all font-bold placeholder:font-normal"
-                placeholder="Defaults to: TempPass123!"
+                placeholder="Leave blank to auto-generate & email securely"
               />
             </div>
 

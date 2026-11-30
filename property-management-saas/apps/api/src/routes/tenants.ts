@@ -4,13 +4,15 @@ import {
   authenticate,
   verifyWorkspaceAccess,
   requireManager,
+  requireManagement,
+  invalidateAuthCacheForUser,
 } from "../lib/middleware";
 import { supabaseAdmin } from "../lib/supabase";
 import { Prisma } from "@prisma/client";
-import { randomBytes } from "crypto";
+import { randomInt } from "crypto";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
-import { tenantsCache, clearWorkspaceCache, CACHE_TTL } from "../lib/cache";
+import { tenantsCache, clearWorkspaceCache, deleteMeCacheForUser, CACHE_TTL } from "../lib/cache";
 import { logAction } from "../lib/audit";
 import { sanitizePromptInput } from "../lib/ai-guardrails";
 import { sendEmail } from "../lib/mailer";
@@ -91,12 +93,27 @@ const UploadLegalDocBody = Type.Object({
  * while avoiding visually ambiguous characters for seamless mobile touchscreen entry.
  */
 export function generateTenantTempPassword(): string {
-  const digits = Math.floor(1000 + Math.random() * 9000).toString();
-  const lowerLetters = "abcdefghjkmnpqrstuvwxyz";
-  const upperLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const c1 = upperLetters[Math.floor(Math.random() * upperLetters.length)];
-  const c2 = lowerLetters[Math.floor(Math.random() * lowerLetters.length)];
-  return `Ten-${digits}!${c1}${c2}`;
+  const lower = "abcdefghjkmnpqrstuvwxyz";
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const digits = "23456789";
+  const symbols = "!@#$%&*";
+  const all = lower + upper + digits + symbols;
+  const pick = (chars: string) => chars[randomInt(0, chars.length)];
+  const chars = [
+    pick(upper),
+    pick(upper),
+    pick(lower),
+    pick(lower),
+    pick(digits),
+    pick(digits),
+    pick(symbols),
+    ...Array.from({ length: 9 }, () => pick(all)),
+  ];
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(0, i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
 }
 
 /**
@@ -808,13 +825,14 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
   server.addHook("preHandler", authenticate);
   server.addHook("preHandler", verifyWorkspaceAccess);
 
-  // List tenants with active lease info
+  // List tenants with active lease info (Management only)
   server.get<{
     Params: Static<typeof WorkspaceParams>;
     Querystring: Static<typeof WorkspaceQuery>;
   }>(
     "/",
     {
+      preHandler: requireManagement,
       schema: { params: WorkspaceParams, querystring: WorkspaceQuery },
     },
     async (request, reply) => {
@@ -930,10 +948,11 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
     },
   );
 
-  // Get single tenant profile
+  // Get single tenant profile (Management only)
   server.get<{ Params: Static<typeof TenantIdParams> }>(
     "/:id",
     {
+      preHandler: requireManagement,
       schema: { params: TenantIdParams },
     },
     async (request, reply) => {
@@ -1048,14 +1067,15 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
               }
             }
 
-            let supabaseUserId = null;
-            let inviteLink = null;
-            const tempPassword =
-              password || generateTenantTempPassword();
+            let supabaseUserId: string | null = null;
+            let isNewAuthAccount = false;
+            // Security: Always generate temp password server-side; only used for brand-new auth accounts
+            let tempPassword: string | undefined = undefined;
 
-            // If email is provided, create a Supabase Auth account for the mobile app
+            // If email is provided, create or link a Supabase Auth account for the mobile app
             if (email) {
               const normalizedEmail = email.toLowerCase().trim();
+              const generatedPassword = generateTenantTempPassword();
               const frontendUrl =
                 process.env.FRONTEND_URL &&
                 !process.env.FRONTEND_URL.includes("localhost") &&
@@ -1087,7 +1107,7 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
                   authError.message.includes("already") &&
                   authError.message.includes("registered")
                 ) {
-                  // Find existing account with case-insensitive matching & pagination
+                  // Security: Existing account — NEVER overwrite their password or return credentials/magic links
                   let page = 1;
                   const perPage = 100;
                   while (!supabaseUserId && page <= 5) {
@@ -1112,11 +1132,12 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
                 }
               } else {
                 supabaseUserId = linkDataAny.user.id;
-                inviteLink = linkDataAny.properties.action_link;
+                isNewAuthAccount = true;
+                tempPassword = generatedPassword;
               }
 
-              // Actually set the temp password on the Supabase account so the tenant can log in
-              if (supabaseUserId) {
+              // Security: ONLY set temporary password for newly created auth accounts — NEVER reset existing users' passwords
+              if (supabaseUserId && isNewAuthAccount && tempPassword) {
                 const { error: updateError } =
                   await supabaseAdmin.auth.admin.updateUserById(supabaseUserId, {
                     password: tempPassword,
@@ -1134,6 +1155,10 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
                   where: { email: normalizedEmail },
                 });
                 if (existingDbUser && existingDbUser.id !== supabaseUserId) {
+                  // Security: Never reassign/merge a SUPER_ADMIN or privileged cross-workspace user's ID
+                  if (existingDbUser.role === "SUPER_ADMIN") {
+                    throw new Error("AUTH_ERR:This email cannot be added as a tenant.");
+                  }
                   const oldId = existingDbUser.id;
                   const newId = supabaseUserId;
                   await tx.$executeRaw(Prisma.sql`UPDATE "WorkspaceMember" SET "userId" = ${newId} WHERE "userId" = ${oldId}`);
@@ -1143,26 +1168,25 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
                   await tx.$executeRaw(Prisma.sql`UPDATE "User" SET id = ${newId} WHERE id = ${oldId}`);
                 } else if (!existingDbUser) {
                   await tx.user.create({
-                    data: { id: supabaseUserId, email, name, role: "TENANT" },
-                  });
-                } else {
-                  await tx.user.update({
-                    where: { id: supabaseUserId },
-                    data: { email, name: name || existingDbUser.name },
+                    data: { id: supabaseUserId, email: normalizedEmail, name, role: "TENANT" },
                   });
                 }
 
-                await tx.workspaceMember.upsert({
+                // Only insert TENANT membership if the user is not already a member of this workspace
+                const existingMembership = await tx.workspaceMember.findUnique({
                   where: {
                     userId_workspaceId: { userId: supabaseUserId, workspaceId },
                   },
-                  update: { role: "TENANT" },
-                  create: {
-                    userId: supabaseUserId,
-                    workspaceId,
-                    role: "TENANT",
-                  },
                 });
+                if (!existingMembership) {
+                  await tx.workspaceMember.create({
+                    data: {
+                      userId: supabaseUserId,
+                      workspaceId,
+                      role: "TENANT",
+                    },
+                  });
+                }
               }
             }
 
@@ -1177,7 +1201,7 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
                   data: { name, email, phone, workspaceId },
                 });
 
-            return { tenant, tempPassword, inviteLink };
+            return { tenant, tempPassword, isNewAuthAccount };
           },
           { maxWait: 10000, timeout: 20000 },
         )
@@ -1238,9 +1262,10 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
       const managerName = manager?.name || "Your Property Manager";
       const workspaceName = workspace?.name || "PropertyStack Workspace";
       const tempPassword = (result as { tempPassword?: string }).tempPassword;
-      const inviteLink = (result as { inviteLink?: string }).inviteLink;
+      const isNewAuthAccount = (result as { isNewAuthAccount?: boolean }).isNewAuthAccount;
 
       // 1. Send welcome email and in-app welcome notification to the new tenant
+      // Credentials are delivered strictly via email, never returned in the API response.
       if (email) {
         sendTenantWelcomeEmail({
           tenantEmail: email,
@@ -1248,7 +1273,6 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
           managerName,
           workspaceName,
           tempPassword,
-          inviteLink,
           frontendUrl,
         }).catch((emailErr) => {
           request.log.error(
@@ -1290,13 +1314,15 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
         );
       });
 
+      // Security: Never expose temporary passwords or Supabase invite links in HTTP API responses
       return reply.status(201).send({
         tenant: (result as { tenant: unknown }).tenant,
+        inviteSent: Boolean(email),
+        existingAccount: Boolean(email && !isNewAuthAccount),
         credentials: email
           ? {
               email,
-              tempPassword: (result as { tempPassword?: string }).tempPassword,
-              inviteLink: (result as { inviteLink?: string }).inviteLink,
+              deliveryMethod: "EMAIL",
             }
           : null,
       });
@@ -1379,32 +1405,44 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
 
         // Determine resolved user ID (either matching tenant ID or via user email)
         let resolvedUserId = id;
+        let matchedUserRole: string | null = null;
         if (tenant.email) {
           const matchedUser = await prisma.user.findUnique({
             where: { email: tenant.email },
+            select: { id: true, role: true },
           });
           if (matchedUser) {
             resolvedUserId = matchedUser.id;
+            matchedUserRole = matchedUser.role;
+          }
+        } else {
+          const directUser = await prisma.user.findUnique({
+            where: { id },
+            select: { id: true, role: true },
+          });
+          if (directUser) {
+            matchedUserRole = directUser.role;
           }
         }
 
-        // Clean up Supabase Auth user so the email can be reused
-        try {
-          await supabaseAdmin.auth.admin.deleteUser(resolvedUserId);
-        } catch (_) {
-          /* ignore */
-        }
-
-        // Remove workspace membership and user record
+        // Remove ONLY this workspace's TENANT membership first
         await prisma.workspaceMember.deleteMany({
-          where: { userId: resolvedUserId, workspaceId },
+          where: { userId: resolvedUserId, workspaceId, role: "TENANT" },
         });
+        invalidateAuthCacheForUser(resolvedUserId);
+        deleteMeCacheForUser(resolvedUserId);
 
-        // Only delete User record if they aren't part of other workspaces
+        // Security: Only delete User & Supabase Auth account if they have ZERO remaining memberships
+        // across all workspaces AND their global role is strictly TENANT (prevents cross-workspace account deletion)
         const otherMemberships = await prisma.workspaceMember.count({
           where: { userId: resolvedUserId },
         });
-        if (otherMemberships === 0) {
+        if (otherMemberships === 0 && matchedUserRole === "TENANT") {
+          try {
+            await supabaseAdmin.auth.admin.deleteUser(resolvedUserId);
+          } catch (_) {
+            /* ignore */
+          }
           await prisma.user.delete({ where: { id: resolvedUserId } }).catch(() => {});
         }
 
@@ -1500,6 +1538,25 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
         return reply
           .status(400)
           .send({ error: "Yearly rent cannot be negative" });
+      }
+
+      if (
+        legalDocUrl &&
+        !/^(https?:\/\/|data:(application\/pdf|image\/))/i.test(legalDocUrl.trim())
+      ) {
+        return reply.status(400).send({
+          error: "Lease agreement document must be a valid HTTP(S) or PDF/image URL",
+        });
+      }
+
+      const tenant = await prisma.tenant.findFirst({
+        where: { id, workspaceId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!tenant) {
+        return reply
+          .status(404)
+          .send({ error: "Tenant not found in this workspace" });
       }
 
       // Check if tenant already has an active or pending lease
@@ -1746,26 +1803,57 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
       const tempPassword = generateTenantTempPassword();
       const normalizedEmail = tenant.email.trim().toLowerCase();
 
-      // Find Supabase auth user
-      let supabaseUserId: string | null = null;
-      let page = 1;
-      const perPage = 100;
-      while (true) {
-        const { data: listData, error: listError } =
-          await supabaseAdmin.auth.admin.listUsers({ page, perPage });
-        if (listError || !listData?.users) break;
-        const matched = listData.users.find(
-          (u) => u.email?.trim().toLowerCase() === normalizedEmail,
-        );
-        if (matched) {
-          supabaseUserId = matched.id;
-          break;
+      // Security: Never reset credentials for privileged/cross-workspace or already-activated users
+      const dbUser = await prisma.user.findUnique({
+        where: { email: normalizedEmail },
+        select: { id: true, role: true },
+      });
+      if (dbUser && dbUser.role !== "TENANT") {
+        return reply.status(403).send({
+          error: "Cannot reset credentials for a non-tenant account.",
+        });
+      }
+      if (dbUser) {
+        const otherMemberships = await prisma.workspaceMember.count({
+          where: { userId: dbUser.id, workspaceId: { not: workspaceId } },
+        });
+        if (otherMemberships > 0) {
+          return reply.status(403).send({
+            error: "Cannot reset credentials for an account belonging to other workspaces.",
+          });
         }
-        if (listData.users.length < perPage) break;
-        page++;
       }
 
-      if (!supabaseUserId) {
+      // Find Supabase auth user
+      let supabaseUserId: string | null = dbUser?.id || null;
+      let existingSupaUser: { id: string; last_sign_in_at?: string | null; user_metadata?: Record<string, unknown> } | null = null;
+      if (supabaseUserId) {
+        const { data: uData } = await supabaseAdmin.auth.admin.getUserById(supabaseUserId);
+        if (uData?.user) existingSupaUser = uData.user as any;
+      }
+
+      if (!existingSupaUser) {
+        let page = 1;
+        const perPage = 100;
+        while (page <= 5) {
+          const { data: listData, error: listError } =
+            await supabaseAdmin.auth.admin.listUsers({ page, perPage });
+          if (listError || !listData?.users) break;
+          const matched = listData.users.find(
+            (u) => u.email?.trim().toLowerCase() === normalizedEmail,
+          );
+          if (matched) {
+            supabaseUserId = matched.id;
+            existingSupaUser = matched as any;
+            break;
+          }
+          if (listData.users.length < perPage) break;
+          page++;
+        }
+      }
+
+      let passwordToEmail: string | undefined = undefined;
+      if (!existingSupaUser) {
         const { data: createData, error: createError } =
           await supabaseAdmin.auth.admin.createUser({
             email: normalizedEmail,
@@ -1780,21 +1868,37 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
         if (createError) {
           return reply
             .status(500)
-            .send({ error: `Failed to create auth user: ${createError.message}` });
+            .send({ error: "Failed to provision tenant authentication account" });
         }
         supabaseUserId = createData.user.id;
+        passwordToEmail = tempPassword;
       } else {
+        const hasActivated =
+          Boolean(existingSupaUser.last_sign_in_at) &&
+          existingSupaUser.user_metadata?.mustChangePassword !== true;
+        if (hasActivated) {
+          return reply.status(400).send({
+            error:
+              "This tenant has already activated their account. Please ask them to use Forgot Password if needed.",
+            code: "ALREADY_ACCEPTED",
+          });
+        }
+
         const { error: updateError } =
-          await supabaseAdmin.auth.admin.updateUserById(supabaseUserId, {
+          await supabaseAdmin.auth.admin.updateUserById(existingSupaUser.id, {
             password: tempPassword,
             email_confirm: true,
-            user_metadata: { mustChangePassword: true },
+            user_metadata: {
+              ...(existingSupaUser.user_metadata || {}),
+              mustChangePassword: true,
+            },
           });
         if (updateError) {
           return reply
             .status(500)
-            .send({ error: `Failed to reset credentials: ${updateError.message}` });
+            .send({ error: "Failed to refresh tenant invitation credentials" });
         }
+        passwordToEmail = tempPassword;
       }
 
       const frontendUrl =
@@ -1820,7 +1924,7 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
         tenantName: tenant.name,
         managerName: manager?.name || "Your Property Manager",
         workspaceName: workspace?.name || "PropertyStack Workspace",
-        tempPassword,
+        tempPassword: passwordToEmail,
         frontendUrl,
       });
 
@@ -1834,10 +1938,10 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
         req: request,
       });
 
+      // Security: Never return temporary passwords in HTTP responses
       return reply.send({
         success: true,
         message: `Invitation email resent to ${tenant.email}`,
-        tempPassword,
       });
     },
   );
@@ -2178,7 +2282,16 @@ Tenant: ${cleanTenant}`;
     },
     async (request, reply) => {
       const { workspaceId, id: tenantId, leaseId } = request.params;
-      const { legalDocUrl } = request.body;
+      const trimmedLegalDocUrl = (request.body.legalDocUrl || "").trim();
+
+      if (
+        !trimmedLegalDocUrl ||
+        !/^(https?:\/\/|data:(application\/pdf|image\/))/i.test(trimmedLegalDocUrl)
+      ) {
+        return reply.status(400).send({
+          error: "Legal document must be a valid HTTP(S) or PDF/image upload URL",
+        });
+      }
 
       const lease = await prisma.lease.findFirst({
         where: {
@@ -2203,7 +2316,7 @@ Tenant: ${cleanTenant}`;
       const updatedLease = await prisma.lease.update({
         where: { id: leaseId },
         data: {
-          legalDocUrl,
+          legalDocUrl: trimmedLegalDocUrl,
           status: "PENDING_SIGNATURE",
         },
       });

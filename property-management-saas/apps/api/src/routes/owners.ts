@@ -1,12 +1,12 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { prisma } from "../lib/database";
-import { authenticate } from "../lib/middleware";
+import { authenticate, invalidateWorkspaceAccessCache } from "../lib/middleware";
 import { supabaseAdmin } from "../lib/supabase";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { PayoutStrategy } from "@prisma/client";
 import { logAction } from "../lib/audit";
-import { randomBytes } from "crypto";
+import { randomInt } from "crypto";
 import { sendEmail } from "../lib/mailer";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
 
@@ -56,12 +56,27 @@ const verifyPropertyManager = async (
  * Meets all Supabase password requirements while being readable and easy to enter on mobile.
  */
 export function generateOwnerTempPassword(): string {
-  const digits = Math.floor(1000 + Math.random() * 9000).toString();
-  const lowerLetters = "abcdefghjkmnpqrstuvwxyz";
-  const upperLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const c1 = upperLetters[Math.floor(Math.random() * upperLetters.length)];
-  const c2 = lowerLetters[Math.floor(Math.random() * lowerLetters.length)];
-  return `Lnd-${digits}!${c1}${c2}`;
+  const lower = "abcdefghjkmnpqrstuvwxyz";
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const digits = "23456789";
+  const symbols = "!@#$%&*";
+  const all = lower + upper + digits + symbols;
+  const pick = (chars: string) => chars[randomInt(0, chars.length)];
+  const chars = [
+    pick(upper),
+    pick(upper),
+    pick(lower),
+    pick(lower),
+    pick(digits),
+    pick(digits),
+    pick(symbols),
+    ...Array.from({ length: 9 }, () => pick(all)),
+  ];
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(0, i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
 }
 
 /**
@@ -300,7 +315,6 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
         );
 
         let user = result.user;
-        let inviteLink: string | null = null;
         let tempPassword: string | undefined = undefined;
         const frontendUrl =
           process.env.PUBLIC_FRONTEND_URL ||
@@ -309,15 +323,15 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
             : "https://justhob.vercel.app");
 
         if (!user) {
-          tempPassword =
-            password || generateOwnerTempPassword();
+          // Security: Always generate temp password server-side; only assign to brand-new accounts
+          const generatedPassword = generateOwnerTempPassword();
 
           // 1. Create confirmed user with temp password in Supabase Auth
           let supabaseUserId: string | null = null;
           const { data: createData, error: createError } =
             await supabaseAdmin.auth.admin.createUser({
               email,
-              password: tempPassword,
+              password: generatedPassword,
               email_confirm: true,
               user_metadata: {
                 name,
@@ -331,6 +345,7 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
               createError.message.includes("already") ||
               createError.message.includes("exists")
             ) {
+              // Security: Existing Supabase Auth account — NEVER overwrite their password
               const { data: listData } =
                 await supabaseAdmin.auth.admin.listUsers();
               const existingUser = listData?.users?.find(
@@ -338,23 +353,19 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
               );
               if (existingUser) {
                 supabaseUserId = existingUser.id;
-                // Synchronize password so the credentials provided in the welcome email work
-                await supabaseAdmin.auth.admin.updateUserById(supabaseUserId, {
-                  password: tempPassword,
-                  email_confirm: true,
-                });
               } else {
                 return reply.status(400).send({
-                  error: `Failed to create landlord account: ${createError.message}`,
+                  error: "Failed to locate existing landlord account",
                 });
               }
             } else {
               return reply.status(400).send({
-                error: `Failed to create landlord account: ${createError.message}`,
+                error: "Failed to create landlord account",
               });
             }
           } else if (createData?.user) {
             supabaseUserId = createData.user.id;
+            tempPassword = generatedPassword;
           }
 
           if (!supabaseUserId) {
@@ -363,33 +374,33 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
             });
           }
 
-          // 2. Generate a valid magic login link for this confirmed user
-          try {
-            const { data: mlData } =
-              await supabaseAdmin.auth.admin.generateLink({
-                type: "magiclink",
-                email,
-                options: { redirectTo: `${frontendUrl}/login` },
-              });
-            const mlAny = mlData as unknown as {
-              properties?: { action_link?: string };
-            };
-            if (mlAny?.properties?.action_link) {
-              inviteLink = mlAny.properties.action_link;
-            }
-          } catch (_e) {
-            // Non-critical if magic link fails
-          }
-
-          // 3. Atomically create User + WorkspaceMember in Prisma
-          const { payoutStrategy, bankCode, accountNumber, accountName } =
-            request.body;
+          // 2. Atomically create User + WorkspaceMember in Prisma
+          const {
+            address,
+            occupation,
+            payoutStrategy,
+            bankCode,
+            accountNumber,
+            accountName,
+          } = request.body;
+          const trimmedAddress = address?.trim() || null;
+          const trimmedOccupation = occupation?.trim() || null;
 
           const txResult = await prisma.$transaction(async (tx) => {
             const createdUser = await tx.user.upsert({
               where: { email },
-              update: { name, role: "LANDLORD" },
-              create: { id: supabaseUserId!, email, name, role: "LANDLORD" },
+              update: {
+                ...(trimmedAddress ? { address: trimmedAddress } : {}),
+                ...(trimmedOccupation ? { occupation: trimmedOccupation } : {}),
+              },
+              create: {
+                id: supabaseUserId!,
+                email,
+                name,
+                address: trimmedAddress,
+                occupation: trimmedOccupation,
+                role: "LANDLORD",
+              },
             });
 
             await tx.workspaceMember.create({
@@ -410,24 +421,6 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
           });
 
           user = txResult;
-        } else {
-          // User already exists in Prisma — generate a magic link so they can log in
-          try {
-            const { data: mlData } =
-              await supabaseAdmin.auth.admin.generateLink({
-                type: "magiclink",
-                email,
-                options: { redirectTo: `${frontendUrl}/login` },
-              });
-            const mlAny = mlData as unknown as {
-              properties?: { action_link?: string };
-            };
-            if (mlAny?.properties?.action_link) {
-              inviteLink = mlAny.properties.action_link;
-            }
-          } catch (_e) {
-            // Non-critical
-          }
         }
 
         // Fetch property manager and workspace info for email
@@ -441,14 +434,13 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
           select: { name: true },
         });
 
-        // Dispatch official landlord invitation email
+        // Dispatch official landlord invitation email (credentials sent by email only for brand-new accounts)
         sendLandlordInviteEmail({
           landlordEmail: user.email,
           landlordName: user.name,
           managerName: managerUser?.name || "Your Property Manager",
           workspaceName: workspace?.name || "PropertyStack Workspace",
           tempPassword,
-          inviteLink,
           frontendUrl,
         }).catch((emailErr) => {
           request.log.error(
@@ -467,9 +459,10 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
           req: request,
         });
 
+        // Security: Never generate or return live Supabase magic login links in HTTP responses
         return reply.status(201).send({
           owner: { id: user.id, name: user.name, email: user.email },
-          inviteLink: inviteLink || null,
+          inviteSent: true,
         });
       } catch (error: unknown) {
         const errMessage = (error as Error).message;
@@ -568,6 +561,7 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
         await prisma.workspaceMember.deleteMany({
           where: { userId: ownerId, workspaceId, role: "LANDLORD" },
         });
+        invalidateWorkspaceAccessCache(ownerId, workspaceId);
         await prisma.property.updateMany({
           where: { workspaceId, ownerId },
           data: { ownerId: null },

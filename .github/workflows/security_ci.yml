@@ -41,7 +41,7 @@ jobs:
       - name: Enforce Dependency Vulnerability Audit
         run: |
           cd property-management-saas
-          pnpm audit --prod || npm audit --omit=dev --audit-level=critical || true
+          pnpm audit --prod --audit-level=high
 
       - name: Run Semgrep SAST Code Security Scan
         uses: semgrep/semgrep-action@v1

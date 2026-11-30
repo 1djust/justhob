@@ -7,7 +7,7 @@ import { prisma } from "../lib/database";
 
 const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   const allowedOrigins = [
-    "http://localhost:3000",
+    ...(process.env.NODE_ENV !== "production" ? ["http://localhost:3000"] : []),
     "https://justhob.vercel.app",
     "https://propertystack.vercel.app",
     process.env.FRONTEND_URL,
@@ -43,6 +43,18 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
 
       const userId = data.user.id;
       const userEmail = data.user.email;
+
+      // Security: Reject deactivated/banned accounts on WebSocket handshake
+      const dbUser = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, isActive: true, email: true },
+      });
+      if (!dbUser || dbUser.isActive === false) {
+        console.warn(`[Socket] Disconnected deactivated or missing user: ${userId}`);
+        socket.disconnect();
+        return;
+      }
+
       console.log(
         `[Socket] User connected: ${userId} - Socket: ${socket.id}`,
       );
@@ -58,8 +70,11 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
       // Allow users to join workspace-specific rooms
       socket.on("join-workspace", async (workspaceId: string) => {
         try {
-          // Verify workspace membership (Manager/Landlord)
+          if (!workspaceId || typeof workspaceId !== "string") return;
+
+          // Verify workspace membership (Manager/Landlord/Tenant)
           let isAuthorized = false;
+          let isManagement = false;
 
           const membership = await prisma.workspaceMember.findFirst({
             where: { workspaceId, userId: userId },
@@ -67,12 +82,15 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
 
           if (membership) {
             isAuthorized = true;
+            isManagement =
+              membership.role === "PROPERTY_MANAGER" ||
+              membership.role === "LANDLORD";
           } else {
             // Check if user is a tenant in this workspace
-            const userEmail = data.user.email;
-            if (userEmail) {
+            const emailForLookup = dbUser.email || userEmail;
+            if (emailForLookup) {
               const tenant = await prisma.tenant.findFirst({
-                where: { workspaceId, email: userEmail, deletedAt: null },
+                where: { workspaceId, email: emailForLookup, deletedAt: null },
               });
               if (tenant) {
                 isAuthorized = true;
@@ -94,6 +112,9 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
           }
 
           socket.join(`workspace:${workspaceId}`);
+          if (isManagement) {
+            socket.join(`workspace-mgmt:${workspaceId}`);
+          }
           console.log(
             `[Socket] Auth Success: ${userId} joined room workspace:${workspaceId}`,
           );
@@ -108,6 +129,7 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
 
       socket.on("leave-workspace", (workspaceId: string) => {
         socket.leave(`workspace:${workspaceId}`);
+        socket.leave(`workspace-mgmt:${workspaceId}`);
       });
 
       // Join a specific maintenance request room for chat
@@ -123,38 +145,54 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
           try {
             if (!workspaceId || !requestId) return;
 
-            // 1. Verify workspace membership or tenant authorization
-            let isAuthorized = false;
-            const membership = await prisma.workspaceMember.findFirst({
-              where: { workspaceId, userId },
-            });
-
-            if (membership) {
-              isAuthorized = true;
-            } else if (userEmail) {
-              const tenant = await prisma.tenant.findFirst({
-                where: { workspaceId, email: userEmail, deletedAt: null },
-              });
-              if (tenant) isAuthorized = true;
-            }
-
-            if (!isAuthorized) {
-              socket.emit("error", {
-                message: "Forbidden: You are not a member of this workspace",
-              });
-              return;
-            }
-
-            // 2. Verify maintenance request exists and belongs to this workspace (IDOR prevention)
+            // 1. Fetch ticket with property owner and tenant info for strict per-ticket authorization
             const maintenanceRequest =
               await prisma.maintenanceRequest.findFirst({
                 where: { id: requestId, workspaceId },
+                include: {
+                  property: { select: { ownerId: true } },
+                  tenant: { select: { id: true, email: true } },
+                },
               });
 
             if (!maintenanceRequest) {
               socket.emit("error", {
                 message:
                   "Forbidden: Maintenance ticket not found in this workspace",
+              });
+              return;
+            }
+
+            // 2. Verify caller is the workspace manager, owning landlord, or the ticket's own tenant
+            let isAuthorized = false;
+            const membership = await prisma.workspaceMember.findFirst({
+              where: { workspaceId, userId },
+            });
+
+            if (membership?.role === "PROPERTY_MANAGER") {
+              isAuthorized = true;
+            } else if (membership?.role === "LANDLORD") {
+              isAuthorized = maintenanceRequest.property?.ownerId === userId;
+            }
+
+            if (!isAuthorized) {
+              const emailForLookup = dbUser.email || userEmail;
+              const isOwnTicket =
+                maintenanceRequest.tenantId === userId ||
+                Boolean(
+                  emailForLookup &&
+                    maintenanceRequest.tenant?.email &&
+                    maintenanceRequest.tenant.email.toLowerCase() ===
+                      emailForLookup.toLowerCase(),
+                );
+              if (isOwnTicket) {
+                isAuthorized = true;
+              }
+            }
+
+            if (!isAuthorized) {
+              socket.emit("error", {
+                message: "Forbidden: You are not authorized for this maintenance ticket",
               });
               return;
             }

@@ -12,11 +12,19 @@ export default async function webhookRoutes(fastify: FastifyInstance) {
   // Receive Supabase Auth Database Webhooks
   server.post("/supabase-auth", { schema: {} }, async (request, reply) => {
     try {
-      const authHeader = request.headers.authorization;
-      const expectedSecret = process.env.SUPABASE_WEBHOOK_SECRET;
+      const authHeader = String(request.headers.authorization || "");
+      const expectedSecret = (process.env.SUPABASE_WEBHOOK_SECRET || "").trim();
 
-      // Security: Fail CLOSED — reject if secret is not configured or doesn't match
-      if (!expectedSecret || authHeader !== `Bearer ${expectedSecret}`) {
+      // Security: Fail CLOSED and use timing-safe comparison
+      if (!expectedSecret) {
+        return reply.status(401).send({ error: "Unauthorized" });
+      }
+      const authBuffer = Buffer.from(authHeader);
+      const expectedBuffer = Buffer.from(`Bearer ${expectedSecret}`);
+      if (
+        authBuffer.length !== expectedBuffer.length ||
+        !crypto.timingSafeEqual(authBuffer, expectedBuffer)
+      ) {
         return reply.status(401).send({ error: "Unauthorized" });
       }
 
@@ -48,7 +56,7 @@ export default async function webhookRoutes(fastify: FastifyInstance) {
       const signature =
         request.headers["x-remita-signature"] ||
         request.headers["x-paystack-signature"]; // depending on exact header used by provider
-      const rawBody = JSON.stringify(request.body);
+      const rawBody = request.rawBody ?? JSON.stringify(request.body);
       const secret = process.env.REMITA_SECRET || process.env.WEBHOOK_SECRET;
 
       if (!signature || !secret) {
@@ -177,7 +185,7 @@ export default async function webhookRoutes(fastify: FastifyInstance) {
         return reply.status(401).send({ error: "Unauthorized" });
       }
 
-      const rawBody = JSON.stringify(request.body);
+      const rawBody = request.rawBody ?? JSON.stringify(request.body);
       const expectedSignature = crypto
         .createHmac("sha512", secret)
         .update(rawBody)
@@ -205,8 +213,37 @@ export default async function webhookRoutes(fastify: FastifyInstance) {
         const reference = data.reference;
         const channel = data.channel || "card";
 
-        if (!reference) {
+        if (!reference || typeof reference !== "string") {
           return reply.status(400).send({ error: "Missing transaction reference" });
+        }
+
+        // Security: Verify transaction status, currency, and positive kobo amount
+        if (data.status !== "success") {
+          request.log.warn(
+            { reference, status: data.status },
+            "[Paystack Webhook] Ignoring non-success charge status",
+          );
+          return reply.status(400).send({ error: "Payment status is not success" });
+        }
+
+        if (
+          data.currency &&
+          String(data.currency).toUpperCase() !== "NGN"
+        ) {
+          request.log.warn(
+            { reference, currency: data.currency },
+            "[Paystack Webhook] Rejecting unsupported currency",
+          );
+          return reply.status(400).send({ error: "Unsupported currency" });
+        }
+
+        const amountKobo = Number(data.amount);
+        if (!Number.isFinite(amountKobo) || amountKobo <= 0) {
+          request.log.warn(
+            { reference, amount: data.amount },
+            "[Paystack Webhook] Invalid charge amount",
+          );
+          return reply.status(400).send({ error: "Invalid payment amount" });
         }
 
         // Idempotency Check
@@ -236,9 +273,30 @@ export default async function webhookRoutes(fastify: FastifyInstance) {
         });
 
         if (payment && payment.status !== "PAID") {
+          // Security: Verify settled kobo amount covers the remaining invoice balance
+          const remainingNaira = Math.max(
+            0,
+            payment.amount - (payment.amountPaid || 0),
+          );
+          const expectedKobo = Math.round(remainingNaira * 100);
+          if (amountKobo < expectedKobo) {
+            request.log.warn(
+              {
+                paymentId: payment.id,
+                reference,
+                amountKobo,
+                expectedKobo,
+              },
+              "[Paystack Webhook] Underpayment detected — refusing to mark invoice PAID",
+            );
+            return reply.status(400).send({
+              error: "Payment amount does not match invoice balance",
+            });
+          }
+
           await prisma.$transaction(async (tx) => {
-            await tx.payment.update({
-              where: { id: payment.id },
+            const claim = await tx.payment.updateMany({
+              where: { id: payment.id, status: { not: "PAID" } },
               data: {
                 status: "PAID",
                 amountPaid: payment.amount,
@@ -247,15 +305,17 @@ export default async function webhookRoutes(fastify: FastifyInstance) {
               },
             });
 
-            await tx.paymentTransaction.create({
-              data: {
-                paymentId: payment.id,
-                amount: payment.amount - (payment.amountPaid || 0),
-                status: "COMPLETED",
-                note: `Automated Paystack Settlement (${channel})`,
-                receiptId: reference,
-              },
-            });
+            if (claim.count > 0) {
+              await tx.paymentTransaction.create({
+                data: {
+                  paymentId: payment.id,
+                  amount: remainingNaira,
+                  status: "COMPLETED",
+                  note: `Automated Paystack Settlement (${channel})`,
+                  receiptId: reference,
+                },
+              });
+            }
 
             await tx.webhookEvent.create({
               data: {

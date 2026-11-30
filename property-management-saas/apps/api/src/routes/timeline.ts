@@ -1,6 +1,10 @@
 import { FastifyInstance } from "fastify";
 import { prisma } from "../lib/database";
-import { authenticate, verifyWorkspaceAccess } from "../lib/middleware";
+import {
+  authenticate,
+  verifyWorkspaceAccess,
+  requireManagement,
+} from "../lib/middleware";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 
@@ -20,6 +24,7 @@ export default async function timelineRoutes(fastify: FastifyInstance) {
   }>(
     "/",
     {
+      preHandler: requireManagement,
       schema: { params: WorkspaceParams },
     },
     async (request, reply) => {

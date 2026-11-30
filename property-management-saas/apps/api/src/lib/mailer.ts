@@ -2,9 +2,9 @@ import nodemailer from "nodemailer";
 import { renderEmailLayout, escapeHtml } from "./email-template";
 
 const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
-const SMTP_PORT = parseInt(process.env.SMTP_PORT || "465");
+const SMTP_PORT = parseInt(process.env.SMTP_PORT || "465", 10);
 const SMTP_USER = process.env.SMTP_USER || "propertystackapp@gmail.com";
-const SMTP_PASS = process.env.SMTP_PASS || "rkugylrldzpdhtas";
+const SMTP_PASS = process.env.SMTP_PASS || "";
 
 // Configure transporter fallback - uses SMTP environment variables if available, otherwise logs to console
 const createTransporter = () => {
@@ -284,8 +284,17 @@ export const sendEmail = async (
 
   // Helper for sending via Vercel HTTPS Relay (overcomes Render and local ISP port 465 blocking)
   const sendViaVercelRelay = async () => {
-    const relaySecret =
-      process.env.ADMIN_SECURITY_KEY || "8d5e1b2f7a9c3d4e0f8b7a6c5d4e2f1a";
+    const relaySecret = (
+      process.env.MAIL_RELAY_SECRET ||
+      process.env.ADMIN_SECURITY_KEY ||
+      ""
+    ).trim();
+
+    if (!relaySecret) {
+      throw new Error(
+        "MAIL_RELAY_SECRET or ADMIN_SECURITY_KEY is not configured",
+      );
+    }
 
     // Support primary and secondary Vercel deployment URLs with automatic fallback
     const relayEndpoints = [

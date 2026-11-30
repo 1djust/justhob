@@ -546,7 +546,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
         request.log.error({ err: errorMsg }, "[Payment Sync Error]");
         return reply
           .status(500)
-          .send({ error: "Failed to create payment record: " + errorMsg });
+          .send({ error: "Failed to create payment record. Please try again later." });
       }
     },
   );
@@ -565,10 +565,16 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       const { id } = request.params;
       const { proofUrl, note, amountPaid, promiseDate } = request.body;
 
-      if (!proofUrl) {
+      const trimmedProofUrl = proofUrl?.trim() || "";
+      if (!trimmedProofUrl) {
         return reply
           .status(400)
           .send({ error: "Proof image URL (or Base64 string) is required" });
+      }
+      if (!/^(https?:\/\/|data:(image\/|application\/pdf))/i.test(trimmedProofUrl)) {
+        return reply
+          .status(400)
+          .send({ error: "Proof must be a valid HTTP(S) or image/PDF upload URL" });
       }
 
       const { user, tenant, workspaceId } = await getAuthenticatedTenant(userId);
@@ -591,11 +597,18 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
         if (!payment)
           return reply.status(404).send({ error: "Payment not found" });
 
+        // Security: Prevent reverting already-settled payments back to UNDER_REVIEW
+        if (payment.status === "PAID") {
+          return reply
+            .status(400)
+            .send({ error: "This payment has already been settled." });
+        }
+
         const updatedPayment = await prisma.payment.update({
           where: { id },
           data: {
             status: "UNDER_REVIEW",
-            proofUrl,
+            proofUrl: trimmedProofUrl,
             ...(note ? { note } : {}),
             ...(promiseDate ? { balancePromise: new Date(promiseDate) } : {}),
           },
@@ -610,7 +623,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
                 ? Number(amountPaid)
                 : payment.amount - (payment.amountPaid || 0),
             status: "PENDING",
-            proofUrl,
+            proofUrl: trimmedProofUrl,
             note: note || "Proof of payment submitted",
           },
         });
@@ -650,7 +663,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
         request.log.error({ err: errorMsg }, "[SubmitProofError]");
         return reply
           .status(500)
-          .send({ error: "Internal Server Error: " + errorMsg });
+          .send({ error: "Failed to submit payment proof. Please try again later." });
       }
     },
   );
@@ -727,10 +740,10 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
           payment: updatedPayment,
         });
       } catch (e: unknown) {
-        const errorMsg = (e as Error).message;
+        request.log.error({ err: e }, "[RequestPaymentPlanError]");
         return reply
           .status(500)
-          .send({ error: "Failed to request payment plan: " + errorMsg });
+          .send({ error: "Failed to request payment plan. Please try again later." });
       }
     },
   );
@@ -827,9 +840,9 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
         .to(`maintenance:${id}`)
         .emit("maintenance-message", message);
 
-      // Notify the workspace (managers) for unread badges
+      // Notify workspace management for unread badges (never broadcast tenant ticket text to other tenants)
       fastify.io
-        .to(`workspace:${membership.workspaceId}`)
+        .to(`workspace-mgmt:${membership.workspaceId}`)
         .emit("maintenance-notification", {
           requestId: id,
           message: content,
@@ -853,136 +866,117 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       const { leaseId, offerId } = request.params;
       const { accept } = request.body;
 
-      const membership = await prisma.workspaceMember.findFirst({
-        where: { userId, role: "TENANT" },
-      });
-      if (!membership)
+      // Security: Bind strictly to the authenticated tenant's own profile (prevents cross-tenant IDOR)
+      const { user, tenant, workspaceId } = await getAuthenticatedTenant(userId);
+      if (!user) return reply.status(401).send({ error: "User not found" });
+      if (!tenant || !workspaceId)
         return reply.status(403).send({ error: "No tenant profile found" });
 
-      const tenant = await prisma.tenant.findFirst({
+      const offer = await prisma.leaseRenewalOffer.findFirst({
         where: {
-          workspaceId: membership.workspaceId,
-          deletedAt: null,
-          leases: { some: { id: leaseId } },
+          id: offerId,
+          leaseId,
+          lease: { tenantId: tenant.id },
         },
-      });
-      if (!tenant)
-        return reply.status(404).send({ error: "Tenant or lease not found" });
-
-      const offer = await prisma.leaseRenewalOffer.findUnique({
-        where: { id: offerId },
         include: { lease: { include: { tenant: true } } },
       });
 
-      if (!offer || offer.leaseId !== leaseId) {
+      if (!offer) {
         return reply.status(404).send({ error: "Offer not found" });
       }
 
-      if (offer.status !== "PENDING") {
+      // Atomic status transition prevents double-acceptance race conditions
+      const txResult = await prisma.$transaction(async (tx) => {
+        const guard = await tx.leaseRenewalOffer.updateMany({
+          where: { id: offerId, leaseId, status: "PENDING" },
+          data: {
+            status: accept ? "ACCEPTED" : "REJECTED",
+            respondedAt: new Date(),
+          },
+        });
+        if (guard.count === 0) {
+          return { ok: false as const };
+        }
+
+        const updatedOffer = await tx.leaseRenewalOffer.findUniqueOrThrow({
+          where: { id: offerId },
+        });
+
+        let newLeaseId: string | null = null;
+        if (accept) {
+          const newLease = await tx.lease.create({
+            data: {
+              tenantId: offer.lease.tenantId,
+              propertyId: offer.lease.propertyId,
+              unitId: offer.lease.unitId,
+              startDate: offer.newStartDate,
+              endDate: offer.newEndDate,
+              yearlyRent: offer.newRent,
+              status: "ACTIVE",
+            },
+          });
+          newLeaseId = newLease.id;
+
+          await tx.lease.update({
+            where: { id: offer.lease.id },
+            data: { status: "EXPIRED" },
+          });
+        } else {
+          const otherPendingOffers = await tx.leaseRenewalOffer.count({
+            where: {
+              leaseId: offer.lease.id,
+              status: "PENDING",
+              id: { not: offerId },
+            },
+          });
+
+          if (otherPendingOffers === 0) {
+            await tx.lease.update({
+              where: { id: offer.lease.id },
+              data: { status: "ACTIVE" },
+            });
+          }
+        }
+
+        return { ok: true as const, updatedOffer, newLeaseId };
+      });
+
+      if (!txResult.ok) {
         return reply
           .status(400)
           .send({ error: "Offer has already been responded to" });
       }
 
-      const updatedOffer = await prisma.leaseRenewalOffer.update({
-        where: { id: offerId },
-        data: {
-          status: accept ? "ACCEPTED" : "REJECTED",
-          respondedAt: new Date(),
+      const managers = await prisma.workspaceMember.findMany({
+        where: {
+          workspaceId,
+          role: { in: ["PROPERTY_MANAGER", "LANDLORD"] },
         },
       });
-
-      if (accept) {
-        const newLease = await prisma.lease.create({
+      for (const m of managers) {
+        await prisma.notification.create({
           data: {
-            tenantId: offer.lease.tenantId,
-            propertyId: offer.lease.propertyId,
-            unitId: offer.lease.unitId,
-            startDate: offer.newStartDate,
-            endDate: offer.newEndDate,
-            yearlyRent: offer.newRent,
-            status: "ACTIVE",
+            userId: m.userId,
+            title: accept ? "Lease Renewal Accepted" : "Lease Renewal Rejected",
+            message: accept
+              ? `Tenant ${offer.lease.tenant.name} accepted the lease renewal offer.`
+              : `Tenant ${offer.lease.tenant.name} rejected the lease renewal offer.`,
+            type: accept ? "LEASE_RENEWED" : "LEASE_RENEWAL_REJECTED",
           },
         });
-
-        await prisma.lease.update({
-          where: { id: offer.lease.id },
-          data: { status: "EXPIRED" },
-        });
-
-        // Create notifications for managers
-        const managers = await prisma.workspaceMember.findMany({
-          where: {
-            workspaceId: membership.workspaceId,
-            role: { in: ["PROPERTY_MANAGER", "LANDLORD"] },
-          },
-        });
-        for (const m of managers) {
-          await prisma.notification.create({
-            data: {
-              userId: m.userId,
-              title: "Lease Renewal Accepted",
-              message: `Tenant ${offer.lease.tenant.name} accepted the lease renewal offer.`,
-              type: "LEASE_RENEWED",
-            },
-          });
-        }
-
-        const room = `workspace:${membership.workspaceId}`;
-        console.log(`[TenantProfile] Emitting LEASE_RENEWED to ${room}`);
-        fastify.io
-          .to(room)
-          .emit("LEASE_RENEWED", {
-            leaseId: newLease.id,
-            message: `Tenant ${offer.lease.tenant.name} accepted the lease renewal offer.`,
-          });
-      } else {
-        const otherPendingOffers = await prisma.leaseRenewalOffer.count({
-          where: {
-            leaseId: offer.lease.id,
-            status: "PENDING",
-            id: { not: offerId },
-          },
-        });
-
-        if (otherPendingOffers === 0) {
-          await prisma.lease.update({
-            where: { id: offer.lease.id },
-            data: { status: "ACTIVE" },
-          });
-        }
-
-        // Create notifications for managers
-        const managers = await prisma.workspaceMember.findMany({
-          where: {
-            workspaceId: membership.workspaceId,
-            role: { in: ["PROPERTY_MANAGER", "LANDLORD"] },
-          },
-        });
-        for (const m of managers) {
-          await prisma.notification.create({
-            data: {
-              userId: m.userId,
-              title: "Lease Renewal Rejected",
-              message: `Tenant ${offer.lease.tenant.name} rejected the lease renewal offer.`,
-              type: "LEASE_RENEWAL_REJECTED",
-            },
-          });
-        }
-
-        const room = `workspace:${membership.workspaceId}`;
-        console.log(
-          `[TenantProfile] Emitting LEASE_RENEWAL_REJECTED to ${room}`,
-        );
-        fastify.io
-          .to(room)
-          .emit("LEASE_RENEWAL_REJECTED", {
-            leaseId: offer.lease.id,
-            message: `Tenant ${offer.lease.tenant.name} rejected the lease renewal offer.`,
-          });
       }
 
-      return reply.send({ offer: updatedOffer });
+      const room = `workspace:${workspaceId}`;
+      fastify.io
+        .to(room)
+        .emit(accept ? "LEASE_RENEWED" : "LEASE_RENEWAL_REJECTED", {
+          leaseId: txResult.newLeaseId || offer.lease.id,
+          message: accept
+            ? "A lease renewal offer was accepted."
+            : "A lease renewal offer was rejected.",
+        });
+
+      return reply.send({ offer: txResult.updatedOffer });
     },
   );
 
@@ -1000,21 +994,11 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       const { leaseId } = request.params;
       const { signatureUrl, passportPhotoUrl } = request.body;
 
-      const membership = await prisma.workspaceMember.findFirst({
-        where: { userId, role: "TENANT" },
-      });
-      if (!membership)
+      // Security: Bind strictly to the authenticated tenant's own profile BEFORE validating payload (prevents IDOR)
+      const { user, tenant, workspaceId } = await getAuthenticatedTenant(userId);
+      if (!user) return reply.status(401).send({ error: "User not found" });
+      if (!tenant || !workspaceId)
         return reply.status(403).send({ error: "No tenant profile found" });
-
-      const tenant = await prisma.tenant.findFirst({
-        where: {
-          workspaceId: membership.workspaceId,
-          deletedAt: null,
-          leases: { some: { id: leaseId } },
-        },
-      });
-      if (!tenant)
-        return reply.status(404).send({ error: "Tenant or lease not found" });
 
       const lease = await prisma.lease.findFirst({
         where: { id: leaseId, tenantId: tenant.id },
@@ -1022,22 +1006,59 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       if (!lease) {
         return reply.status(404).send({ error: "Lease not found" });
       }
+      if (lease.status !== "PENDING_SIGNATURE") {
+        return reply.status(400).send({
+          error: "This lease is not awaiting tenant signature",
+        });
+      }
 
-      const updatedLease = await prisma.lease.update({
-        where: { id: leaseId },
+      const isValidAssetUrl = (val: string) =>
+        /^(https?:\/\/|data:(image\/(png|jpeg|jpg|webp|gif)|application\/pdf);base64,)/i.test(
+          val.trim(),
+        );
+      const isValidSignature = (val: string) => {
+        const trimmed = val.trim();
+        if (!trimmed || trimmed.length > 500_000) return false;
+        if (isValidAssetUrl(trimmed)) return true;
+        if (
+          trimmed.length <= 200 &&
+          !/^\s*(javascript|vbscript|data|file|blob):/i.test(trimmed) &&
+          !/[<>]/.test(trimmed)
+        ) {
+          return true;
+        }
+        return false;
+      };
+
+      if (!signatureUrl || !isValidSignature(signatureUrl)) {
+        return reply.status(400).send({ error: "Valid signature is required" });
+      }
+      if (passportPhotoUrl && !isValidAssetUrl(passportPhotoUrl)) {
+        return reply.status(400).send({ error: "Valid passport photo upload or URL is required" });
+      }
+
+      const guard = await prisma.lease.updateMany({
+        where: { id: leaseId, tenantId: tenant.id, status: "PENDING_SIGNATURE" },
         data: {
           status: "ACTIVE",
-          signatureUrl,
+          signatureUrl: signatureUrl.trim(),
           rejectionReason: null,
-          ...(passportPhotoUrl ? { passportPhotoUrl } : {}),
+          ...(passportPhotoUrl ? { passportPhotoUrl: passportPhotoUrl.trim() } : {}),
         },
       });
+      if (guard.count === 0) {
+        return reply.status(400).send({
+          error: "This lease has already been processed",
+        });
+      }
+
+      const updatedLease = await prisma.lease.findUniqueOrThrow({ where: { id: leaseId } });
 
       // Update tenant profile with passport photograph so it reflects for manager & landlord
       if (passportPhotoUrl) {
         await prisma.tenant.update({
           where: { id: tenant.id },
-          data: { passportPhotoUrl },
+          data: { passportPhotoUrl: passportPhotoUrl.trim() },
         });
       }
 
@@ -1052,7 +1073,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       // Create notifications for managers
       const managers = await prisma.workspaceMember.findMany({
         where: {
-          workspaceId: membership.workspaceId,
+          workspaceId,
           role: { in: ["PROPERTY_MANAGER", "LANDLORD"] },
         },
       });
@@ -1068,14 +1089,14 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       }
 
       fastify.io
-        .to(`workspace:${membership.workspaceId}`)
+        .to(`workspace:${workspaceId}`)
         .emit("LEASE_UPDATED", {
           leaseId,
           message: "Lease status changed",
         });
 
       fastify.io
-        .to(`workspace:${membership.workspaceId}`)
+        .to(`workspace-mgmt:${workspaceId}`)
         .emit("TENANT_UPDATED", {
           tenantId: tenant.id,
           passportPhotoUrl,
@@ -1100,21 +1121,23 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       const { leaseId } = request.params;
       const { reason } = request.body;
 
-      const membership = await prisma.workspaceMember.findFirst({
-        where: { userId, role: "TENANT" },
-      });
-      if (!membership)
+      // Security: Bind strictly to the authenticated tenant's own profile (prevents cross-tenant IDOR)
+      const { user, tenant, workspaceId } = await getAuthenticatedTenant(userId);
+      if (!user) return reply.status(401).send({ error: "User not found" });
+      if (!tenant || !workspaceId)
         return reply.status(403).send({ error: "No tenant profile found" });
 
-      const tenant = await prisma.tenant.findFirst({
-        where: {
-          workspaceId: membership.workspaceId,
-          deletedAt: null,
-          leases: { some: { id: leaseId } },
-        },
+      const lease = await prisma.lease.findFirst({
+        where: { id: leaseId, tenantId: tenant.id },
       });
-      if (!tenant)
-        return reply.status(404).send({ error: "Tenant or lease not found" });
+      if (!lease) {
+        return reply.status(404).send({ error: "Lease not found" });
+      }
+      if (lease.status !== "PENDING_SIGNATURE") {
+        return reply.status(400).send({
+          error: "Only leases awaiting signature can be rejected",
+        });
+      }
 
       const updatedLease = await prisma.lease.update({
         where: { id: leaseId },
@@ -1127,7 +1150,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       // Create notifications for managers
       const managers = await prisma.workspaceMember.findMany({
         where: {
-          workspaceId: membership.workspaceId,
+          workspaceId,
           role: { in: ["PROPERTY_MANAGER", "LANDLORD"] },
         },
       });
@@ -1143,7 +1166,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       }
 
       fastify.io
-        .to(`workspace:${membership.workspaceId}`)
+        .to(`workspace:${workspaceId}`)
         .emit("LEASE_UPDATED", {
           leaseId,
           message: "Lease status changed",

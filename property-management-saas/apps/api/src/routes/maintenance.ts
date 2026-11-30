@@ -31,7 +31,7 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
   server.addHook("preHandler", authenticate);
   server.addHook("preHandler", verifyWorkspaceAccess);
 
-  // List all maintenance requests for a workspace
+  // List all maintenance requests for a workspace (Management only)
   server.get<{
     Params: Static<typeof WorkspaceParams>;
     Querystring: Static<typeof MaintenanceQuery> & {
@@ -41,6 +41,7 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
   }>(
     "/",
     {
+      preHandler: requireManagement,
       schema: { params: WorkspaceParams },
     },
     async (request, reply) => {
@@ -119,6 +120,17 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
       };
       if (request.userRole === "LANDLORD") {
         ticketWhere.property = { ownerId: request.userId! };
+      } else if (request.userRole === "TENANT") {
+        const tenantUser = await prisma.user.findUnique({
+          where: { id: request.userId! },
+          select: { email: true },
+        });
+        ticketWhere.tenant = {
+          OR: [
+            { id: request.userId! },
+            ...(tenantUser?.email ? [{ email: tenantUser.email }] : []),
+          ],
+        };
       }
 
       const ticket = await prisma.maintenanceRequest.findFirst({
@@ -164,6 +176,17 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
       };
       if (request.userRole === "LANDLORD") {
         ticketWhere.property = { ownerId: userId };
+      } else if (request.userRole === "TENANT") {
+        const tenantUser = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { email: true },
+        });
+        ticketWhere.tenant = {
+          OR: [
+            { id: userId },
+            ...(tenantUser?.email ? [{ email: tenantUser.email }] : []),
+          ],
+        };
       }
 
       const ticket = await prisma.maintenanceRequest.findFirst({
@@ -195,9 +218,9 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
         ?.to(`maintenance:${id}`)
         .emit("maintenance-message", message);
 
-      // Also notify the workspace room for unread badges
+      // Notify management members in the workspace (never leak ticket messages to other tenants)
       (fastify as unknown as { io?: import("socket.io").Server }).io
-        ?.to(`workspace:${workspaceId}`)
+        ?.to(`workspace-mgmt:${workspaceId}`)
         .emit("maintenance-notification", {
           requestId: id,
           message: content,
@@ -282,9 +305,9 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
           }
         }
 
-        // Broadcast status change to workspace
+        // Broadcast status change to management members only (avoid cross-tenant ticket leaks)
         (fastify as unknown as { io?: import("socket.io").Server }).io
-          ?.to(`workspace:${workspaceId}`)
+          ?.to(`workspace-mgmt:${workspaceId}`)
           .emit("MAINTENANCE_UPDATED", maintenanceRequest);
 
         await logAction({

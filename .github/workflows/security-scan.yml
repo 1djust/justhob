@@ -15,4 +15,4 @@ jobs:
           python-version: '3.10'
       - name: Run Vulnerability Security Scan
         run: |
-          python3 .agents/skills/vulnerability-scanner/scripts/security_scan.py property-management-saas --output summary
+          python3 .agent/skills/vulnerability-scanner/scripts/security_scan.py property-management-saas --output summary

@@ -52,16 +52,30 @@ function getCookie(name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+function isTrustedApiOrigin(url: string): boolean {
+  if (!url.startsWith("http://") && !url.startsWith("https://")) {
+    return true;
+  }
+  try {
+    const parsedTarget = new URL(url);
+    const allowedOrigins = new Set<string>([new URL(API_BASE_URL).origin]);
+    const configuredSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (configuredSupabaseUrl) {
+      try {
+        allowedOrigins.add(new URL(configuredSupabaseUrl).origin);
+      } catch {
+        // Ignore malformed env value
+      }
+    }
+    return allowedOrigins.has(parsedTarget.origin);
+  } catch {
+    return false;
+  }
+}
+
 export async function apiFetch(url: string, options: ApiOptions = {}) {
   const targetUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
-  const isTrustedTarget =
-    !url.startsWith("http") ||
-    url.startsWith(API_BASE_URL) ||
-    url.includes("supabase.co") ||
-    url.includes("onrender.com") ||
-    url.includes("localhost:3002") ||
-    url.includes("127.0.0.1:3002") ||
-    url.includes("[::1]:3002");
+  const isTrustedTarget = isTrustedApiOrigin(url);
 
   const { data } = await supabase.auth.getSession();
   const session = data?.session;

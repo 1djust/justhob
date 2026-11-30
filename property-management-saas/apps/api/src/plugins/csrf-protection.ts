@@ -83,21 +83,18 @@ export const csrfProtectionPlugin: FastifyPluginAsync = async (fastify) => {
       return;
     }
 
-    // 2b. Native mobile apps & non-browser Bearer-authenticated clients
-    // CSRF vulnerabilities strictly affect browser sessions where ambient cookies are sent automatically.
-    // Native mobile apps and requests passing explicit Bearer tokens without browser origin/referer are immune.
-    const userAgent = (request.headers["user-agent"] || "").toLowerCase();
-    const isMobileClient =
-      request.headers["x-client-type"] === "mobile" ||
-      userAgent.includes("dart") ||
-      userAgent.includes("flutter") ||
-      userAgent.includes("propertystack");
-
+    // 2b. Non-browser Bearer-authenticated clients (no ambient session cookie)
+    // CSRF strictly affects browser sessions where cookies are sent automatically.
+    // Never exempt a request that carries a session_token cookie based on spoofable UA/headers.
+    const hasSessionCookie = Boolean(request.cookies?.[SESSION_COOKIE_NAME]);
     const hasAuthBearer = Boolean(
       request.headers.authorization?.startsWith("Bearer "),
     );
+    const hasBrowserOrigin = Boolean(
+      request.headers.origin || request.headers.referer,
+    );
 
-    if (isMobileClient || (hasAuthBearer && !request.headers.origin && !request.headers.referer)) {
+    if (!hasSessionCookie && hasAuthBearer && !hasBrowserOrigin) {
       return;
     }
 
@@ -151,7 +148,6 @@ export const csrfProtectionPlugin: FastifyPluginAsync = async (fastify) => {
     }
 
     // 4. Double-Submit Cookie Anti-CSRF Token Validation
-    const hasSessionCookie = Boolean(request.cookies?.[SESSION_COOKIE_NAME]);
     const cookieCsrfToken = request.cookies?.[CSRF_COOKIE_NAME];
 
     // If request carries a session cookie OR a CSRF cookie, validate the anti-CSRF token

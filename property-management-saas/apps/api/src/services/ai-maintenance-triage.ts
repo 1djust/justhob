@@ -82,10 +82,14 @@ JSON Schema:
   "recommendedAction": string
 }`;
 
-    const promptPayload = `${systemPrompt}\n\n${guardedPropertyContext}\n\n${guardedTenantContext}`;
+    const userPayload = `${guardedPropertyContext}\n\n${guardedTenantContext}`;
 
     // 5. Model Execution (Uses secure deterministic analysis engine with external LLM fallback)
-    const rawAiOutput = await this.executeModelInference(promptPayload, sanitizedDescription);
+    const rawAiOutput = await this.executeModelInference(
+      systemPrompt,
+      userPayload,
+      sanitizedDescription,
+    );
 
     // 6. Guardrail Step 4: Output Validation
     const validated = validateModelOutput(rawAiOutput, [
@@ -109,7 +113,8 @@ JSON Schema:
    * Otherwise runs the high-speed deterministic heuristic triage engine with identical schema.
    */
   private static async executeModelInference(
-    prompt: string,
+    systemPrompt: string,
+    userPrompt: string,
     rawDescription: string,
   ): Promise<string> {
     const apiKey = process.env.OPENAI_API_KEY;
@@ -126,7 +131,10 @@ JSON Schema:
             model: "gpt-4o-mini",
             temperature: 0.1,
             response_format: { type: "json_object" },
-            messages: [{ role: "user", content: prompt }],
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPrompt },
+            ],
           }),
         });
 

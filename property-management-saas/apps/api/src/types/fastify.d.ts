@@ -17,5 +17,6 @@ declare module "fastify" {
       | "SUPER_ADMIN";
     globalUserRole?: "SUPER_ADMIN" | "PROPERTY_MANAGER" | "LANDLORD" | "TENANT";
     isAAL2?: boolean;
+    rawBody?: string;
   }
 }

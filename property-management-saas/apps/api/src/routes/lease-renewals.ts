@@ -4,6 +4,7 @@ import {
   authenticate,
   verifyWorkspaceAccess,
   requireManager,
+  requireManagement,
 } from "../lib/middleware";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
@@ -31,10 +32,11 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
   server.addHook("preHandler", authenticate);
   server.addHook("preHandler", verifyWorkspaceAccess);
 
-  // List all renewal offers for the workspace
+  // List all renewal offers for the workspace (Management only)
   server.get<{ Params: Static<typeof WorkspaceParams> }>(
     "/leases/renewals",
     {
+      preHandler: requireManagement,
       schema: { params: WorkspaceParams },
     },
     async (request, reply) => {
@@ -213,7 +215,14 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
 
       const offer = await prisma.leaseRenewalOffer.findUnique({
         where: { id: offerId },
-        include: { lease: { include: { tenant: true } } },
+        include: {
+          lease: {
+            include: {
+              tenant: true,
+              property: { select: { ownerId: true } },
+            },
+          },
+        },
       });
 
       if (
@@ -224,7 +233,7 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
         return reply.status(404).send({ error: "Offer not found" });
       }
 
-      // Security: Check that the responding user is the tenant assigned to this lease or a manager
+      // Security: Enforce strict ownership for TENANT and LANDLORD roles
       if (userRole === "TENANT") {
         const user = await prisma.user.findUnique({
           where: { id: userId },
@@ -240,6 +249,12 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
             error: "You are not authorized to respond to this renewal offer",
           });
         }
+      } else if (userRole === "LANDLORD") {
+        if (offer.lease.property?.ownerId !== userId) {
+          return reply.status(403).send({
+            error: "You are not authorized to respond to this renewal offer",
+          });
+        }
       }
 
       if (offer.status !== "PENDING") {
@@ -248,37 +263,71 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
           .send({ error: "Offer has already been responded to" });
       }
 
-      const updatedOffer = await prisma.leaseRenewalOffer.update({
-        where: { id: offerId },
-        data: {
-          status: accept ? "ACCEPTED" : "REJECTED",
-          respondedAt: new Date(),
-        },
-      });
-
-      if (accept) {
-        // If accepted, we could create a new lease or update the current one
-        // Usually, a new lease is created. But for simplicity, we can just update the existing one
-        // or keep it PENDING_RENEWAL until the manager finalizes it.
-        // Let's create a new lease to keep history
-        const newLease = await prisma.lease.create({
+      // Atomic transition inside a transaction prevents duplicate lease creation under concurrency
+      const txResult = await prisma.$transaction(async (tx) => {
+        const claim = await tx.leaseRenewalOffer.updateMany({
+          where: { id: offerId, status: "PENDING" },
           data: {
-            tenantId: offer.lease.tenantId,
-            propertyId: offer.lease.propertyId,
-            unitId: offer.lease.unitId,
-            startDate: offer.newStartDate,
-            endDate: offer.newEndDate,
-            yearlyRent: offer.newRent,
-            status: "ACTIVE",
+            status: accept ? "ACCEPTED" : "REJECTED",
+            respondedAt: new Date(),
           },
         });
+        if (claim.count === 0) {
+          return null;
+        }
 
-        // Mark old lease as EXPIRED
-        await prisma.lease.update({
-          where: { id: offer.lease.id },
-          data: { status: "EXPIRED" },
+        const updatedOffer = await tx.leaseRenewalOffer.findUniqueOrThrow({
+          where: { id: offerId },
         });
 
+        if (accept) {
+          const newLease = await tx.lease.create({
+            data: {
+              tenantId: offer.lease.tenantId,
+              propertyId: offer.lease.propertyId,
+              unitId: offer.lease.unitId,
+              startDate: offer.newStartDate,
+              endDate: offer.newEndDate,
+              yearlyRent: offer.newRent,
+              status: "ACTIVE",
+            },
+          });
+
+          await tx.lease.update({
+            where: { id: offer.lease.id },
+            data: { status: "EXPIRED" },
+          });
+
+          return { updatedOffer, newLease };
+        } else {
+          const otherPendingOffers = await tx.leaseRenewalOffer.count({
+            where: {
+              leaseId: offer.lease.id,
+              status: "PENDING",
+              id: { not: offerId },
+            },
+          });
+
+          if (otherPendingOffers === 0) {
+            await tx.lease.update({
+              where: { id: offer.lease.id },
+              data: { status: "ACTIVE" },
+            });
+          }
+
+          return { updatedOffer, newLease: null };
+        }
+      });
+
+      if (!txResult) {
+        return reply
+          .status(400)
+          .send({ error: "Offer has already been responded to" });
+      }
+
+      const { updatedOffer, newLease } = txResult;
+
+      if (accept && newLease) {
         // Notify managers
         const managers = await prisma.workspaceMember.findMany({
           where: {
@@ -299,27 +348,12 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
         }
 
         fastify.io
-          .to(`workspace:${workspaceId}`)
+          .to(`workspace-mgmt:${workspaceId}`)
           .emit("LEASE_RENEWED", {
             leaseId: newLease.id,
             message: `Tenant ${offer.lease.tenant.name} accepted the lease renewal offer.`,
           });
       } else {
-        const otherPendingOffers = await prisma.leaseRenewalOffer.count({
-          where: {
-            leaseId: offer.lease.id,
-            status: "PENDING",
-            id: { not: offerId },
-          },
-        });
-
-        if (otherPendingOffers === 0) {
-          await prisma.lease.update({
-            where: { id: offer.lease.id },
-            data: { status: "ACTIVE" },
-          });
-        }
-
         const managers = await prisma.workspaceMember.findMany({
           where: {
             workspaceId,
@@ -339,7 +373,7 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
         }
 
         fastify.io
-          .to(`workspace:${workspaceId}`)
+          .to(`workspace-mgmt:${workspaceId}`)
           .emit("LEASE_RENEWAL_REJECTED", {
             leaseId: offer.lease.id,
             message: `Tenant ${offer.lease.tenant.name} rejected the lease renewal offer.`,
@@ -358,16 +392,38 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const { workspaceId, id } = request.params;
+      const userId = request.userId!;
+      const userRole = request.userRole!;
 
       const lease = await prisma.lease.findUnique({
         where: { id },
-        include: { tenant: true },
+        include: {
+          tenant: true,
+          property: { select: { ownerId: true } },
+        },
       });
 
       if (!lease || lease.tenant.workspaceId !== workspaceId) {
         return reply
           .status(404)
           .send({ error: "Lease not found in this workspace" });
+      }
+
+      // Security: Enforce strict landlord/tenant ownership on renewal offer reads
+      if (userRole === "LANDLORD" && lease.property?.ownerId !== userId) {
+        return reply.status(403).send({ error: "Forbidden" });
+      }
+      if (userRole === "TENANT") {
+        const user = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { email: true },
+        });
+        const isAssignedTenant =
+          lease.tenantId === userId ||
+          Boolean(user?.email && lease.tenant.email === user.email);
+        if (!isAssignedTenant) {
+          return reply.status(403).send({ error: "Forbidden" });
+        }
       }
 
       const offers = await prisma.leaseRenewalOffer.findMany({
