@@ -46,3 +46,9 @@ app.*.map.json
 
 # Integration test reports
 integration_test/reports/
+
+# Android signing keystores & credentials
+*.jks
+*.keystore
+android/key.properties
+**/key.properties

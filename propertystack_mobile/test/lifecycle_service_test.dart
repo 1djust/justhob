@@ -63,6 +63,15 @@ void main() {
       container = ProviderContainer(
         overrides: [
           authStateProvider.overrideWith((ref) => mockAuth),
+          lifecycleServiceProvider.overrideWith((ref) {
+            final service = LifecycleService(
+              ref,
+              gracePeriod: const Duration(milliseconds: 50),
+            );
+            service.init();
+            ref.onDispose(() => service.dispose());
+            return service;
+          }),
         ],
       );
     });
@@ -80,6 +89,7 @@ void main() {
 
       // Simulate app minimized / switched away
       service.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await Future.delayed(const Duration(milliseconds: 90));
       await pumpEventQueue();
 
       expect(mockAuth.logoutCallCount, equals(1));
@@ -93,10 +103,24 @@ void main() {
 
       // Simulate app hidden (Flutter 3.13+)
       service.didChangeAppLifecycleState(AppLifecycleState.hidden);
+      await Future.delayed(const Duration(milliseconds: 90));
       await pumpEventQueue();
 
       expect(mockAuth.logoutCallCount, equals(1));
       expect(container.read(authStateProvider).value, isNull);
+    });
+
+    test('Cancel auto-logout if app resumes before grace period elapses', () async {
+      final service = container.read(lifecycleServiceProvider);
+
+      service.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await Future.delayed(const Duration(milliseconds: 15));
+      service.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await Future.delayed(const Duration(milliseconds: 80));
+      await pumpEventQueue();
+
+      expect(mockAuth.logoutCallCount, equals(0));
+      expect(container.read(authStateProvider).value, isNotNull);
     });
 
     test('Do NOT trigger auto-logout when app is paused if user is not logged in', () async {

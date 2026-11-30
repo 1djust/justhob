@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:propertystack_mobile/features/auth/domain/user.dart';
 import 'package:propertystack_mobile/features/auth/domain/workspace.dart';
 import 'package:propertystack_mobile/features/auth/presentation/auth_notifier.dart';
+import 'package:propertystack_mobile/features/home/presentation/notifications_notifier.dart';
 import 'package:propertystack_mobile/features/landlord_home/data/landlord_payments_repository.dart';
 import 'package:propertystack_mobile/features/landlord_home/presentation/landlord_payments_screen.dart';
 import 'package:propertystack_mobile/features/landlord_home/presentation/landlord_payment_review_screen.dart';
+import 'package:propertystack_mobile/features/owners/data/bank_change_requests_repository.dart';
+import 'package:propertystack_mobile/features/owners/presentation/bank_change_requests_notifier.dart';
 import 'package:propertystack_mobile/shared/domain/payment.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
@@ -159,6 +162,20 @@ List<Payment> _mockPayments() => [
       ),
     ];
 
+class _StubBankChangeRequestsRepository implements BankChangeRequestsRepository {
+  @override
+  Future<List<BankChangeRequestModel>> fetchRequests(String workspaceId) async => [];
+
+  @override
+  Future<void> approveRequest(String workspaceId, String requestId) async {}
+
+  @override
+  Future<void> rejectRequest(String workspaceId, String requestId, {String? reason}) async {}
+
+  @override
+  Future<void> cancelRequest(String workspaceId, String requestId) async {}
+}
+
 void main() {
   group('🪙 Landlord Rent Payments Feature Tests', () {
     late _StubLandlordPaymentsRepository repo;
@@ -182,6 +199,10 @@ void main() {
         overrides: [
           authStateProvider.overrideWith((_) => authNotifier),
           landlordPaymentsRepositoryProvider.overrideWith((_) => repo),
+          unreadNotificationsCountProvider.overrideWithValue(0),
+          bankChangeRequestsProvider.overrideWith(
+            (_) => BankChangeRequestsNotifier(_StubBankChangeRequestsRepository(), null),
+          ),
         ],
       );
       addTearDown(container.dispose);

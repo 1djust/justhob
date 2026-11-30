@@ -8,9 +8,12 @@ import 'package:propertystack_mobile/core/widgets/header_action_icons.dart';
 import 'package:propertystack_mobile/features/auth/domain/user.dart';
 import 'package:propertystack_mobile/features/auth/domain/workspace.dart';
 import 'package:propertystack_mobile/features/auth/presentation/auth_notifier.dart';
+import 'package:propertystack_mobile/features/home/presentation/notifications_notifier.dart';
 import 'package:propertystack_mobile/features/landlord_home/data/landlord_stats.dart';
 import 'package:propertystack_mobile/features/landlord_home/presentation/landlord_home_notifier.dart';
 import 'package:propertystack_mobile/features/landlord_home/presentation/landlord_home_screen.dart';
+import 'package:propertystack_mobile/features/owners/data/bank_change_requests_repository.dart';
+import 'package:propertystack_mobile/features/owners/presentation/bank_change_requests_notifier.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 // ---------------------------------------------------------------------------
@@ -99,6 +102,20 @@ const _mustChangePasswordUser = User(
   workspaces: [],
 );
 
+class _StubBankChangeRequestsRepository implements BankChangeRequestsRepository {
+  @override
+  Future<List<BankChangeRequestModel>> fetchRequests(String workspaceId) async => [];
+
+  @override
+  Future<void> approveRequest(String workspaceId, String requestId) async {}
+
+  @override
+  Future<void> rejectRequest(String workspaceId, String requestId, {String? reason}) async {}
+
+  @override
+  Future<void> cancelRequest(String workspaceId, String requestId) async {}
+}
+
 // ---------------------------------------------------------------------------
 // Widget test helpers
 // ---------------------------------------------------------------------------
@@ -107,6 +124,11 @@ ProviderContainer _makeContainer(AsyncValue<User?> authState) {
   final container = ProviderContainer(
     overrides: [
       authStateProvider.overrideWith((_) => notifier),
+      unreadNotificationsCountProvider.overrideWithValue(0),
+      bankChangeRequestsProvider.overrideWith(
+        (_) => BankChangeRequestsNotifier(_StubBankChangeRequestsRepository(), null),
+      ),
+      landlordStatsProvider.overrideWith((ref) => Future.value(null)),
     ],
   );
   addTearDown(container.dispose);
@@ -121,8 +143,11 @@ ProviderContainer _makeContainerWithStats({
   final container = ProviderContainer(
     overrides: [
       authStateProvider.overrideWith((_) => notifier),
-      if (stats != null)
-        landlordStatsProvider.overrideWith((ref) => Future.value(stats)),
+      unreadNotificationsCountProvider.overrideWithValue(0),
+      bankChangeRequestsProvider.overrideWith(
+        (_) => BankChangeRequestsNotifier(_StubBankChangeRequestsRepository(), null),
+      ),
+      landlordStatsProvider.overrideWith((ref) => Future.value(stats)),
     ],
   );
   addTearDown(container.dispose);
@@ -341,21 +366,21 @@ void main() {
     testWidgets('TC-23: Welcome text and subheader rendered', (tester) async {
       final c = _makeContainer(AsyncValue.data(_landlordUser()));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
-      expect(find.text("Here's your property summary today."), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text("Here's your investment and earnings summary today."), findsOneWidget);
     });
 
     testWidgets('TC-24: HeaderActionIcons present in header', (tester) async {
       final c = _makeContainer(AsyncValue.data(_landlordUser()));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byType(HeaderActionIcons), findsOneWidget);
     });
 
     testWidgets('TC-25 & 26: Welcome back greeting with user first name rendered', (tester) async {
       final c = _makeContainer(AsyncValue.data(_landlordUser()));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('Welcome back, Test'), findsOneWidget);
     });
 
@@ -376,31 +401,31 @@ void main() {
       );
       final c = _makeContainer(AsyncValue.data(user));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('Welcome back, noname@test.com'), findsOneWidget);
     });
 
-    testWidgets('TC-33: "Revenue Updates" section header visible', (tester) async {
+    testWidgets('TC-33: "Payout Pipeline" section header visible', (tester) async {
       final c = _makeContainer(AsyncValue.data(_landlordUser()));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
-      expect(find.text('Revenue Updates'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Payout Pipeline'), findsOneWidget);
     });
 
     testWidgets('TC-34: All 4 stat card titles are rendered', (tester) async {
       final c = _makeContainer(AsyncValue.data(_landlordUser()));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
-      expect(find.text('Total Properties'), findsOneWidget);
-      expect(find.text('Total Tenants'), findsOneWidget);
-      expect(find.text('Rent Collected'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('My Properties'), findsOneWidget);
+      expect(find.text('My Tenants'), findsOneWidget);
+      expect(find.text('Gross Rent'), findsOneWidget);
       expect(find.text('Pending Fixes'), findsOneWidget);
     });
 
     testWidgets('TC-35: Navigation tabs rendered', (tester) async {
       final c = _makeContainer(AsyncValue.data(_landlordUser()));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('Home'), findsOneWidget);
       expect(find.text('Properties'), findsOneWidget);
       expect(find.text('Tenants'), findsOneWidget);
@@ -411,7 +436,7 @@ void main() {
     testWidgets('TC-36: Navigation bar icons rendered', (tester) async {
       final c = _makeContainer(AsyncValue.data(_landlordUser()));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byType(BottomNavigationBar), findsOneWidget);
     });
 
@@ -459,21 +484,21 @@ void main() {
     testWidgets('TC-38: "Pending Fixes" metric is visible', (tester) async {
       final c = _makeContainer(AsyncValue.data(_landlordUser()));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('Pending Fixes'), findsOneWidget);
     });
 
     testWidgets('TC-39: Loading state builds safely', (tester) async {
       final c = _makeContainer(const AsyncValue.loading());
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byType(LandlordHomeScreen), findsOneWidget);
     });
 
     testWidgets('TC-40: Null user state builds safely', (tester) async {
       final c = _makeContainer(const AsyncValue.data(null));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byType(LandlordHomeScreen), findsOneWidget);
     });
 
@@ -482,7 +507,7 @@ void main() {
         AsyncValue.error(Exception('Network failure'), StackTrace.current),
       );
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byType(LandlordHomeScreen), findsOneWidget);
     });
 
@@ -490,7 +515,7 @@ void main() {
         (tester) async {
       final c = _makeContainer(const AsyncValue.data(_noWorkspaceUser));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byType(LandlordHomeScreen), findsOneWidget);
     });
 
@@ -498,7 +523,7 @@ void main() {
         (tester) async {
       final c = _makeContainer(AsyncValue.data(_landlordUser()));
       await tester.pumpWidget(_wrap(child: const LandlordHomeScreen(), container: c));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byType(RefreshIndicator), findsOneWidget);
     });
 

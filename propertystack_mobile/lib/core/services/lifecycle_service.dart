@@ -14,9 +14,13 @@ final lifecycleServiceProvider = Provider<LifecycleService>((ref) {
 
 class LifecycleService extends WidgetsBindingObserver {
   final Ref _ref;
+  final Duration gracePeriod;
   Timer? _logoutTimer;
 
-  LifecycleService(this._ref);
+  LifecycleService(
+    this._ref, {
+    this.gracePeriod = const Duration(seconds: 3),
+  });
 
   /// Flag indicating whether an intentional in-app system intent
   /// (such as Camera, Gallery, File Picker, or Share sheet) is currently active.
@@ -85,8 +89,8 @@ class LifecycleService extends WidgetsBindingObserver {
       // If already scheduled, allow existing timer to continue
       if (_logoutTimer != null) return;
 
-      debugPrint('[LifecycleService] Security: App minimized or switched away. Starting 3s auto-logout timer...');
-      _logoutTimer = Timer(const Duration(seconds: 3), () {
+      debugPrint('[LifecycleService] Security: App minimized or switched away. Starting ${gracePeriod.inSeconds}s auto-logout timer...');
+      _logoutTimer = Timer(gracePeriod, () {
         debugPrint('[LifecycleService] Security: Grace period elapsed. Triggering auto-logout.');
         _performAutoLogout();
         _logoutTimer = null;

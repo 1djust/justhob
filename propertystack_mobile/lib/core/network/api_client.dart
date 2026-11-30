@@ -32,17 +32,23 @@ class ApiClient {
 
   ApiClient._internal();
 
-  /// Returns true only when the target request resolves to our own trusted API origin.
-  bool _isTrustedApiTarget(RequestOptions options) {
+  /// Returns true only when [targetUri] matches the exact scheme, host, and port
+  /// of [trustedBaseUrl], preventing Bearer token leakage to third-party origins.
+  @visibleForTesting
+  static bool isTrustedApiOrigin(Uri targetUri, String trustedBaseUrl) {
     try {
-      final apiOrigin = Uri.parse(ApiConfig.baseUrl);
-      final targetUri = options.uri;
-      return targetUri.scheme == apiOrigin.scheme &&
+      final apiOrigin = Uri.parse(trustedBaseUrl);
+      return targetUri.scheme.toLowerCase() == apiOrigin.scheme.toLowerCase() &&
           targetUri.host.toLowerCase() == apiOrigin.host.toLowerCase() &&
           targetUri.port == apiOrigin.port;
     } catch (_) {
       return false;
     }
+  }
+
+  /// Returns true only when the target request resolves to our own trusted API origin.
+  bool _isTrustedApiTarget(RequestOptions options) {
+    return isTrustedApiOrigin(options.uri, ApiConfig.baseUrl);
   }
 
   /// Removes any legacy plaintext cookie jar directory from older app builds.
