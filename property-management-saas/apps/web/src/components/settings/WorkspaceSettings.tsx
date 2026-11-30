@@ -15,37 +15,12 @@ import {
   Sparkles,
   TrendingUp,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { Button } from "../shared/Button";
 import { toast } from "sonner";
 import { sanitizeUrl } from "@/lib/sanitize-url";
-
-const NIGERIAN_BANKS = [
-  { code: "044", name: "Access Bank" },
-  { code: "058", name: "Guaranty Trust Bank (GTB)" },
-  { code: "033", name: "United Bank for Africa (UBA)" },
-  { code: "032", name: "Union Bank" },
-  { code: "057", name: "Zenith Bank" },
-  { code: "214", name: "First City Monument Bank (FCMB)" },
-  { code: "011", name: "First Bank of Nigeria" },
-  { code: "215", name: "Unity Bank" },
-  { code: "232", name: "Sterling Bank" },
-  { code: "050", name: "Ecobank Nigeria" },
-  { code: "030", name: "Heritage Bank" },
-  { code: "082", name: "Keystone Bank" },
-  { code: "076", name: "Polaris Bank" },
-  { code: "221", name: "Stanbic IBTC Bank" },
-  { code: "212", name: "Wema Bank" },
-  { code: "035", name: "ALAT by WEMA" },
-  { code: "068", name: "Standard Chartered Bank" },
-  { code: "999992", name: "OPay (PayCom)" },
-  { code: "50515", name: "Moniepoint Microfinance Bank" },
-  { code: "999991", name: "PalmPay" },
-  { code: "50211", name: "Kuda Microfinance Bank" },
-  { code: "565", name: "Carbon" },
-  { code: "090110", name: "VFD Microfinance Bank" },
-  { code: "51318", name: "FairMoney Microfinance Bank" },
-];
+import { NIGERIAN_BANKS, normalizeBankCode } from "@/lib/nigerian-banks";
 
 interface WorkspaceData {
   id: string;
@@ -78,10 +53,17 @@ interface UpgradeRequestData {
   updatedAt: string;
 }
 
-export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
+export function WorkspaceSettings({
+  workspaceId,
+  initialTab = "general",
+}: {
+  workspaceId: string;
+  initialTab?: "general" | "payout" | "billing";
+}) {
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = React.useState<
     "general" | "payout" | "billing"
-  >("general");
+  >(initialTab);
 
   // General Settings State
   const [workspaceName, setWorkspaceName] = React.useState("");
@@ -140,7 +122,7 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
         if (ws) {
           const targetWs = ws.workspace;
           setWorkspaceName(targetWs?.name || "");
-          setBankCode(targetWs?.bankCode || ws.bankCode || "");
+          setBankCode(normalizeBankCode(targetWs?.bankCode || ws.bankCode));
           setAccountNumber(targetWs?.accountNumber || ws.accountNumber || "");
           setAccountName(targetWs?.accountName || ws.accountName || "");
           setCurrentPlan(targetWs?.plan || "FREE");
@@ -164,6 +146,7 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
       });
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
+      queryClient.invalidateQueries({ queryKey: ["workspace-bank", workspaceId] });
       toast.success("Payout settlement account updated");
     } catch (e) {
       console.error(e);
@@ -381,11 +364,12 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
           <div>
             <div className="mb-10">
               <h3 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-zinc-900 to-zinc-500 dark:from-zinc-50 dark:to-zinc-400 bg-clip-text text-transparent">
-                Payout Settings
+                Workspace Fallback Account
               </h3>
               <p className="text-sm text-zinc-500 mt-2 font-medium">
-                Configure where management fees and direct rent should be
-                settled.
+                Used only for properties without an assigned landlord. To manage
+                or request changes to a specific landlord&apos;s rent bank
+                account, go to Owners → Settings.
               </p>
             </div>
 

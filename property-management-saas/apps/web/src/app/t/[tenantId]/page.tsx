@@ -462,18 +462,9 @@ export default function TenantPortalPage() {
                                 Bank Code: {lease.paymentInfo.bankCode}
                               </p>
                             )}
-                            {lease.paymentInfo.payoutStrategy ===
-                              "DIRECT_TO_LANDLORD" && (
-                              <p className="text-[10px] text-blue-500 font-semibold mt-2 uppercase tracking-wider">
-                                ↳ Pay directly to landlord
-                              </p>
-                            )}
-                            {lease.paymentInfo.payoutStrategy ===
-                              "MANAGER_COLLECTS" && (
-                              <p className="text-[10px] text-blue-500 font-semibold mt-2 uppercase tracking-wider">
-                                ↳ Pay to property manager
-                              </p>
-                            )}
+                            <p className="text-[10px] text-[#0066FF] font-semibold mt-2 uppercase tracking-wider">
+                              ↳ Rent Payment Account (Verified by Manager)
+                            </p>
                           </div>
                         </div>
                       </div>

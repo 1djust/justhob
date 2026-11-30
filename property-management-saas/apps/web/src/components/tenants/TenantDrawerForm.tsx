@@ -21,6 +21,7 @@ interface TenantDrawerFormProps {
   onClose: () => void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   properties: any[];
+  canRequestLegalDraft?: boolean;
 }
 
 type Step = "form" | "success" | "assigning";
@@ -30,6 +31,7 @@ export function TenantDrawerForm({
   isOpen,
   onClose,
   properties,
+  canRequestLegalDraft = true,
 }: TenantDrawerFormProps) {
   const queryClient = useQueryClient();
   const [step, setStep] = useState<Step>("form");
@@ -355,7 +357,9 @@ export function TenantDrawerForm({
                     <LeaseForm
                       workspaceId={workspaceId}
                       tenantId={createdTenantId}
+                      tenantName={formData.name}
                       properties={properties}
+                      canRequestLegalDraft={canRequestLegalDraft}
                       onComplete={onClose}
                     />
                   </motion.div>

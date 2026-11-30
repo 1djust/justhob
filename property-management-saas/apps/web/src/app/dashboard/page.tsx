@@ -19,23 +19,33 @@ import {
 } from "@/components/admin/AdminDashboard";
 import { OccupancyTimeline } from "@/components/occupancy/OccupancyTimeline";
 import { IdleTimeoutProvider } from "@/components/auth/IdleTimeoutProvider";
-import { Plus, ShieldCheck } from "lucide-react";
+import { Plus, ShieldCheck, Landmark, Copy, Check } from "lucide-react";
+import { resolveBankName } from "@/lib/nigerian-banks";
+import { BankChangeRequestBanner } from "@/components/payments/BankChangeRequestBanner";
 
 interface Workspace {
   id: string;
   name: string;
   plan: string;
+  bankCode?: string | null;
+  accountNumber?: string | null;
+  accountName?: string | null;
 }
 
 interface WorkspaceMember {
   workspace: Workspace;
   role: string;
+  bankCode?: string | null;
+  accountNumber?: string | null;
+  accountName?: string | null;
 }
 
 interface User {
   id: string;
   email: string;
   name?: string;
+  address?: string | null;
+  occupation?: string | null;
   role: string;
   globalRole?: string;
   workspaces?: WorkspaceMember[];
@@ -67,9 +77,34 @@ export default function DashboardPage() {
   const [user, setUser] = React.useState<User | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [creatingWorkspace, setCreatingWorkspace] = React.useState(false);
+  const [profileAddress, setProfileAddress] = React.useState("");
+  const [profileOccupation, setProfileOccupation] = React.useState("");
+  const [savingProfile, setSavingProfile] = React.useState(false);
+  const [profileError, setProfileError] = React.useState<string | null>(null);
   const [activeView, setActiveView] =
     React.useState<DashboardView>("dashboard");
+  const [settingsInitialTab, setSettingsInitialTab] = React.useState<
+    "general" | "payout" | "billing"
+  >("general");
+  const [copiedDashboardAccount, setCopiedDashboardAccount] =
+    React.useState(false);
   const router = useRouter();
+
+  const openPayoutSettings = React.useCallback(() => {
+    setSettingsInitialTab("payout");
+    setActiveView("settings");
+  }, []);
+
+  const refreshUser = React.useCallback(async () => {
+    try {
+      const data = await apiFetch(`${API_BASE_URL}/api/auth/me`);
+      if (data.user) {
+        setUser(data.user);
+      }
+    } catch {
+      // ignore transient refresh failure
+    }
+  }, []);
 
   const [selectedWorkspaceId, setSelectedWorkspaceId] = React.useState<
     string | null
@@ -84,6 +119,7 @@ export default function DashboardPage() {
   )?.role;
   const isPropertyManager =
     activeRole === "PROPERTY_MANAGER" || activeRole === "LANDLORD";
+  const canManageBilling = activeRole === "PROPERTY_MANAGER";
 
   React.useEffect(() => {
     apiFetch(`${API_BASE_URL}/api/auth/me`)
@@ -242,7 +278,18 @@ export default function DashboardPage() {
     }
 
     switch (activeView) {
-      case "dashboard":
+      case "dashboard": {
+        const activeMember = user?.workspaces?.find(
+          (w) => w?.workspace?.id === selectedWorkspaceId,
+        );
+        const activeWorkspace = activeMember?.workspace;
+        const displayAccount =
+          activeRole === "LANDLORD" &&
+          activeMember?.bankCode &&
+          activeMember?.accountNumber
+            ? activeMember
+            : activeWorkspace;
+
         return (
           <div className="space-y-8 animate-in fade-in slide-in-from-bottom-6 duration-700">
             <div className="flex justify-between items-end mb-4">
@@ -258,12 +305,90 @@ export default function DashboardPage() {
                 user?.email?.split("@")[0] ||
                 "there"
               }
-              plan={
-                user?.workspaces?.find(
-                  (w) => w?.workspace?.id === selectedWorkspaceId,
-                )?.workspace?.plan
-              }
+              plan={activeWorkspace?.plan}
+              canManageBilling={canManageBilling}
             />
+
+            {activeRole === "LANDLORD" && selectedWorkspaceId && (
+              <BankChangeRequestBanner
+                workspaceId={selectedWorkspaceId}
+                onResolved={refreshUser}
+              />
+            )}
+
+            {activeRole === "LANDLORD" && (
+              displayAccount?.accountNumber ? (
+                <div className="rounded-xl border border-[#BFDBFE] dark:border-[#3B82F6]/30 bg-[#EFF6FF]/60 dark:bg-[#0D1829] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                    <div className="w-10 h-10 rounded-lg bg-[#0A192F] dark:bg-[#0066FF] text-white flex items-center justify-center shrink-0">
+                      <Landmark className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-[#0052CC] dark:text-[#60A5FA]">
+                          Tenant Rent Payment Account
+                        </span>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-white/80 dark:bg-[#13223D] border border-[#BFDBFE] dark:border-[#3B82F6]/30 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                          Managed by Property Manager
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
+                        <span className="text-sm font-semibold text-[#0A192F] dark:text-slate-100">
+                          {resolveBankName(displayAccount.bankCode)}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 font-mono text-base font-bold tabular-nums text-[#0A192F] dark:text-white">
+                          {displayAccount.accountNumber}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(
+                                displayAccount.accountNumber || "",
+                              );
+                              setCopiedDashboardAccount(true);
+                              setTimeout(
+                                () => setCopiedDashboardAccount(false),
+                                1800,
+                              );
+                            }}
+                            className="p-1 rounded hover:bg-[#BFDBFE]/50 dark:hover:bg-[#13223D] text-slate-500 hover:text-[#0066FF] dark:text-slate-400 dark:hover:text-[#60A5FA] transition-colors cursor-pointer"
+                            aria-label="Copy tenant rent payment account number"
+                            title="Copy account number"
+                          >
+                            {copiedDashboardAccount ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </span>
+                        {displayAccount.accountName && (
+                          <span className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
+                            · {displayAccount.accountName}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Account tenants transfer rent into for your properties.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1829] px-5 py-4 flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-[#13223D] text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
+                    <Landmark className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-[#0A192F] dark:text-slate-50">
+                      Tenant Rent Payment Account
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Your Property Manager has not configured a rent payment bank account yet.
+                    </p>
+                  </div>
+                </div>
+              )
+            )}
 
             <OverdueTenantsWidget workspaceId={selectedWorkspaceId} />
 
@@ -362,6 +487,7 @@ export default function DashboardPage() {
             </div>
           </div>
         );
+      }
       case "properties":
         return (
           <PropertiesList
@@ -373,6 +499,7 @@ export default function DashboardPage() {
                 (w) => w?.workspace?.id === selectedWorkspaceId,
               )?.workspace?.plan
             }
+            canManageBilling={canManageBilling}
           />
         );
       case "tenants":
@@ -382,6 +509,7 @@ export default function DashboardPage() {
             properties={properties}
             onLeasesLoaded={setLeases}
             managerName={user?.name}
+            canRequestLegalDraft={activeRole === "PROPERTY_MANAGER"}
           />
         ) : null;
       case "owners":
@@ -393,11 +521,20 @@ export default function DashboardPage() {
           <PaymentsList
             workspaceId={selectedWorkspaceId}
             leases={leases}
-            isPropertyManager={isPropertyManager}
+            isPropertyManager={activeRole === "PROPERTY_MANAGER"}
             plan={
               user?.workspaces?.find(
                 (w) => w?.workspace?.id === selectedWorkspaceId,
               )?.workspace?.plan
+            }
+            canManageBilling={canManageBilling}
+            onConfigureBank={
+              activeRole === "PROPERTY_MANAGER" ? openPayoutSettings : undefined
+            }
+            onManageOwners={
+              activeRole === "PROPERTY_MANAGER"
+                ? () => setActiveView("owners")
+                : undefined
             }
           />
         );
@@ -416,7 +553,11 @@ export default function DashboardPage() {
         );
       case "settings":
         return isPropertyManager ? (
-          <WorkspaceSettings workspaceId={selectedWorkspaceId} />
+          <WorkspaceSettings
+            key={`${selectedWorkspaceId}-${settingsInitialTab}`}
+            workspaceId={selectedWorkspaceId}
+            initialTab={settingsInitialTab}
+          />
         ) : null;
       case "admin-overview":
       case "admin-users":
@@ -442,10 +583,15 @@ export default function DashboardPage() {
 
   return (
     <IdleTimeoutProvider>
-      <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 flex">
+      <div className="min-h-screen bg-background flex">
         <Sidebar
           activeView={activeView}
-          onViewChange={setActiveView}
+          onViewChange={(view) => {
+            if (view === "settings") {
+              setSettingsInitialTab("general");
+            }
+            setActiveView(view);
+          }}
           isPropertyManager={isPropertyManager}
           userEmail={user?.email}
           plan={
@@ -464,6 +610,100 @@ export default function DashboardPage() {
             {renderActiveView()}
           </div>
         </main>
+
+        {!loading &&
+          user &&
+          user.globalRole !== "SUPER_ADMIN" &&
+          isPropertyManager &&
+          (!user.address?.trim() || !user.occupation?.trim()) && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setProfileError(null);
+                  setSavingProfile(true);
+                  try {
+                    const res = await apiFetch(
+                      `${API_BASE_URL}/api/auth/complete-profile`,
+                      {
+                        method: "POST",
+                        body: JSON.stringify({
+                          address: profileAddress.trim(),
+                          occupation: profileOccupation.trim(),
+                        }),
+                      },
+                    );
+                    if (res.user) {
+                      setUser(res.user);
+                    }
+                  } catch (err) {
+                    setProfileError(
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to save profile details.",
+                    );
+                  } finally {
+                    setSavingProfile(false);
+                  }
+                }}
+                className="bg-card border border-border rounded-2xl shadow-2xl p-6 max-w-md w-full space-y-4"
+              >
+                <div>
+                  <h2 className="text-lg font-bold text-foreground">
+                    Complete Your Legal Profile
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                    Your current house address and occupation are required for
+                    lease agreements so they auto-populate without re-typing.
+                  </p>
+                </div>
+
+                {profileError && (
+                  <p className="text-xs font-medium text-rose-600 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-xl p-2.5">
+                    {profileError}
+                  </p>
+                )}
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-foreground block">
+                    Current House Address *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    value={profileAddress}
+                    onChange={(e) => setProfileAddress(e.target.value)}
+                    placeholder="e.g. 15 Admiralty Way, Lekki, Lagos"
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-foreground block">
+                    Occupation *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    value={profileOccupation}
+                    onChange={(e) => setProfileOccupation(e.target.value)}
+                    placeholder="e.g. Property Manager, Business Owner"
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:border-primary"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="w-full py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {savingProfile ? "Saving..." : "Save & Continue"}
+                </button>
+              </form>
+            </div>
+          )}
       </div>
     </IdleTimeoutProvider>
   );

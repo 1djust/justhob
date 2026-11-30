@@ -20,6 +20,7 @@ interface DashboardStatsProps {
   workspaceId: string;
   userName?: string;
   plan?: string;
+  canManageBilling?: boolean;
 }
 
 interface StatsData {
@@ -38,6 +39,7 @@ export function DashboardStats({
   workspaceId,
   userName,
   plan,
+  canManageBilling = true,
 }: DashboardStatsProps) {
   const queryClient = useQueryClient();
   const { socket, joinWorkspace } = useRealtime();
@@ -296,23 +298,36 @@ export function DashboardStats({
 
           <div className="h-[280px] w-full relative z-10">
             {!isPro && (
-              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-white/50 dark:bg-zinc-950/80 backdrop-blur-sm rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-lg animate-in zoom-in-95 duration-300">
-                <div className="w-14 h-14 bg-primary/10 rounded-xl flex items-center justify-center mb-4 border border-primary/20">
-                  <ShieldCheck className="w-6 h-6 text-primary" />
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-white/60 dark:bg-[#0D1829]/85 backdrop-blur-sm rounded-2xl border border-slate-200 dark:border-slate-800 shadow-lg animate-in zoom-in-95 duration-300 px-6">
+                <div className="w-12 h-12 bg-[#EFF6FF] dark:bg-[#0066FF]/15 rounded-xl flex items-center justify-center mb-4 border border-[#BFDBFE] dark:border-[#3B82F6]/30">
+                  <ShieldCheck className="w-6 h-6 text-[#0066FF] dark:text-[#60A5FA]" />
                 </div>
-                <h4 className="text-lg font-bold text-foreground mb-2">
+                <h4 className="text-lg font-bold text-[#0A192F] dark:text-slate-50 mb-1.5">
                   Advanced Analytics
                 </h4>
-                <p className="text-muted-foreground text-center max-w-[280px] text-sm font-medium mb-6">
-                  Upgrade to <span className="text-primary font-bold">PRO</span>{" "}
-                  to unlock detailed charts.
-                </p>
-                <button
-                  onClick={() => (window.location.href = "/#pricing")}
-                  className="bg-primary text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-600/20 active:scale-95"
-                >
-                  Upgrade to Pro
-                </button>
+                {canManageBilling ? (
+                  <>
+                    <p className="text-slate-600 dark:text-slate-400 text-center max-w-[280px] text-sm font-medium mb-5">
+                      Upgrade to{" "}
+                      <span className="text-[#0066FF] dark:text-[#60A5FA] font-bold">
+                        PRO
+                      </span>{" "}
+                      to unlock detailed charts.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => (window.location.href = "/#pricing")}
+                      className="bg-[#0A192F] hover:bg-[#112240] dark:bg-[#0066FF] dark:hover:bg-[#1A75FF] text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors cursor-pointer"
+                    >
+                      Upgrade to Pro
+                    </button>
+                  </>
+                ) : (
+                  <p className="text-slate-600 dark:text-slate-400 text-center max-w-[300px] text-sm font-medium">
+                    Available on Pro workspaces. Contact your property manager
+                    to enable revenue analytics.
+                  </p>
+                )}
               </div>
             )}
             <div

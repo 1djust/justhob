@@ -2,7 +2,7 @@
 
 import React from "react";
 import { Plus, Copy, ChevronDown } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { toast } from "sonner";
 import { sanitizeUrl } from "@/lib/sanitize-url";
@@ -28,6 +28,7 @@ export function LeaseForm({
   tenantName,
   managerName,
   properties,
+  canRequestLegalDraft = true,
   onComplete,
   initialData,
 }: {
@@ -36,6 +37,7 @@ export function LeaseForm({
   tenantName?: string;
   managerName?: string;
   properties: Property[];
+  canRequestLegalDraft?: boolean;
   onComplete: () => void;
   initialData?: {
     propertyId: string;
@@ -67,20 +69,57 @@ export function LeaseForm({
   );
   const [uploadingCustomLease, setUploadingCustomLease] = React.useState(false);
   const [leaseOption, setLeaseOption] = React.useState<"free" | "paid">("free");
+  const effectiveLeaseOption = canRequestLegalDraft ? leaseOption : "free";
+  const numericRent = Number(formData.yearlyRent);
+  const draftingFee =
+    Number.isFinite(numericRent) && numericRent > 0
+      ? Math.round(numericRent * 10) / 100
+      : 0;
   const [legalDetails, setLegalDetails] = React.useState({
     tenantName: tenantName || "",
     tenantAddress: "",
     landlordName: managerName || "",
     landlordAddress:
       properties.find((p) => p.id === initialData?.propertyId)?.address || "",
+    peculiarClauses: "",
   });
   const [proofUrl, setProofUrl] = React.useState("");
+  const [paymentReference, setPaymentReference] = React.useState("");
   const [uploadingProof, setUploadingProof] = React.useState(false);
   const [successMessage, setSuccessMessage] = React.useState<string | null>(
     null,
   );
 
   const selectedProperty = properties.find((p) => p.id === formData.propertyId);
+
+  const { data: escrowConfig } = useQuery<{
+    bankName: string;
+    accountNumber: string;
+    accountName: string;
+    feePercentage: number;
+  }>({
+    queryKey: ["legal-drafting-config", workspaceId],
+    queryFn: () =>
+      apiFetch(
+        `${API_BASE_URL}/api/workspaces/${workspaceId}/tenants/legal-drafting-config`,
+        { credentials: "include" },
+      ),
+    enabled: !!workspaceId && canRequestLegalDraft,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const legalAccountNumber =
+    escrowConfig?.accountNumber ||
+    process.env.NEXT_PUBLIC_LEGAL_ACCOUNT_NUMBER ||
+    "0100293847";
+  const legalBankName =
+    escrowConfig?.bankName ||
+    process.env.NEXT_PUBLIC_LEGAL_BANK_NAME ||
+    "Providus Bank";
+  const legalAccountName =
+    escrowConfig?.accountName ||
+    process.env.NEXT_PUBLIC_LEGAL_ACCOUNT_NAME ||
+    "PropertyStack Legal Escrow";
 
   // For editing previous lease, we allow the current unitId to be shown even if its status is OCCUPIED
   const availableUnits =
@@ -131,7 +170,10 @@ export function LeaseForm({
             tenantAddress: legalDetails.tenantAddress,
             landlordName: legalDetails.landlordName,
             landlordAddress: legalDetails.landlordAddress,
+            peculiarClauses:
+              legalDetails.peculiarClauses.trim() || undefined,
             proofUrl,
+            paymentReference: paymentReference.trim() || undefined,
           }),
           credentials: "include",
         },
@@ -140,7 +182,7 @@ export function LeaseForm({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["tenants", workspaceId] });
       setSuccessMessage(
-        "Proof of payment submitted! Your legal lease agreement document will be drafted and sent to your email within 48 hours.",
+        "Proof of payment submitted! Once verified, our legal team will draft and upload the official lease agreement directly to PropertyStack within 48 hours for your tenant to sign.",
       );
     },
     onError: (e: unknown) => {
@@ -150,28 +192,66 @@ export function LeaseForm({
   });
 
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setUploadingProof(true);
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setProofUrl(reader.result as string);
+    try {
+      const contentType =
+        file.type === "image/png" || file.type === "image/jpeg"
+          ? file.type
+          : "image/jpeg";
+      const res = (await apiFetch(`${API_BASE_URL}/api/uploads/presigned-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileName: file.name,
+          contentType,
+          bucket: "uploads",
+        }),
+      })) as { signedUrl: string; publicUrl: string };
+
+      const uploadRes = await fetch(res.signedUrl, {
+        method: "PUT",
+        headers: { "Content-Type": contentType },
+        body: file,
+      });
+
+      if (!uploadRes.ok) {
+        throw new Error("Failed to upload payment proof to storage");
+      }
+
+      setProofUrl(res.publicUrl);
+      toast.success("Payment proof uploaded!");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to upload payment proof",
+      );
+    } finally {
       setUploadingProof(false);
-    };
-    reader.onerror = () => {
-      toast.error("Failed to read file");
-      setUploadingProof(false);
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   // Templates removed in favor of direct PDF/JPG lease document upload
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (leaseOption === "paid") {
+    if (
+      formData.endDate &&
+      formData.startDate &&
+      new Date(formData.endDate) <= new Date(formData.startDate)
+    ) {
+      toast.error("End date must be after the start date");
+      return;
+    }
+
+    if (effectiveLeaseOption === "paid" && canRequestLegalDraft) {
+      const rent = Number(formData.yearlyRent);
+      if (!Number.isFinite(rent) || rent <= 0) {
+        toast.error("Enter a valid yearly rent greater than 0");
+        return;
+      }
       if (!proofUrl) {
         toast.error("Please upload proof of payment screenshot");
         return;
@@ -239,30 +319,32 @@ export function LeaseForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-zinc-100/80 dark:bg-zinc-900/50 border border-zinc-200/50 dark:border-zinc-800/60 rounded-2xl">
-        <button
-          type="button"
-          onClick={() => setLeaseOption("free")}
-          className={`py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-            leaseOption === "free"
-              ? "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white shadow-sm border border-zinc-200/40 dark:border-zinc-800/40"
-              : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
-          }`}
-        >
-          Option 1: Draft My Own Terms (Free)
-        </button>
-        <button
-          type="button"
-          onClick={() => setLeaseOption("paid")}
-          className={`py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-            leaseOption === "paid"
-              ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 shadow-sm"
-              : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
-          }`}
-        >
-          Option 2: Paid Legal Lease (10% Fee)
-        </button>
-      </div>
+      {canRequestLegalDraft && (
+        <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-zinc-100/80 dark:bg-zinc-900/50 border border-zinc-200/50 dark:border-zinc-800/60 rounded-2xl">
+          <button
+            type="button"
+            onClick={() => setLeaseOption("free")}
+            className={`py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+              effectiveLeaseOption === "free"
+                ? "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white shadow-sm border border-zinc-200/40 dark:border-zinc-800/40"
+                : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+            }`}
+          >
+            Option 1: Draft My Own Terms (Free)
+          </button>
+          <button
+            type="button"
+            onClick={() => setLeaseOption("paid")}
+            className={`py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+              effectiveLeaseOption === "paid"
+                ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 shadow-sm"
+                : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+            }`}
+          >
+            Option 2: Paid Legal Lease (10% Fee)
+          </button>
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <div className="space-y-1.5">
@@ -342,7 +424,8 @@ export function LeaseForm({
           <input
             type="number"
             step="0.01"
-            min="0"
+            min={effectiveLeaseOption === "paid" ? "1" : "0"}
+            required={effectiveLeaseOption === "paid"}
             value={formData.yearlyRent}
             onChange={(e) =>
               setFormData({ ...formData, yearlyRent: e.target.value })
@@ -405,7 +488,7 @@ export function LeaseForm({
         </div>
       </div>
 
-      {leaseOption === "paid" ? (
+      {effectiveLeaseOption === "paid" ? (
         <div className="space-y-6">
           <div className="border-t border-zinc-200/50 dark:border-zinc-850/50 pt-5">
             <h4 className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-4 ml-1">
@@ -484,6 +567,25 @@ export function LeaseForm({
                   placeholder="Tenant Current Address"
                 />
               </div>
+
+              <div className="sm:col-span-2 space-y-1.5">
+                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest block ml-1">
+                  Peculiar Clauses / Special Property Terms (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={3000}
+                  value={legalDetails.peculiarClauses}
+                  onChange={(e) =>
+                    setLegalDetails({
+                      ...legalDetails,
+                      peculiarClauses: e.target.value,
+                    })
+                  }
+                  className="w-full px-3.5 py-2.5 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950 text-xs font-medium text-foreground placeholder:text-muted-foreground/60 transition-all focus:outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/5"
+                  placeholder="Optional: Add property-specific clauses (e.g., no pets, generator hours, service charge rules, maintenance obligations)..."
+                />
+              </div>
             </div>
           </div>
 
@@ -497,9 +599,7 @@ export function LeaseForm({
                   Drafting Fee (10% of Rent)
                 </span>
                 <span className="text-base font-black text-zinc-900 dark:text-white">
-                  {formData.yearlyRent
-                    ? `₦${(Number(formData.yearlyRent) * 0.1).toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-                    : "₦0.00"}
+                  {`₦${draftingFee.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                 </span>
               </div>
               <div className="space-y-1 p-3 bg-white/50 dark:bg-zinc-950/15 border border-zinc-200/50 dark:border-zinc-850/40 rounded-xl">
@@ -508,12 +608,12 @@ export function LeaseForm({
                 </span>
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-zinc-900 dark:text-white font-mono text-sm">
-                    {process.env.NEXT_PUBLIC_LEGAL_ACCOUNT_NUMBER || "0100293847"}
+                    {legalAccountNumber}
                   </span>
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText(process.env.NEXT_PUBLIC_LEGAL_ACCOUNT_NUMBER || "0100293847");
+                      navigator.clipboard.writeText(legalAccountNumber);
                       toast.success("Account number copied!");
                     }}
                     className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-md transition-colors cursor-pointer"
@@ -528,7 +628,7 @@ export function LeaseForm({
                   Bank Name
                 </span>
                 <span className="font-bold text-zinc-900 dark:text-white">
-                  {process.env.NEXT_PUBLIC_LEGAL_BANK_NAME || "Providus Bank"}
+                  {legalBankName}
                 </span>
               </div>
               <div className="space-y-1 p-3 bg-white/50 dark:bg-zinc-950/15 border border-zinc-200/50 dark:border-zinc-850/40 rounded-xl">
@@ -536,9 +636,23 @@ export function LeaseForm({
                   Account Name
                 </span>
                 <span className="font-bold text-zinc-900 dark:text-white">
-                  {process.env.NEXT_PUBLIC_LEGAL_ACCOUNT_NAME || "PropertyStack Legal Escrow"}
+                  {legalAccountName}
                 </span>
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest block ml-1">
+                Bank Transfer Reference / Session ID (Optional)
+              </label>
+              <input
+                type="text"
+                maxLength={120}
+                value={paymentReference}
+                onChange={(e) => setPaymentReference(e.target.value)}
+                className="w-full px-3.5 py-2.5 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950 text-xs font-semibold text-foreground placeholder:text-muted-foreground/60 transition-all focus:outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/5"
+                placeholder="e.g. NIP/20261120/0048291"
+              />
             </div>
 
             <div className="border-t border-zinc-200/80 dark:border-zinc-800/80 pt-4 space-y-2.5">
@@ -550,7 +664,7 @@ export function LeaseForm({
                 <input
                   id="proof-upload"
                   type="file"
-                  accept="image/*"
+                  accept=".png,.jpg,.jpeg,image/jpeg,image/png"
                   required={!proofUrl}
                   onChange={handleFileChange}
                   className="sr-only"
@@ -658,7 +772,7 @@ export function LeaseForm({
                           d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                         ></path>
                       </svg>
-                      Reading receipt image...
+                      Uploading receipt image...
                     </div>
                   </div>
                 )}

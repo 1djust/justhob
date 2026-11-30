@@ -14,6 +14,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   Shield,
+  FileText,
 } from "lucide-react";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { useRealtime } from "@/components/providers/RealtimeProvider";
@@ -22,6 +23,7 @@ import { sanitizeUrl } from "@/lib/sanitize-url";
 import { LeaseForm } from "./LeaseForm";
 import { TenantDrawerForm } from "./TenantDrawerForm";
 import { TenantSettingsModal } from "./TenantSettingsModal";
+import { DocumentSignatureEditorModal } from "./DocumentSignatureEditorModal";
 
 interface Lease {
   id: string;
@@ -34,6 +36,8 @@ interface Lease {
   agreementText?: string;
   rejectionReason?: string;
   signatureUrl?: string;
+  landlordSignatureUrl?: string;
+  landlordSignedAt?: string;
   managerSignature?: string;
   legalDocUrl?: string;
   passportPhotoUrl?: string;
@@ -72,6 +76,7 @@ interface TenantProps {
   properties: Property[];
   onLeasesLoaded?: (leases: Lease[]) => void;
   managerName?: string;
+  canRequestLegalDraft?: boolean;
 }
 
 export function TenantsList({
@@ -79,6 +84,7 @@ export function TenantsList({
   properties,
   onLeasesLoaded,
   managerName,
+  canRequestLegalDraft = true,
 }: TenantProps) {
   const queryClient = useQueryClient();
   const { socket, isConnected } = useRealtime();
@@ -98,6 +104,15 @@ export function TenantsList({
     lease: Lease;
   } | null>(null);
   const [viewingLease, setViewingLease] = React.useState<Lease | null>(null);
+  const [showViewerEditMenu, setShowViewerEditMenu] = React.useState(false);
+  const [editingDocLease, setEditingDocLease] = React.useState<Lease | null>(
+    null,
+  );
+  const [signingLease, setSigningLease] = React.useState<Lease | null>(null);
+  const [landlordSigUrl, setLandlordSigUrl] = React.useState<string>("");
+  const [uploadingLandlordSig, setUploadingLandlordSig] = React.useState(false);
+  const [submittingLandlordSig, setSubmittingLandlordSig] =
+    React.useState(false);
 
   const [page, setPage] = React.useState(1);
   const [viewMode, setViewMode] = React.useState<"grid" | "list">("grid");
@@ -301,6 +316,136 @@ export function TenantsList({
     },
   });
 
+  const handleCancelLegalRequest = async (tenantId: string, leaseId: string) => {
+    if (
+      !window.confirm(
+        "Cancel this pending legal drafting request? The tenant will be unblocked so you can assign another lease.",
+      )
+    ) {
+      return;
+    }
+    try {
+      await apiFetch(
+        `${API_BASE_URL}/api/workspaces/${workspaceId}/tenants/${tenantId}/leases/${leaseId}/cancel-legal-request`,
+        { method: "POST", credentials: "include" },
+      );
+      toast.success("Pending legal drafting request cancelled.");
+      queryClient.invalidateQueries({ queryKey: ["tenants", workspaceId] });
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Failed to cancel legal drafting request",
+      );
+    }
+  };
+
+  const handleSendLegalToTenant = async (
+    tenantId: string,
+    leaseId: string,
+    leaseStatus?: string,
+  ) => {
+    const isForwardToTenant = leaseStatus === "LANDLORD_SIGNED";
+    if (
+      !window.confirm(
+        isForwardToTenant
+          ? "The landlord has signed this agreement. Send it to the tenant for their digital signature?"
+          : "Send the legal-drafted lease agreement to the landlord first to sign? Once the landlord signs, it will return to you to send to the tenant.",
+      )
+    ) {
+      return;
+    }
+    try {
+      await apiFetch(
+        `${API_BASE_URL}/api/workspaces/${workspaceId}/tenants/${tenantId}/leases/${leaseId}/send-legal-agreement`,
+        { method: "POST", credentials: "include" },
+      );
+      toast.success(
+        isForwardToTenant
+          ? "Legal agreement sent to tenant for digital signature!"
+          : "Legal agreement sent to landlord for signature!",
+      );
+      queryClient.invalidateQueries({ queryKey: ["tenants", workspaceId] });
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Failed to send legal agreement",
+      );
+    }
+  };
+
+  const handleLandlordSigUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const isPdf =
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf");
+    const isImage = file.type.startsWith("image/");
+    if (!isPdf && !isImage) {
+      toast.error("Please select a PDF, PNG, or JPG file.");
+      return;
+    }
+    setUploadingLandlordSig(true);
+    try {
+      const contentType = isPdf ? "application/pdf" : file.type || "image/jpeg";
+      const presign = await apiFetch(
+        `${API_BASE_URL}/api/uploads/presigned-url`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            fileName: file.name,
+            contentType,
+            bucket: "uploads",
+          }),
+        },
+      );
+      const uploadRes = await fetch(presign.signedUrl, {
+        method: "PUT",
+        headers: { "Content-Type": contentType },
+        body: file,
+      });
+      if (!uploadRes.ok) throw new Error("Failed to upload signed agreement");
+      setLandlordSigUrl(presign.publicUrl);
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Failed to upload signed agreement",
+      );
+    } finally {
+      setUploadingLandlordSig(false);
+    }
+  };
+
+  const handleLandlordSignSubmit = async () => {
+    if (!signingLease || !landlordSigUrl) return;
+    setSubmittingLandlordSig(true);
+    try {
+      await apiFetch(
+        `${API_BASE_URL}/api/workspaces/${workspaceId}/leases/${signingLease.id}/landlord-sign`,
+        {
+          method: "POST",
+          body: JSON.stringify({ signatureUrl: landlordSigUrl }),
+        },
+      );
+      toast.success(
+        "Signed! Agreement returned to the Property Manager to forward to the tenant.",
+      );
+      setSigningLease(null);
+      setLandlordSigUrl("");
+      queryClient.invalidateQueries({ queryKey: ["tenants", workspaceId] });
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to sign lease agreement",
+      );
+    } finally {
+      setSubmittingLandlordSig(false);
+    }
+  };
+
   const updateTenantMutation = useMutation({
     mutationFn: async ({
       tenantId,
@@ -385,6 +530,20 @@ export function TenantsList({
             "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 animate-pulse",
         };
       }
+      if (lease.status === "PENDING_LANDLORD_SIGNATURE") {
+        return {
+          label: "Awaiting Landlord Signature",
+          color:
+            "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 animate-pulse",
+        };
+      }
+      if (lease.status === "LANDLORD_SIGNED") {
+        return {
+          label: "Landlord Signed",
+          color:
+            "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400",
+        };
+      }
       if (lease.status === "PENDING_LEGAL_VERIFICATION") {
         return {
           label: "Pending Legal Verification",
@@ -393,11 +552,17 @@ export function TenantsList({
         };
       }
       if (lease.status === "PENDING_LEGAL_UPLOAD") {
-        return {
-          label: "Pending Legal Upload",
-          color:
-            "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-400 animate-pulse",
-        };
+        return lease.legalDocUrl
+          ? {
+              label: "Legal Draft Ready",
+              color:
+                "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400",
+            }
+          : {
+              label: "Legal Drafting in Progress",
+              color:
+                "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-400 animate-pulse",
+            };
       }
       if (lease.status === "REJECTED") {
         return {
@@ -533,18 +698,20 @@ export function TenantsList({
               className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
             />
           </div>
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="flex items-center justify-center gap-2 bg-primary text-white hover:bg-primary/90 px-5 py-2.5 rounded-full text-sm font-semibold shadow-sm transition-all w-full md:w-auto"
-          >
-            {showForm ? (
-              "Cancel"
-            ) : (
-              <>
-                <Plus className="w-4 h-4" /> Add Tenant
-              </>
-            )}
-          </button>
+          {canRequestLegalDraft && (
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="flex items-center justify-center gap-2 bg-primary text-white hover:bg-primary/90 px-5 py-2.5 rounded-full text-sm font-semibold shadow-sm transition-all w-full md:w-auto"
+            >
+              {showForm ? (
+                "Cancel"
+              ) : (
+                <>
+                  <Plus className="w-4 h-4" /> Add Tenant
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -555,6 +722,7 @@ export function TenantsList({
             isOpen={showForm}
             onClose={() => setShowForm(false)}
             properties={properties}
+            canRequestLegalDraft={canRequestLegalDraft}
           />
           {editingTenantSettings && (
             <TenantSettingsModal
@@ -566,27 +734,29 @@ export function TenantsList({
         </div>
       )}
 
-      {/* Global Payment Settings */}
-      <div className="mb-6 p-4 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl flex items-center justify-between shadow-sm">
-        <div>
-          <h4 className="font-bold text-sm text-zinc-900 dark:text-white flex items-center gap-2">
-            <Shield className="w-4 h-4 text-blue-500" /> Global Partial Payments
-          </h4>
-          <p className="text-xs text-zinc-500 mt-0.5">
-            Enable or disable partial payments for all tenants by default.
-          </p>
+      {/* Global Payment Settings (Manager only) */}
+      {canRequestLegalDraft && (
+        <div className="mb-6 p-4 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl flex items-center justify-between shadow-sm">
+          <div>
+            <h4 className="font-bold text-sm text-zinc-900 dark:text-white flex items-center gap-2">
+              <Shield className="w-4 h-4 text-blue-500" /> Global Partial Payments
+            </h4>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              Enable or disable partial payments for all tenants by default.
+            </p>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer">
+            <input
+              type="checkbox"
+              checked={globalAllowPartialPayments}
+              disabled={updateWorkspaceMutation.isPending}
+              onChange={(e) => updateWorkspaceMutation.mutate(e.target.checked)}
+              className="sr-only peer"
+            />
+            <div className="w-11 h-6 bg-zinc-200 peer-focus:outline-none rounded-full peer dark:bg-zinc-800 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-zinc-600 peer-checked:bg-zinc-900 dark:peer-checked:bg-white shadow-inner"></div>
+          </label>
         </div>
-        <label className="relative inline-flex items-center cursor-pointer">
-          <input
-            type="checkbox"
-            checked={globalAllowPartialPayments}
-            disabled={updateWorkspaceMutation.isPending}
-            onChange={(e) => updateWorkspaceMutation.mutate(e.target.checked)}
-            className="sr-only peer"
-          />
-          <div className="w-11 h-6 bg-zinc-200 peer-focus:outline-none rounded-full peer dark:bg-zinc-800 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-zinc-600 peer-checked:bg-zinc-900 dark:peer-checked:bg-white shadow-inner"></div>
-        </label>
-      </div>
+      )}
 
       {/* Filters and View Toggles */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
@@ -711,7 +881,7 @@ export function TenantsList({
                         </button>
                         {openMenuId === t.id && (
                           <div className="absolute right-0 top-full mt-1 w-40 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-lg z-10 py-1 text-zinc-700 dark:text-zinc-300">
-                            {!primary && (
+                            {canRequestLegalDraft && !primary && (
                               <button
                                 onClick={() => {
                                   setAssigningTenantId(t.id);
@@ -722,18 +892,49 @@ export function TenantsList({
                                 Assign Unit
                               </button>
                             )}
-                            {primary?.status === "PENDING_LEGAL_UPLOAD" && (
+                            {canRequestLegalDraft &&
+                              (primary?.status === "PENDING_LEGAL_UPLOAD" ||
+                                primary?.status === "LANDLORD_SIGNED") &&
+                              primary?.legalDocUrl && (
+                                <button
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    handleSendLegalToTenant(
+                                      t.id,
+                                      primary.id,
+                                      primary.status,
+                                    );
+                                  }}
+                                  className="w-full text-left px-4 py-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                                >
+                                  {primary.status === "LANDLORD_SIGNED"
+                                    ? "Send to Tenant"
+                                    : "Send to Landlord"}
+                                </button>
+                              )}
+                            {!canRequestLegalDraft &&
+                              primary?.status ===
+                                "PENDING_LANDLORD_SIGNATURE" && (
+                                <button
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setLandlordSigUrl("");
+                                    setSigningLease(primary);
+                                  }}
+                                  className="w-full text-left px-4 py-2 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30"
+                                >
+                                  Upload Signed Agreement
+                                </button>
+                              )}
+                            {primary?.status === "PENDING_LEGAL_VERIFICATION" && (
                               <button
                                 onClick={() => {
-                                  setUploadingLeaseTenant({
-                                    tenantId: t.id,
-                                    lease: primary,
-                                  });
                                   setOpenMenuId(null);
+                                  handleCancelLegalRequest(t.id, primary.id);
                                 }}
-                                className="w-full text-left px-4 py-2 text-xs font-semibold text-primary hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                                className="w-full text-left px-4 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                               >
-                                Upload Agreement
+                                Cancel Legal Request
                               </button>
                             )}
                             {primary?.status === "REJECTED" && (
@@ -750,40 +951,44 @@ export function TenantsList({
                                 Edit & Resubmit
                               </button>
                             )}
-                            <button
-                              onClick={() => {
-                                setEditingTenantSettings(t);
-                                setOpenMenuId(null);
-                              }}
-                              className="w-full text-left px-4 py-2 text-xs font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                            >
-                              Payment Settings
-                            </button>
-                            {primary?.status === "ACTIVE" && (
+                            {canRequestLegalDraft && (
                               <>
                                 <button
                                   onClick={() => {
-                                    setRenewalLeaseId(primary.id);
+                                    setEditingTenantSettings(t);
                                     setOpenMenuId(null);
                                   }}
                                   className="w-full text-left px-4 py-2 text-xs font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"
                                 >
-                                  Renew Lease
+                                  Payment Settings
                                 </button>
+                                {primary?.status === "ACTIVE" && (
+                                  <>
+                                    <button
+                                      onClick={() => {
+                                        setRenewalLeaseId(primary.id);
+                                        setOpenMenuId(null);
+                                      }}
+                                      className="w-full text-left px-4 py-2 text-xs font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                                    >
+                                      Renew Lease
+                                    </button>
+                                    <button
+                                      onClick={() => handleEndTenancy(t.id)}
+                                      className="w-full text-left px-4 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                                    >
+                                      End Tenancy
+                                    </button>
+                                  </>
+                                )}
                                 <button
-                                  onClick={() => handleEndTenancy(t.id)}
+                                  onClick={() => handleDelete(t.id)}
                                   className="w-full text-left px-4 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                                 >
-                                  End Tenancy
+                                  Delete
                                 </button>
                               </>
                             )}
-                            <button
-                              onClick={() => handleDelete(t.id)}
-                              className="w-full text-left px-4 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                            >
-                              Delete
-                            </button>
                           </div>
                         )}
                       </div>
@@ -797,6 +1002,7 @@ export function TenantsList({
                           tenantName={t.name}
                           managerName={managerName}
                           properties={properties}
+                          canRequestLegalDraft={canRequestLegalDraft}
                           onComplete={() => setAssigningTenantId(null)}
                         />
                       </div>
@@ -827,6 +1033,7 @@ export function TenantsList({
                             tenantName={t.name}
                             managerName={managerName}
                             properties={properties}
+                            canRequestLegalDraft={canRequestLegalDraft}
                             onComplete={() => setEditingLeaseTenant(null)}
                             initialData={{
                               propertyId:
@@ -943,29 +1150,77 @@ export function TenantsList({
                             </button>
                           </div>
                         )}
-                      <div className="col-span-2 mt-2 pt-3 border-t border-zinc-100 dark:border-zinc-800/50 flex items-center justify-between">
-                        <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
-                          Allow Partial Payment:
-                        </span>
-                        <label className="relative inline-flex items-center cursor-pointer">
-                          <input
-                            type="checkbox"
-                            disabled={globalAllowPartialPayments}
-                            checked={
-                              globalAllowPartialPayments ||
-                              t.allowPartialPayments === true
-                            }
-                            onChange={(e) =>
-                              updateTenantMutation.mutate({
-                                tenantId: t.id,
-                                allowPartialPayments: e.target.checked,
-                              })
-                            }
-                            className="sr-only peer"
-                          />
-                          <div className="w-9 h-5 bg-zinc-200 peer-focus:outline-none rounded-full peer dark:bg-zinc-800 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-zinc-600 peer-checked:bg-zinc-900 dark:peer-checked:bg-white shadow-inner peer-disabled:opacity-50 peer-disabled:cursor-not-allowed"></div>
-                        </label>
-                      </div>
+                      {canRequestLegalDraft && (
+                        <div className="col-span-2 mt-2 pt-3 border-t border-zinc-100 dark:border-zinc-800/50 flex items-center justify-between">
+                          <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                            Allow Partial Payment:
+                          </span>
+                          <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={globalAllowPartialPayments}
+                              checked={
+                                globalAllowPartialPayments ||
+                                t.allowPartialPayments === true
+                              }
+                              onChange={(e) =>
+                                updateTenantMutation.mutate({
+                                  tenantId: t.id,
+                                  allowPartialPayments: e.target.checked,
+                                })
+                              }
+                              className="sr-only peer"
+                            />
+                            <div className="w-9 h-5 bg-zinc-200 peer-focus:outline-none rounded-full peer dark:bg-zinc-800 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-zinc-600 peer-checked:bg-zinc-900 dark:peer-checked:bg-white shadow-inner peer-disabled:opacity-50 peer-disabled:cursor-not-allowed"></div>
+                          </label>
+                        </div>
+                      )}
+                      {!canRequestLegalDraft &&
+                        primary?.status === "PENDING_LANDLORD_SIGNATURE" && (
+                          <div className="col-span-2 mt-2 pt-3 border-t border-zinc-100 dark:border-zinc-800/50 flex flex-col gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLandlordSigUrl("");
+                                setSigningLease(primary);
+                              }}
+                              className="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-sm"
+                            >
+                              Upload Signed Agreement
+                            </button>
+                            {primary.legalDocUrl && (
+                              <button
+                                type="button"
+                                onClick={() => setViewingLease(primary)}
+                                className="w-full py-2 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 text-zinc-700 dark:text-zinc-300 text-xs font-semibold transition-colors cursor-pointer"
+                              >
+                                View Drafted Document
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      {canRequestLegalDraft &&
+                        (primary?.status === "PENDING_LEGAL_UPLOAD" ||
+                          primary?.status === "LANDLORD_SIGNED") &&
+                        primary?.legalDocUrl && (
+                          <div className="col-span-2 mt-2 pt-3 border-t border-zinc-100 dark:border-zinc-800/50">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSendLegalToTenant(
+                                  t.id,
+                                  primary.id,
+                                  primary.status,
+                                )
+                              }
+                              className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-sm"
+                            >
+                              {primary.status === "LANDLORD_SIGNED"
+                                ? "Send to Tenant"
+                                : "Send to Landlord"}
+                            </button>
+                          </div>
+                        )}
                     </div>
 
                     <div className="flex items-center justify-between pt-4 border-t border-zinc-100 dark:border-zinc-800/50">
@@ -975,7 +1230,7 @@ export function TenantsList({
                       >
                         <Users className="w-3.5 h-3.5" /> View Profile
                       </a>
-                      {!primary ? (
+                      {!primary && canRequestLegalDraft ? (
                         <button
                           onClick={() => setAssigningTenantId(t.id)}
                           className="flex items-center gap-1 text-xs font-bold text-primary hover:text-primary/80 transition-colors"
@@ -1173,18 +1428,49 @@ export function TenantsList({
                                     Assign Unit
                                   </button>
                                 )}
-                                {primary?.status === "PENDING_LEGAL_UPLOAD" && (
+                                {canRequestLegalDraft &&
+                              (primary?.status === "PENDING_LEGAL_UPLOAD" ||
+                                primary?.status === "LANDLORD_SIGNED") &&
+                              primary?.legalDocUrl && (
+                                <button
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    handleSendLegalToTenant(
+                                      t.id,
+                                      primary.id,
+                                      primary.status,
+                                    );
+                                  }}
+                                  className="w-full text-left px-4 py-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                                >
+                                  {primary.status === "LANDLORD_SIGNED"
+                                    ? "Send to Tenant"
+                                    : "Send to Landlord"}
+                                </button>
+                              )}
+                            {!canRequestLegalDraft &&
+                              primary?.status ===
+                                "PENDING_LANDLORD_SIGNATURE" && (
+                                <button
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setLandlordSigUrl("");
+                                    setSigningLease(primary);
+                                  }}
+                                  className="w-full text-left px-4 py-2 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30"
+                                >
+                                  Upload Signed Agreement
+                                </button>
+                              )}
+                            {primary?.status === "PENDING_LEGAL_VERIFICATION" && (
                                   <button
                                     onClick={() => {
-                                      setUploadingLeaseTenant({
-                                        tenantId: t.id,
-                                        lease: primary,
-                                      });
                                       setOpenMenuId(null);
+                                      handleCancelLegalRequest(t.id, primary.id);
                                     }}
-                                    className="w-full text-left px-4 py-2 text-xs font-semibold text-primary hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                                    className="w-full text-left px-4 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                                   >
-                                    Upload Agreement
+                                    Cancel Legal Request
                                   </button>
                                 )}
                                 {primary?.status === "REJECTED" && (
@@ -1285,6 +1571,7 @@ export function TenantsList({
                                     tenantName={t.name}
                                     managerName={managerName}
                                     properties={properties}
+                                    canRequestLegalDraft={canRequestLegalDraft}
                                     onComplete={() =>
                                       setAssigningTenantId(null)
                                     }
@@ -1315,6 +1602,7 @@ export function TenantsList({
                                     tenantName={t.name}
                                     managerName={managerName}
                                     properties={properties}
+                                    canRequestLegalDraft={canRequestLegalDraft}
                                     onComplete={() =>
                                       setEditingLeaseTenant(null)
                                     }
@@ -1391,7 +1679,160 @@ export function TenantsList({
         </>
       )}
       {/* Lease View Modal */}
-      {viewingLease && (
+      {viewingLease && viewingLease.legalDocUrl ? (
+        <div className="fixed inset-0 z-50 bg-zinc-950/95 backdrop-blur-sm flex flex-col animate-in fade-in duration-150">
+          <div className="h-14 px-4 sm:px-6 border-b border-zinc-800 flex items-center justify-between gap-3 shrink-0 bg-zinc-950">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center shrink-0">
+                <FileText className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-white truncate">
+                  {viewingLease.property?.name
+                    ? `${viewingLease.property.name} — Lease Agreement`
+                    : "Lease Agreement Document"}
+                </h4>
+                <p className="text-[11px] text-zinc-400 truncate">
+                  {viewingLease.status.replace(/_/g, " ")}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {!canRequestLegalDraft &&
+                viewingLease.status === "PENDING_LANDLORD_SIGNATURE" && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowViewerEditMenu((v) => !v)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <span>
+                        {/^data:application\/pdf|\.pdf(\?|$)/i.test(
+                          viewingLease.legalDocUrl,
+                        )
+                          ? "Edit PDF"
+                          : /^data:image\/|\.(jpe?g|png|webp)(\?|$)/i.test(
+                                viewingLease.legalDocUrl,
+                              )
+                            ? "Edit Image"
+                            : /\.docx?(\?|$)/i.test(viewingLease.legalDocUrl)
+                              ? "Edit Word Doc"
+                              : "Edit Document"}
+                      </span>
+                      <span className="text-[10px]">▾</span>
+                    </button>
+                    {showViewerEditMenu && (
+                      <div className="absolute right-0 mt-2 w-56 rounded-xl bg-zinc-900 border border-zinc-800 shadow-2xl py-1.5 z-50">
+                        {(/^data:application\/pdf|\.pdf(\?|$)/i.test(
+                          viewingLease.legalDocUrl,
+                        ) ||
+                          /^data:image\/|\.(jpe?g|png|webp)(\?|$)/i.test(
+                            viewingLease.legalDocUrl,
+                          )) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowViewerEditMenu(false);
+                              setEditingDocLease(viewingLease);
+                            }}
+                            className="w-full text-left px-3.5 py-2 text-xs font-semibold text-zinc-100 hover:bg-zinc-800 cursor-pointer"
+                          >
+                            Draw or Upload Signature
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = viewingLease;
+                            setShowViewerEditMenu(false);
+                            setViewingLease(null);
+                            setLandlordSigUrl("");
+                            setSigningLease(target);
+                          }}
+                          className="w-full text-left px-3.5 py-2 text-xs font-semibold text-blue-400 hover:bg-zinc-800 cursor-pointer"
+                        >
+                          Upload Signed Document
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              <a
+                href={
+                  viewingLease.legalDocUrl.startsWith("data:")
+                    ? sanitizeUrl(viewingLease.legalDocUrl)
+                    : `/api/documents/proxy?url=${encodeURIComponent(
+                        sanitizeUrl(viewingLease.legalDocUrl),
+                      )}`
+                }
+                download
+                className="px-3 py-1.5 rounded-lg border border-zinc-700 hover:bg-zinc-800 text-zinc-200 text-xs font-semibold transition-colors"
+              >
+                Download
+              </a>
+              <button
+                type="button"
+                onClick={() => setViewingLease(null)}
+                className="p-2 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors text-sm cursor-pointer"
+                aria-label="Close document viewer"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-auto flex items-center justify-center p-2 sm:p-6">
+            {/^data:image\/|\.(jpe?g|png|webp)(\?|$)/i.test(
+              viewingLease.legalDocUrl,
+            ) ? (
+              <img
+                src={sanitizeUrl(viewingLease.legalDocUrl)}
+                alt="Lease Agreement Document"
+                className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+              />
+            ) : /^data:application\/pdf|\.pdf(\?|$)/i.test(
+                viewingLease.legalDocUrl,
+              ) ? (
+              <iframe
+                src={
+                  viewingLease.legalDocUrl.startsWith("data:")
+                    ? sanitizeUrl(viewingLease.legalDocUrl)
+                    : `/api/documents/proxy?url=${encodeURIComponent(
+                        sanitizeUrl(viewingLease.legalDocUrl),
+                      )}`
+                }
+                title="Lease Agreement PDF"
+                className="w-full h-full max-w-5xl rounded-lg border border-zinc-800 bg-white shadow-2xl"
+              />
+            ) : (
+              <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 max-w-md w-full text-center space-y-4">
+                <div className="w-12 h-12 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center mx-auto">
+                  <FileText className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-white">
+                    {/\.docx?(\?|$)/i.test(viewingLease.legalDocUrl)
+                      ? "Lease Agreement (Word Document)"
+                      : "Attached Lease Agreement Document"}
+                  </p>
+                  <p className="text-xs text-zinc-400">
+                    This file format cannot be previewed inline. Download it to review and sign.
+                  </p>
+                </div>
+                <a
+                  href={sanitizeUrl(viewingLease.legalDocUrl)}
+                  download
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors"
+                >
+                  Download Document
+                </a>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : viewingLease ? (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[1.5rem] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-200">
             <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center bg-zinc-50/50 dark:bg-zinc-900/10">
@@ -1440,59 +1881,202 @@ export function TenantsList({
                 </div>
               )}
 
-              <div className="border-t border-zinc-100 dark:border-zinc-800/60 pt-4">
-                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3">
-                  Signatures
-                </p>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-zinc-50/50 dark:bg-zinc-900/10 border border-zinc-200/50 dark:border-zinc-800/50 rounded-xl p-4 flex flex-col justify-between min-h-[100px]">
-                    <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider">
-                      Landlord / Manager
-                    </span>
-                    {viewingLease.managerSignature ? (
-                      <div className="mt-2 text-center py-2 bg-white dark:bg-zinc-950 border border-zinc-200/50 dark:border-zinc-800/30 rounded-lg">
-                        <span
-                          className="font-serif italic text-lg text-zinc-900 dark:text-zinc-100 tracking-wide"
-                          style={{ fontFamily: "cursive, serif" }}
-                        >
-                          {viewingLease.managerSignature}
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="text-xs italic text-zinc-400 mt-2">
-                        Not Signed
+              {!viewingLease.legalDocUrl && (
+                <div className="border-t border-zinc-100 dark:border-zinc-800/60 pt-4">
+                  <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3">
+                    Signatures
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="bg-zinc-50/50 dark:bg-zinc-900/10 border border-zinc-200/50 dark:border-zinc-800/50 rounded-xl p-4 flex flex-col justify-between min-h-[100px]">
+                      <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider">
+                        Manager (Witness)
                       </span>
-                    )}
-                  </div>
-                  <div className="bg-zinc-50/50 dark:bg-zinc-900/10 border border-zinc-200/50 dark:border-zinc-800/50 rounded-xl p-4 flex flex-col justify-between min-h-[100px]">
-                    <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider">
-                      Tenant
-                    </span>
-                    {viewingLease.signatureUrl ? (
-                      <div className="mt-2 text-center py-2 bg-white dark:bg-zinc-950 border border-zinc-200/50 dark:border-zinc-800/30 rounded-lg">
-                        <span
-                          className="font-serif italic text-lg text-zinc-900 dark:text-zinc-100 tracking-wide"
-                          style={{ fontFamily: "cursive, serif" }}
-                        >
-                          {viewingLease.signatureUrl}
+                      {viewingLease.managerSignature ? (
+                        <div className="mt-2 text-center py-2 bg-white dark:bg-zinc-950 border border-zinc-200/50 dark:border-zinc-800/30 rounded-lg">
+                          <span
+                            className="font-serif italic text-lg text-zinc-900 dark:text-zinc-100 tracking-wide"
+                            style={{ fontFamily: "cursive, serif" }}
+                          >
+                            {viewingLease.managerSignature}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs italic text-zinc-400 mt-2">
+                          Not Signed
                         </span>
-                      </div>
-                    ) : (
-                      <span className="text-xs italic text-zinc-400 mt-2">
-                        Pending Tenant Signature
+                      )}
+                    </div>
+                    <div className="bg-zinc-50/50 dark:bg-zinc-900/10 border border-zinc-200/50 dark:border-zinc-800/50 rounded-xl p-4 flex flex-col justify-between min-h-[100px]">
+                      <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider">
+                        Landlord
                       </span>
-                    )}
+                      {viewingLease.landlordSignatureUrl ||
+                      viewingLease.landlordSignedAt ? (
+                        <div className="mt-2 text-center py-2 bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/40 rounded-lg">
+                          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                            Signed &amp; Uploaded
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs italic text-zinc-400 mt-2">
+                          Pending Landlord Signature
+                        </span>
+                      )}
+                    </div>
+                    <div className="bg-zinc-50/50 dark:bg-zinc-900/10 border border-zinc-200/50 dark:border-zinc-800/50 rounded-xl p-4 flex flex-col justify-between min-h-[100px]">
+                      <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider">
+                        Tenant
+                      </span>
+                      {viewingLease.signatureUrl ? (
+                        <div className="mt-2 text-center py-2 bg-white dark:bg-zinc-950 border border-zinc-200/50 dark:border-zinc-800/30 rounded-lg">
+                          <span
+                            className="font-serif italic text-lg text-zinc-900 dark:text-zinc-100 tracking-wide"
+                            style={{ fontFamily: "cursive, serif" }}
+                          >
+                            {viewingLease.signatureUrl}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs italic text-zinc-400 mt-2">
+                          Pending Tenant Signature
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/10 flex justify-end">
+            <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/10 flex items-center justify-end gap-2">
+              {!canRequestLegalDraft &&
+                viewingLease.status === "PENDING_LANDLORD_SIGNATURE" && (
+                  <button
+                    onClick={() => {
+                      const target = viewingLease;
+                      setViewingLease(null);
+                      setLandlordSigUrl("");
+                      setSigningLease(target);
+                    }}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full text-xs font-bold transition-all cursor-pointer"
+                  >
+                    Upload Signed Agreement
+                  </button>
+                )}
               <button
                 onClick={() => setViewingLease(null)}
-                className="px-4 py-2 bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 rounded-full text-xs font-bold transition-all active:scale-95 shadow-lg"
+                className="px-4 py-2 bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 rounded-full text-xs font-bold transition-all active:scale-95 shadow-lg cursor-pointer"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {editingDocLease?.legalDocUrl && (
+        <DocumentSignatureEditorModal
+          docUrl={editingDocLease.legalDocUrl}
+          onClose={() => setEditingDocLease(null)}
+          onSignedUrlReady={async (signedDocUrl) => {
+            await apiFetch(
+              `${API_BASE_URL}/api/workspaces/${workspaceId}/leases/${editingDocLease.id}/landlord-sign`,
+              {
+                method: "POST",
+                body: JSON.stringify({ signatureUrl: signedDocUrl }),
+              },
+            );
+            toast.success(
+              "Signed agreement saved and returned to the Property Manager!",
+            );
+            setEditingDocLease(null);
+            setViewingLease(null);
+            queryClient.invalidateQueries({ queryKey: ["tenants", workspaceId] });
+          }}
+        />
+      )}
+
+      {/* Landlord Sign Lease Modal */}
+      {signingLease && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                Upload Signed Agreement (Landlord)
+              </h3>
+              <button
+                onClick={() => {
+                  setSigningLease(null);
+                  setLandlordSigUrl("");
+                }}
+                className="text-zinc-400 hover:text-zinc-700 text-sm cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-zinc-500 leading-relaxed">
+              Upload the signed lease agreement document (PDF, JPG, or PNG).
+              Once uploaded, it will be returned to the Property Manager to send
+              to the tenant.
+            </p>
+            <input
+              type="file"
+              accept=".pdf,image/png,image/jpeg"
+              disabled={uploadingLandlordSig || submittingLandlordSig}
+              onChange={handleLandlordSigUpload}
+              className="w-full text-xs file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 file:cursor-pointer cursor-pointer border border-zinc-200 dark:border-zinc-800 rounded-xl p-2"
+            />
+            {uploadingLandlordSig && (
+              <p className="text-xs text-blue-600 font-semibold">
+                Uploading signed agreement...
+              </p>
+            )}
+            {landlordSigUrl && !uploadingLandlordSig && (
+              /\.pdf(\?|$)/i.test(landlordSigUrl) ? (
+                <div className="p-3 border border-emerald-200 bg-emerald-50/50 rounded-xl flex items-center justify-between text-xs text-emerald-700 font-semibold">
+                  <span>Signed PDF Agreement Uploaded</span>
+                  <a
+                    href={sanitizeUrl(landlordSigUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline"
+                  >
+                    Preview
+                  </a>
+                </div>
+              ) : (
+                <div className="p-2 border border-emerald-200 bg-emerald-50/50 rounded-xl flex items-center justify-center max-h-28 overflow-hidden">
+                  <img
+                    src={sanitizeUrl(landlordSigUrl)}
+                    alt="Signed agreement preview"
+                    className="max-h-24 object-contain"
+                  />
+                </div>
+              )
+            )}
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSigningLease(null);
+                  setLandlordSigUrl("");
+                }}
+                className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  !landlordSigUrl ||
+                  uploadingLandlordSig ||
+                  submittingLandlordSig
+                }
+                onClick={handleLandlordSignSubmit}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+              >
+                {submittingLandlordSig
+                  ? "Submitting..."
+                  : "Upload & Return to Manager"}
               </button>
             </div>
           </div>

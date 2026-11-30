@@ -20,15 +20,7 @@ import {
   AlertCircle,
   ShieldAlert,
   CalendarRange,
-  Activity,
-  TrendingUp,
-  AlertOctagon,
-  DollarSign,
-  ShieldCheck,
-  History,
-  ExternalLink,
 } from "lucide-react";
-import Link from "next/link";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { clsx, type ClassValue } from "clsx";
@@ -49,6 +41,7 @@ type DashboardView =
   | "tenants"
   | "owners"
   | "payments"
+  | "occupancy"
   | "maintenance"
   | "settings"
   | "admin"
@@ -136,7 +129,6 @@ export function Sidebar({
   React.useEffect(() => {
     if (socket) {
       const handleRealtimeNotif = () => {
-        console.log("[Realtime] New notification/event received");
         queryClient.invalidateQueries({ queryKey: ["notifications"] });
         queryClient.invalidateQueries({
           queryKey: ["workspace-stats", workspaceId],
@@ -152,6 +144,8 @@ export function Sidebar({
       socket.on("TENANT_DELETED", handleRealtimeNotif);
       socket.on("NOTIFICATION_CREATED", handleRealtimeNotif);
       socket.on("TENANT_OVERDUE", handleRealtimeNotif);
+      socket.on("BANK_CHANGE_REQUESTED", handleRealtimeNotif);
+      socket.on("BANK_CHANGE_RESOLVED", handleRealtimeNotif);
 
       return () => {
         socket.off("PAYMENT_SUBMITTED", handleRealtimeNotif);
@@ -163,11 +157,12 @@ export function Sidebar({
         socket.off("TENANT_DELETED", handleRealtimeNotif);
         socket.off("NOTIFICATION_CREATED", handleRealtimeNotif);
         socket.off("TENANT_OVERDUE", handleRealtimeNotif);
+        socket.off("BANK_CHANGE_REQUESTED", handleRealtimeNotif);
+        socket.off("BANK_CHANGE_RESOLVED", handleRealtimeNotif);
       };
     }
   }, [socket, queryClient, workspaceId]);
 
-  // Close dropdown when clicking outside
   React.useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
@@ -194,7 +189,7 @@ export function Sidebar({
       );
       return { previous };
     },
-    onError: (err, id, context) => {
+    onError: (_err, _id, context) => {
       queryClient.setQueryData(["notifications"], context?.previous);
     },
     onSettled: () => {
@@ -218,7 +213,7 @@ export function Sidebar({
       );
       return { previous };
     },
-    onError: (err, variables, context) => {
+    onError: (_err, _variables, context) => {
       queryClient.setQueryData(["notifications"], context?.previous);
     },
     onSettled: () => {
@@ -232,19 +227,25 @@ export function Sidebar({
   const getNotifIcon = (type: string) => {
     switch (type) {
       case "PAYMENT_SUBMITTED":
-        return <FileCheck className="w-4 h-4 text-primary" />;
+        return <FileCheck className="w-4 h-4 text-[#0066FF] dark:text-[#60A5FA]" />;
       case "PAYMENT_APPROVED":
-        return <CheckCircle2 className="w-4 h-4 text-emerald-500" />;
+        return <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case "PAYMENT_REJECTED":
-        return <AlertCircle className="w-4 h-4 text-destructive" />;
+        return <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
       case "MAINTENANCE_CREATED":
-        return <Wrench className="w-4 h-4 text-amber-500" />;
+        return <Wrench className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "TENANT_LEASE_EXPIRING":
-        return <AlertCircle className="w-4 h-4 text-amber-500" />;
+        return <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "PAYMENT_OVERDUE":
-        return <ShieldAlert className="w-4 h-4 text-destructive" />;
+        return <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
+      case "BANK_CHANGE_REQUEST":
+        return <FileCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
+      case "BANK_CHANGE_APPROVED":
+        return <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
+      case "BANK_CHANGE_REJECTED":
+        return <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
       default:
-        return <Bell className="w-4 h-4 text-muted-foreground" />;
+        return <Bell className="w-4 h-4 text-slate-500 dark:text-slate-400" />;
     }
   };
 
@@ -265,6 +266,7 @@ export function Sidebar({
       return [
         "dashboard",
         "properties",
+        "tenants",
         "payments",
         "occupancy",
         "maintenance",
@@ -273,12 +275,14 @@ export function Sidebar({
     return !item.managerOnly || isPropertyManager;
   });
 
+  const userInitial = userEmail ? userEmail.charAt(0).toUpperCase() : "U";
+
   return (
     <>
       {/* Mobile Backdrop */}
       {isMobileOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-sm transition-opacity duration-300"
+          className="fixed inset-0 bg-[#060B19]/60 z-40 lg:hidden transition-opacity duration-200"
           onClick={() => setIsMobileOpen(false)}
         />
       )}
@@ -286,8 +290,10 @@ export function Sidebar({
       {/* Mobile Menu Trigger */}
       <div className="lg:hidden fixed top-4 left-4 z-30">
         <button
+          type="button"
           onClick={() => setIsMobileOpen(true)}
-          className="p-2 rounded-md bg-white dark:bg-background border border-border shadow-sm text-foreground active:scale-95 transition-transform"
+          aria-label="Open navigation menu"
+          className="p-2 rounded-lg bg-white dark:bg-[#0D1829] border border-slate-200 dark:border-slate-800 shadow-sm text-[#0A192F] dark:text-slate-100 active:translate-y-px transition-colors"
         >
           <Menu className="h-5 w-5" />
         </button>
@@ -297,30 +303,32 @@ export function Sidebar({
       <aside
         aria-label="Sidebar Navigation"
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex flex-col bg-white dark:bg-background border-r border-border transition-all duration-300 ease-in-out",
+          "fixed inset-y-0 left-0 z-50 flex flex-col bg-white dark:bg-[#081021] border-r border-slate-200 dark:border-slate-800/90 transition-all duration-200 ease-out",
           isCollapsed ? "w-20" : "w-64",
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
         )}
       >
-        {/* Header/Logo Section */}
-        <div className="h-16 flex items-center justify-between px-6 border-b border-border">
+        {/* Header / Brand */}
+        <div className="h-14 flex items-center justify-between px-4 border-b border-slate-200/80 dark:border-slate-800/80">
           {!isCollapsed && (
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center gap-2.5 pl-1">
               <img
                 src="/images/assets/logo.png"
                 alt="PropertyStack Logo"
-                className="h-8 w-auto"
+                className="h-7 w-auto"
               />
-              <span className="font-bold text-lg tracking-tight whitespace-nowrap bg-gradient-to-br from-zinc-900 to-zinc-500 dark:from-white dark:to-zinc-500 bg-clip-text text-transparent">
+              <span className="font-semibold text-base tracking-tight whitespace-nowrap text-[#0A192F] dark:text-slate-50">
                 PropertyStack
               </span>
             </div>
           )}
           <div className={cn("hidden lg:block", isCollapsed && "mx-auto")}>
             <button
+              type="button"
               onClick={() => setIsCollapsed(!isCollapsed)}
-              className="p-1.5 rounded-md hover:bg-secondary dark:hover:bg-card transition-colors text-muted-foreground hover:text-foreground dark:hover:text-zinc-200"
-              title={isCollapsed ? "Expand" : "Collapse"}
+              className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-[#13223D] transition-colors text-slate-500 hover:text-[#0A192F] dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
+              title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
               {isCollapsed ? (
                 <ChevronRight className="h-4 w-4" />
@@ -330,15 +338,22 @@ export function Sidebar({
             </button>
           </div>
           <button
+            type="button"
             onClick={() => setIsMobileOpen(false)}
-            className="lg:hidden p-1.5 rounded-md hover:bg-secondary dark:hover:bg-card text-muted-foreground"
+            aria-label="Close navigation menu"
+            className="lg:hidden p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-[#13223D] text-slate-500 dark:text-slate-400"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Navigation Items */}
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-2 custom-scrollbar">
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-1 custom-scrollbar">
+          {!isCollapsed && (
+            <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              Operations
+            </p>
+          )}
           {filteredItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeView === item.id;
@@ -346,40 +361,42 @@ export function Sidebar({
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => {
                   onViewChange(item.id as DashboardView);
                   if (isMobileOpen) setIsMobileOpen(false);
                 }}
                 className={cn(
-                  "w-full flex items-center gap-3 px-3 py-2.5 rounded-md transition-all duration-200 group relative",
+                  "w-full flex items-center gap-3 px-2.5 py-2 rounded-md transition-colors duration-150 group relative cursor-pointer",
+                  isCollapsed && "justify-center px-0",
                   isActive
-                    ? "bg-primary/10 text-primary font-semibold"
-                    : "text-muted-foreground hover:text-foreground dark:hover:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/30",
+                    ? "bg-[#EFF6FF] dark:bg-[#0066FF]/15 text-[#0A192F] dark:text-white font-medium ring-1 ring-[#BFDBFE]/80 dark:ring-[#3B82F6]/30"
+                    : "text-slate-600 dark:text-slate-400 hover:text-[#0A192F] dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-[#13223D]/70",
                 )}
               >
+                {isActive && !isCollapsed && (
+                  <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-[#0066FF] dark:bg-[#3B82F6]" />
+                )}
                 <Icon
                   className={cn(
-                    "h-5 w-5 flex-shrink-0 transition-transform duration-200",
-                    isActive ? "scale-100" : "group-hover:scale-110",
+                    "h-[18px] w-[18px] flex-shrink-0 transition-colors",
+                    isActive
+                      ? "text-[#0066FF] dark:text-[#60A5FA]"
+                      : "text-slate-500 dark:text-slate-400 group-hover:text-[#0A192F] dark:group-hover:text-slate-200",
                   )}
                 />
                 {!isCollapsed && (
-                  <span className="font-medium text-sm whitespace-nowrap overflow-hidden text-ellipsis">
+                  <span className="text-[13.5px] whitespace-nowrap overflow-hidden text-ellipsis">
                     {item.label}
                   </span>
                 )}
-                {/* Show badge on Payments nav for payments UNDER_REVIEW */}
                 {item.id === "payments" &&
                   !isCollapsed &&
                   stats?.underReviewPayments > 0 && (
-                    <span className="ml-auto bg-blue-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center animate-pulse">
+                    <span className="ml-auto bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 text-[11px] font-mono font-medium tabular-nums px-1.5 py-0.5 rounded min-w-[20px] text-center leading-none">
                       {stats.underReviewPayments}
                     </span>
                   )}
-                {/* Active Indicator */}
-                {isActive && (
-                  <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-primary rounded-r-md" />
-                )}
               </button>
             );
           })}
@@ -388,176 +405,194 @@ export function Sidebar({
         {/* Notification Bell Section */}
         <div
           ref={notifRef}
-            className="relative px-4 py-2 border-t border-border"
+          className="relative px-3 py-2 border-t border-slate-200/80 dark:border-slate-800/80"
+        >
+          <button
+            type="button"
+            onClick={() => setShowNotifications(!showNotifications)}
+            className={cn(
+              "w-full flex items-center gap-3 px-2.5 py-2 rounded-md transition-colors duration-150 group relative cursor-pointer",
+              isCollapsed && "justify-center px-0",
+              showNotifications
+                ? "bg-[#EFF6FF] dark:bg-[#0066FF]/15 text-[#0A192F] dark:text-white ring-1 ring-[#BFDBFE]/80 dark:ring-[#3B82F6]/30"
+                : "text-slate-600 dark:text-slate-400 hover:text-[#0A192F] dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-[#13223D]/70",
+            )}
           >
-            <button
-              onClick={() => setShowNotifications(!showNotifications)}
-              className={cn(
-                "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group relative",
-                "text-muted-foreground hover:text-foreground dark:hover:text-zinc-200 hover:bg-secondary dark:hover:bg-card",
-              )}
-            >
-              <div className="relative">
-                <Bell className="h-5 w-5 flex-shrink-0 transition-transform duration-200 group-hover:scale-110" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 bg-destructive text-white text-[8px] font-black w-4 h-4 rounded-full flex items-center justify-center animate-bounce">
-                    {unreadCount > 9 ? "9+" : unreadCount}
-                  </span>
-                )}
-              </div>
-              {!isCollapsed && (
-                <span className="font-medium text-sm whitespace-nowrap overflow-hidden text-ellipsis">
-                  Notifications
+            <div className="relative">
+              <Bell className="h-[18px] w-[18px] flex-shrink-0" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 bg-rose-500 text-white text-[9px] font-mono font-semibold tabular-nums min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">
+                  {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}
-            </button>
-
-            {/* Notification Dropdown */}
-            {showNotifications && (
-              <div
-                className={cn(
-                  "absolute z-[100] bg-white dark:bg-zinc-950 border border-border rounded-2xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-left-2 duration-200",
-                  isCollapsed
-                    ? "left-full ml-3 bottom-0 w-80"
-                    : "left-4 right-4 bottom-full mb-2 w-80 sm:w-[calc(100%-32px)]",
-                )}
-              >
-                <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/30">
-                  <h4 className="text-sm font-bold text-foreground">
-                    Notifications
-                  </h4>
-                  {unreadCount > 0 && (
-                    <button
-                      onClick={markAllRead}
-                      className="text-[10px] font-bold text-primary hover:text-primary uppercase tracking-wider"
-                    >
-                      Mark all read
-                    </button>
-                  )}
-                </div>
-                <div className="max-h-72 overflow-y-auto custom-scrollbar">
-                  {notifications.length === 0 ? (
-                    <div className="p-6 text-center text-muted-foreground text-sm">
-                      <Bell className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                      No notifications yet
-                    </div>
-                  ) : (
-                    notifications.slice(0, 10).map((n) => (
-                      <div
-                        key={n.id}
-                        onClick={() => {
-                          markAsRead(n.id);
-                          if (n.type === "PAYMENT_SUBMITTED") {
-                            onViewChange("payments");
-                          } else if (n.type === "MAINTENANCE_CREATED") {
-                            onViewChange("maintenance");
-                          } else if (
-                            n.type === "PAYMENT_APPROVED" ||
-                            n.type === "PAYMENT_REJECTED"
-                          ) {
-                            onViewChange("payments");
-                          }
-                          setSelectedNotification(n);
-                          setShowNotifications(false);
-                        }}
-                        className={cn(
-                          "flex items-start gap-3 p-3.5 border-b border-zinc-100 dark:border-zinc-800 transition-colors cursor-pointer",
-                          !n.isRead
-                            ? "bg-primary/5/50 dark:bg-blue-950/20 hover:bg-primary/5 dark:hover:bg-blue-950/30"
-                            : "hover:bg-secondary/50 dark:hover:bg-card/50",
-                        )}
-                      >
-                        <div className="mt-0.5 flex-shrink-0">
-                          {getNotifIcon(n.type)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p
-                            className={cn(
-                              "text-xs truncate",
-                              !n.isRead
-                                ? "font-bold text-foreground"
-                                : "font-medium text-muted-foreground",
-                            )}
-                          >
-                            {n.title}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">
-                            {n.message}
-                          </p>
-                          <p className="text-[9px] text-muted-foreground mt-1 uppercase tracking-wider font-bold">
-                            {new Date(n.createdAt).toLocaleString(undefined, {
-                              month: "short",
-                              day: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </p>
-                        </div>
-                        {!n.isRead && (
-                          <div className="w-2 h-2 rounded-full bg-blue-500 mt-1.5 flex-shrink-0" />
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+            </div>
+            {!isCollapsed && (
+              <span className="text-[13.5px] font-medium whitespace-nowrap overflow-hidden text-ellipsis">
+                Notifications
+              </span>
             )}
-          </div>
+          </button>
 
-        {/* Bottom Actions/Footer */}
-        <div className="p-4 border-t border-border bg-secondary/50/50 dark:bg-card/20">
-          {!isCollapsed && userEmail && (
-            <div className="px-3 py-3 mb-4 bg-card rounded-xl border border-border/60 shadow-sm transition-all">
-              <div className="flex items-center justify-between mb-0.5">
-                <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
-                  Profile
-                </p>
-                {plan && (
-                  <span
-                    className={cn(
-                      "text-[9px] px-1.5 py-0.5 rounded-md font-bold uppercase tracking-tight",
-                      plan === "PRO"
-                        ? "bg-primary/10 text-primary dark:bg-indigo-900/40 dark:text-indigo-300"
-                        : plan === "ENTERPRISE"
-                          ? "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
-                          : "bg-secondary text-muted-foreground dark:bg-secondary dark:text-muted-foreground",
-                    )}
+          {/* Notification Dropdown */}
+          {showNotifications && (
+            <div
+              className={cn(
+                "absolute z-[100] bg-white dark:bg-[#0D1829] border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-left-2 duration-150",
+                isCollapsed
+                  ? "left-full ml-3 bottom-0 w-80"
+                  : "left-3 right-3 bottom-full mb-2 w-80 sm:w-[calc(100%-24px)]",
+              )}
+            >
+              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1324]">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[#0A192F] dark:text-slate-200">
+                  Notifications
+                </h4>
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={markAllRead}
+                    className="text-[11px] font-medium text-[#0066FF] dark:text-[#60A5FA] hover:underline cursor-pointer"
                   >
-                    {plan}
-                  </span>
+                    Mark all read
+                  </button>
                 )}
               </div>
-              <p className="text-sm font-semibold truncate text-foreground dark:text-zinc-200">
-                {userEmail}
-              </p>
+              <div className="max-h-72 overflow-y-auto custom-scrollbar">
+                {notifications.length === 0 ? (
+                  <div className="p-6 text-center text-slate-500 dark:text-slate-400 text-xs">
+                    <Bell className="w-6 h-6 mx-auto mb-2 opacity-30" />
+                    No notifications yet
+                  </div>
+                ) : (
+                  notifications.slice(0, 10).map((n) => (
+                    <div
+                      key={n.id}
+                      onClick={() => {
+                        markAsRead(n.id);
+                        if (
+                          n.type === "PAYMENT_SUBMITTED" ||
+                          n.type === "PAYMENT_APPROVED" ||
+                          n.type === "PAYMENT_REJECTED"
+                        ) {
+                          onViewChange("payments");
+                        } else if (n.type === "MAINTENANCE_CREATED") {
+                          onViewChange("maintenance");
+                        }
+                        setSelectedNotification(n);
+                        setShowNotifications(false);
+                      }}
+                      className={cn(
+                        "flex items-start gap-3 p-3 border-b border-slate-100 dark:border-slate-800/80 transition-colors cursor-pointer",
+                        !n.isRead
+                          ? "bg-[#EFF6FF]/70 dark:bg-[#0066FF]/10 hover:bg-[#EFF6FF] dark:hover:bg-[#0066FF]/15"
+                          : "hover:bg-slate-50 dark:hover:bg-[#13223D]/50",
+                      )}
+                    >
+                      <div className="mt-0.5 flex-shrink-0">
+                        {getNotifIcon(n.type)}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p
+                          className={cn(
+                            "text-xs truncate",
+                            !n.isRead
+                              ? "font-semibold text-[#0A192F] dark:text-slate-100"
+                              : "font-medium text-slate-600 dark:text-slate-400",
+                          )}
+                        >
+                          {n.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
+                          {n.message}
+                        </p>
+                        <p className="text-[10px] font-mono text-slate-400 dark:text-slate-500 mt-1">
+                          {new Date(n.createdAt).toLocaleString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </p>
+                      </div>
+                      {!n.isRead && (
+                        <div className="w-1.5 h-1.5 rounded-full bg-[#0066FF] dark:bg-[#60A5FA] mt-1.5 flex-shrink-0" />
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Account & Controls */}
+        <div className="p-3 border-t border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-[#060B19]/60 space-y-2">
+          {!isCollapsed && userEmail && (
+            <div className="px-2.5 py-2 bg-white dark:bg-[#0D1829] rounded-lg border border-slate-200/90 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-md bg-[#0A192F] dark:bg-[#0066FF] text-white flex items-center justify-center text-xs font-semibold shrink-0">
+                  {userInitial}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[10px] uppercase font-medium tracking-wider text-slate-400 dark:text-slate-500">
+                      Account
+                    </span>
+                    {userRole === "LANDLORD" ? (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold uppercase tracking-wide leading-none bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#13223D] dark:text-slate-300 dark:border-slate-700">
+                        LANDLORD
+                      </span>
+                    ) : (
+                      plan && (
+                        <span
+                          className={cn(
+                            "text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold uppercase tracking-wide leading-none",
+                            plan === "PRO"
+                              ? "bg-[#EFF6FF] text-[#0052CC] border border-[#BFDBFE] dark:bg-[#0066FF]/20 dark:text-[#60A5FA] dark:border-[#3B82F6]/40"
+                              : plan === "ENTERPRISE"
+                                ? "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60"
+                                : "bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#13223D] dark:text-slate-300 dark:border-slate-700",
+                          )}
+                        >
+                          {plan}
+                        </span>
+                      )
+                    )}
+                  </div>
+                  <p className="text-xs font-medium truncate text-[#0A192F] dark:text-slate-100 mt-0.5">
+                    {userEmail}
+                  </p>
+                </div>
+              </div>
             </div>
           )}
 
-          <div className={cn("space-y-1.5", isCollapsed ? "items-center" : "")}>
+          <div className={cn("space-y-1", isCollapsed ? "flex flex-col items-center" : "")}>
             <div
               className={cn(
-                "flex items-center gap-2 px-1",
+                "flex items-center gap-2 px-1.5 py-1 rounded-md text-slate-600 dark:text-slate-400",
                 isCollapsed ? "justify-center" : "",
               )}
             >
               <ThemeToggle />
               {!isCollapsed && (
-                <span className="text-sm font-medium text-muted-foreground">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
                   Appearance
                 </span>
               )}
             </div>
 
             <button
+              type="button"
               onClick={() => setIsLogoutModalOpen(true)}
               className={cn(
-                "flex items-center gap-3 px-3 py-2.5 w-full text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition-all duration-200 group active:scale-[0.98]",
-                isCollapsed && "justify-center",
+                "flex items-center gap-3 px-2.5 py-2 w-full text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-md transition-colors duration-150 group cursor-pointer",
+                isCollapsed && "justify-center px-0",
               )}
             >
-              <LogOut className="h-5 w-5 group-hover:-translate-x-0.5 transition-transform" />
+              <LogOut className="h-[18px] w-[18px] shrink-0" />
               {!isCollapsed && (
-                <span className="font-medium text-sm">Sign out</span>
+                <span className="font-medium text-[13.5px]">Sign out</span>
               )}
             </button>
           </div>
@@ -566,23 +601,26 @@ export function Sidebar({
 
       {/* Notification Details Modal */}
       {selectedNotification && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6"
+        >
           <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+            className="absolute inset-0 bg-[#060B19]/65 backdrop-blur-[2px] transition-opacity"
             onClick={() => setSelectedNotification(null)}
           />
-          <div className="relative w-full max-w-md rounded-3xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            {/* Header */}
-            <div className="flex items-center justify-between p-6 border-b border-border bg-secondary/50/50 dark:bg-card/50">
+          <div className="relative w-full max-w-md rounded-xl bg-white dark:bg-[#0D1829] border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1324]">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-white dark:bg-secondary border border-border dark:border-zinc-700 flex items-center justify-center shadow-sm">
+                <div className="w-9 h-9 rounded-lg bg-white dark:bg-[#13223D] border border-slate-200 dark:border-slate-700 flex items-center justify-center">
                   {getNotifIcon(selectedNotification.type)}
                 </div>
                 <div>
-                  <h3 className="font-bold text-foreground text-lg leading-tight">
+                  <h3 className="font-semibold text-[#0A192F] dark:text-slate-50 text-sm leading-tight">
                     Notification
                   </h3>
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-widest mt-0.5">
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
                     {new Date(selectedNotification.createdAt).toLocaleString(
                       undefined,
                       {
@@ -596,28 +634,29 @@ export function Sidebar({
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedNotification(null)}
-                className="p-2 rounded-xl hover:bg-secondary dark:hover:bg-secondary transition-colors"
+                aria-label="Close notification"
+                className="p-1.5 rounded-md hover:bg-slate-200/70 dark:hover:bg-[#13223D] transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5 text-muted-foreground" />
+                <X className="w-4 h-4 text-slate-500" />
               </button>
             </div>
 
-            {/* Body */}
-            <div className="p-6">
-              <h4 className="text-xl font-bold text-foreground mb-3">
+            <div className="p-5">
+              <h4 className="text-base font-semibold text-[#0A192F] dark:text-slate-50 mb-2">
                 {selectedNotification.title}
               </h4>
-              <p className="text-muted-foreground leading-relaxed text-sm sm:text-base whitespace-pre-wrap">
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-sm whitespace-pre-wrap">
                 {selectedNotification.message}
               </p>
             </div>
 
-            {/* Footer */}
-            <div className="p-6 bg-secondary/50 dark:bg-card/50 border-t border-border flex justify-end gap-3">
+            <div className="px-5 py-3.5 bg-slate-50/80 dark:bg-[#0A1324] border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2.5">
               <button
+                type="button"
                 onClick={() => setSelectedNotification(null)}
-                className="px-6 py-2.5 rounded-xl bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700 font-bold text-sm shadow-sm hover:bg-zinc-50 dark:hover:bg-zinc-700 active:scale-95 transition-all"
+                className="h-9 px-3.5 rounded-lg bg-white dark:bg-[#0D1829] text-[#0A192F] dark:text-slate-200 border border-slate-200 dark:border-slate-800 font-medium text-sm hover:bg-slate-50 dark:hover:bg-[#13223D] transition-colors cursor-pointer"
               >
                 Close
               </button>
@@ -625,22 +664,24 @@ export function Sidebar({
                 selectedNotification.type === "PAYMENT_APPROVED" ||
                 selectedNotification.type === "PAYMENT_REJECTED") && (
                 <button
+                  type="button"
                   onClick={() => {
                     onViewChange("payments");
                     setSelectedNotification(null);
                   }}
-                  className="px-6 py-2.5 rounded-xl bg-primary text-white font-bold text-sm shadow-sm hover:opacity-90 active:scale-95 transition-all"
+                  className="h-9 px-3.5 rounded-lg bg-[#0A192F] hover:bg-[#112240] dark:bg-[#0066FF] dark:hover:bg-[#1A75FF] text-white font-medium text-sm transition-colors cursor-pointer"
                 >
                   Go to Payments
                 </button>
               )}
               {selectedNotification.type === "MAINTENANCE_CREATED" && (
                 <button
+                  type="button"
                   onClick={() => {
                     onViewChange("maintenance");
                     setSelectedNotification(null);
                   }}
-                  className="px-6 py-2.5 rounded-xl bg-primary text-white font-bold text-sm shadow-sm hover:opacity-90 active:scale-95 transition-all"
+                  className="h-9 px-3.5 rounded-lg bg-[#0A192F] hover:bg-[#112240] dark:bg-[#0066FF] dark:hover:bg-[#1A75FF] text-white font-medium text-sm transition-colors cursor-pointer"
                 >
                   View Maintenance
                 </button>
@@ -652,42 +693,44 @@ export function Sidebar({
 
       {/* Logout Confirmation Modal */}
       {isLogoutModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6"
+        >
           <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+            className="absolute inset-0 bg-[#060B19]/65 backdrop-blur-[2px] transition-opacity"
             onClick={() => setIsLogoutModalOpen(false)}
           />
-          <div className="relative w-full max-w-sm rounded-3xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            {/* Header */}
-            <div className="flex flex-col items-center justify-center pt-8 pb-4">
-              <div className="w-16 h-16 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center mb-4">
-                <LogOut className="w-8 h-8 text-red-500" />
+          <div className="relative w-full max-w-sm rounded-xl bg-white dark:bg-[#0D1829] border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-6 text-center">
+              <div className="w-11 h-11 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-900/60 flex items-center justify-center mx-auto mb-4">
+                <LogOut className="w-5 h-5 text-rose-600 dark:text-rose-400" />
               </div>
-              <h3 className="font-bold text-foreground text-xl">Sign Out</h3>
-            </div>
-
-            {/* Body */}
-            <div className="px-6 pb-6 text-center">
-              <p className="text-muted-foreground text-sm">
+              <h3 className="font-semibold text-[#0A192F] dark:text-slate-50 text-base">
+                Sign Out
+              </h3>
+              <p className="text-slate-500 dark:text-slate-400 text-sm mt-1.5">
                 Are you sure you want to sign out? You will need to log back in
                 to access your dashboard.
               </p>
             </div>
 
-            {/* Footer */}
-            <div className="p-4 bg-secondary/50 dark:bg-card/50 border-t border-border flex gap-3">
+            <div className="px-5 py-3.5 bg-slate-50/80 dark:bg-[#0A1324] border-t border-slate-200 dark:border-slate-800 flex gap-2.5">
               <button
+                type="button"
                 onClick={() => setIsLogoutModalOpen(false)}
-                className="flex-1 py-2.5 rounded-xl bg-white dark:bg-secondary text-foreground border border-border dark:border-zinc-700 font-bold text-sm shadow-sm hover:bg-secondary/50 dark:hover:bg-zinc-700 active:scale-[0.98] transition-all"
+                className="flex-1 h-9 rounded-lg bg-white dark:bg-[#0D1829] text-[#0A192F] dark:text-slate-200 border border-slate-200 dark:border-slate-800 font-medium text-sm hover:bg-slate-50 dark:hover:bg-[#13223D] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => {
                   setIsLogoutModalOpen(false);
                   onLogout();
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-red-500 text-white font-bold text-sm shadow-sm hover:bg-red-600 active:scale-[0.98] transition-all"
+                className="flex-1 h-9 rounded-lg bg-rose-600 text-white font-medium text-sm hover:bg-rose-700 transition-colors cursor-pointer"
               >
                 Sign Out
               </button>
@@ -704,11 +747,11 @@ export function Sidebar({
           background: transparent;
         }
         .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: #e4e4e7;
+          background: #cbd5e1;
           border-radius: 10px;
         }
         .dark .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: #27272a;
+          background: #1e293b;
         }
       `}</style>
     </>

@@ -62,8 +62,29 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/:path*",
+        source: "/((?!api/documents/proxy).*)",
         headers: securityHeaders,
+      },
+      {
+        source: "/api/documents/proxy",
+        headers: [
+          {
+            key: "X-Frame-Options",
+            value: "SAMEORIGIN",
+          },
+          {
+            key: "Content-Security-Policy",
+            value: "default-src 'none'; script-src 'none'; object-src 'self'; style-src 'none'; frame-ancestors 'self'",
+          },
+          {
+            key: "X-Content-Type-Options",
+            value: "nosniff",
+          },
+          {
+            key: "Referrer-Policy",
+            value: "no-referrer",
+          },
+        ],
       },
     ];
   },

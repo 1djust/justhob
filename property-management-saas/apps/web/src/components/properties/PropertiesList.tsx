@@ -176,11 +176,13 @@ export function PropertiesList({
   onPropertiesLoaded,
   isPropertyManager = true,
   plan,
+  canManageBilling = true,
 }: {
   workspaceId: string;
   onPropertiesLoaded?: (props: Property[]) => void;
   isPropertyManager?: boolean;
   plan?: string;
+  canManageBilling?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = React.useState(false);
@@ -360,6 +362,7 @@ export function PropertiesList({
                   workspaceId={workspaceId}
                   type="properties"
                   plan={plan}
+                  canManageBilling={canManageBilling}
                 />
                 <button
                   onClick={() => setShowForm(!showForm)}

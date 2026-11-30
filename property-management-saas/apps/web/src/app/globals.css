@@ -2,6 +2,10 @@
 
 @custom-variant dark (&:is(.dark *));
 @theme {
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-cobalt: var(--brand-cobalt);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
@@ -21,38 +25,42 @@
 
 @layer base {
   :root {
-    --background: #ffffff;
-    --foreground: #0A192F; /* Deep Navy for text */
-    --border: #E2E8F0; /* Soft slate border */
+    --brand-navy: #0A192F;
+    --brand-cobalt: #0066FF;
+    --background: #F8FAFC;
+    --foreground: #0A192F;
+    --border: #E2E8F0;
     --input: #E2E8F0;
-    --ring: #0066FF; /* Electric Blue focus ring */
-    --primary: #0066FF; /* Electric Blue primary */
-    --primary-foreground: #ffffff;
-    --card: #ffffff;
+    --ring: #0066FF;
+    --primary: #0A192F;
+    --primary-foreground: #FFFFFF;
+    --card: #FFFFFF;
     --card-foreground: #0A192F;
-    --secondary: #F8FAFC; /* Slate 50 */
-    --secondary-foreground: #0F172A;
-    --muted: #F1F5F9; /* Slate 100 */
-    --muted-foreground: #64748B; /* Slate 500 */
-    --destructive: #EF4444; /* Red 500 */
-    --destructive-foreground: #ffffff;
+    --secondary: #F1F5F9;
+    --secondary-foreground: #0A192F;
+    --muted: #F1F5F9;
+    --muted-foreground: #64748B;
+    --destructive: #DC2626;
+    --destructive-foreground: #FFFFFF;
   }
   .dark {
-    --background: #060B19; /* Ultra dark navy background */
-    --foreground: #F8FAFC;
-    --border: #1E293B; /* Dark slate border */
+    --brand-navy: #0A192F;
+    --brand-cobalt: #3B82F6;
+    --background: #060B19;
+    --foreground: #E2E8F0;
+    --border: #1E293B;
     --input: #1E293B;
-    --ring: #3B82F6; /* Lighter Electric Blue for dark mode focus */
-    --primary: #3B82F6; /* Lighter Electric Blue primary */
-    --primary-foreground: #ffffff;
-    --card: #0F172A; /* Slate 900 */
-    --card-foreground: #F8FAFC;
-    --secondary: #1E293B; /* Slate 800 */
-    --secondary-foreground: #F8FAFC;
-    --muted: #1E293B; /* Slate 800 */
-    --muted-foreground: #94A3B8; /* Slate 400 */
-    --destructive: #7F1D1D; /* Red 900 */
-    --destructive-foreground: #F8FAFC;
+    --ring: #3B82F6;
+    --primary: #0066FF;
+    --primary-foreground: #FFFFFF;
+    --card: #0D1829;
+    --card-foreground: #F1F5F9;
+    --secondary: #13223D;
+    --secondary-foreground: #F1F5F9;
+    --muted: #111D33;
+    --muted-foreground: #94A3B8;
+    --destructive: #DC2626;
+    --destructive-foreground: #FFFFFF;
   }
 }
 
@@ -64,16 +72,26 @@
     background-color: var(--background);
     color: var(--foreground);
   }
-  
-  /* Premium Micro-interactions */
+
+  /* Precision Micro-interactions */
   button, a {
     transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, transform, box-shadow;
-    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-    transition-duration: 200ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-duration: 150ms;
   }
-  
-  /* Subtle depth for inputs and placeholder on focus */
-  input:focus, textarea:focus {
-    box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+
+  /* Crisp ledger focus ring for form controls */
+  input:focus-visible, textarea:focus-visible, select:focus-visible {
+    outline: none;
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 14%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

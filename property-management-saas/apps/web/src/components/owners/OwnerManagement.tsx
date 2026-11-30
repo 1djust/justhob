@@ -6,10 +6,8 @@ import {
   Trash2,
   Building2,
   Mail,
-  Wallet,
   CheckCircle2,
   AlertCircle,
-  ShieldCheck,
   CreditCard,
   ChevronRight,
   Search,
@@ -17,53 +15,64 @@ import {
   Banknote,
   Landmark,
   X,
-  Edit,
   Send,
+  Settings2,
 } from "lucide-react";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../shared/Button";
-
-const NIGERIAN_BANKS = [
-  { code: "044", name: "Access Bank" },
-  { code: "058", name: "Guaranty Trust Bank (GTB)" },
-  { code: "033", name: "United Bank for Africa (UBA)" },
-  { code: "032", name: "Union Bank" },
-  { code: "057", name: "Zenith Bank" },
-  { code: "214", name: "First City Monument Bank (FCMB)" },
-  { code: "011", name: "First Bank of Nigeria" },
-  { code: "215", name: "Unity Bank" },
-  { code: "232", name: "Sterling Bank" },
-  { code: "050", name: "Ecobank Nigeria" },
-  { code: "030", name: "Heritage Bank" },
-  { code: "082", name: "Keystone Bank" },
-  { code: "076", name: "Polaris Bank" },
-  { code: "221", name: "Stanbic IBTC Bank" },
-  { code: "212", name: "Wema Bank" },
-  { code: "035", name: "ALAT by WEMA" },
-  { code: "068", name: "Standard Chartered Bank" },
-  { code: "999992", name: "OPay (PayCom)" },
-  { code: "50515", name: "Moniepoint Microfinance Bank" },
-  { code: "999991", name: "PalmPay" },
-  { code: "50211", name: "Kuda Microfinance Bank" },
-  { code: "565", name: "Carbon" },
-  { code: "090110", name: "VFD Microfinance Bank" },
-  { code: "51318", name: "FairMoney Microfinance Bank" },
-];
+import {
+  NIGERIAN_BANKS,
+  normalizeBankCode,
+  resolveBankName,
+} from "@/lib/nigerian-banks";
 
 interface OwnerManagementProps {
   workspaceId: string;
+}
+
+interface PendingBankChange {
+  id: string;
+  proposedBankCode: string;
+  proposedAccountNumber: string;
+  proposedAccountName: string;
+  reason?: string | null;
+  createdAt: string;
+}
+
+interface BankChangeHistoryItem {
+  id: string;
+  proposedBankCode: string;
+  proposedAccountNumber: string;
+  proposedAccountName: string;
+  reason?: string | null;
+  status: string;
+  rejectionReason?: string | null;
+  createdAt: string;
+  respondedAt?: string | null;
+}
+
+interface OwnerPropertySummary {
+  id: string;
+  name: string;
+  address?: string;
+  unitInfo?: string;
 }
 
 interface Owner {
   id: string;
   name: string;
   email: string;
+  address?: string | null;
+  occupation?: string | null;
   payoutStrategy: string;
   accountName?: string;
   accountNumber?: string;
   bankCode?: string;
+  assignedProperties?: OwnerPropertySummary[];
+  pendingBankChange?: PendingBankChange | null;
+  bankChangeHistory?: BankChangeHistoryItem[];
   status?: "PENDING" | "ACTIVE";
   inviteAccepted?: boolean;
 }
@@ -73,10 +82,6 @@ export function OwnerManagement({ workspaceId }: OwnerManagementProps) {
   const [showForm, setShowForm] = React.useState(false);
   const [ownerToDelete, setOwnerToDelete] = React.useState<Owner | null>(null);
   const [editingOwner, setEditingOwner] = React.useState<Owner | null>(null);
-  const payoutStrategyLabels: Record<string, string> = {
-    DIRECT_TO_LANDLORD: "Landlord Receives Directly",
-    MANAGER_COLLECTS: "Manager Collects First",
-  };
 
   const { data: owners = [], isLoading: loading } = useQuery<Owner[]>({
     queryKey: ["owners", workspaceId],
@@ -156,6 +161,25 @@ export function OwnerManagement({ workspaceId }: OwnerManagementProps) {
     },
     onSettled: () => {
       setResendingOwnerId(null);
+    },
+  });
+
+  const cancelBankChangeMutation = useMutation({
+    mutationFn: async (requestId: string) => {
+      await apiFetch(
+        `${API_BASE_URL}/api/workspaces/${workspaceId}/bank-change-requests/${requestId}/cancel`,
+        {
+          method: "POST",
+          credentials: "include",
+        },
+      );
+    },
+    onSuccess: () => {
+      toast.success("Pending bank account change request cancelled.");
+      queryClient.invalidateQueries({ queryKey: ["owners", workspaceId] });
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "Failed to cancel change request");
     },
   });
 
@@ -241,10 +265,7 @@ export function OwnerManagement({ workspaceId }: OwnerManagementProps) {
                     Status
                   </th>
                   <th className="text-left py-6 px-8 font-bold text-[10px] uppercase tracking-widest text-zinc-400">
-                    Payout Strategy
-                  </th>
-                  <th className="text-left py-6 px-8 font-bold text-[10px] uppercase tracking-widest text-zinc-400">
-                    Bank Settlement
+                    Rent Payment Bank
                   </th>
                   <th className="text-right py-6 px-8 font-bold text-[10px] uppercase tracking-widest text-zinc-400">
                     Action
@@ -286,23 +307,7 @@ export function OwnerManagement({ workspaceId }: OwnerManagementProps) {
                       )}
                     </td>
                     <td className="py-6 px-8">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest border ${
-                          o.payoutStrategy === "DIRECT_TO_LANDLORD"
-                            ? "bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50"
-                            : "bg-amber-50 text-amber-600 border-amber-100 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50"
-                        }`}
-                      >
-                        {o.payoutStrategy === "DIRECT_TO_LANDLORD" ? (
-                          <ShieldCheck className="w-3 h-3" />
-                        ) : (
-                          <Wallet className="w-3 h-3" />
-                        )}
-                        {payoutStrategyLabels[o.payoutStrategy] || "NOT SET"}
-                      </span>
-                    </td>
-                    <td className="py-6 px-8">
-                      <div className="flex flex-col gap-1">
+                      <div className="flex flex-col gap-1.5">
                         <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
                           <CreditCard className="w-3.5 h-3.5 text-zinc-400" />
                           {o.accountName || "—"}
@@ -312,6 +317,25 @@ export function OwnerManagement({ workspaceId }: OwnerManagementProps) {
                             ? `${NIGERIAN_BANKS.find((b) => b.code === o.bankCode)?.name || "Bank"} • NUBAN: ${o.accountNumber}`
                             : "Account Pending"}
                         </span>
+                        {o.pendingBankChange && (
+                          <div className="mt-1 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50">
+                            <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                              Pending Landlord Approval → {NIGERIAN_BANKS.find((b) => b.code === o.pendingBankChange?.proposedBankCode)?.name || o.pendingBankChange.proposedBankCode} · {o.pendingBankChange.proposedAccountNumber}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                cancelBankChangeMutation.mutate(
+                                  o.pendingBankChange!.id,
+                                )
+                              }
+                              disabled={cancelBankChangeMutation.isPending}
+                              className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </td>
                     <td className="py-6 px-8 text-right">
@@ -345,13 +369,14 @@ export function OwnerManagement({ workspaceId }: OwnerManagementProps) {
                           </Button>
                         )}
                         <Button
-                          variant="ghost"
-                          size="icon"
+                          variant="outline"
+                          size="sm"
                           onClick={() => setEditingOwner(o)}
-                          className="hover:text-primary hover:bg-primary/5 text-zinc-400"
-                          title="Edit Landlord Profile"
+                          className="h-8 text-xs font-semibold gap-1.5"
+                          title={`Manage ${o.name} settings`}
                         >
-                          <Edit className="w-4 h-4" />
+                          <Settings2 className="w-3.5 h-3.5" />
+                          Settings
                         </Button>
                         <Button
                           variant="ghost"
@@ -387,7 +412,7 @@ function AddOwnerForm({
     name: "",
     email: "",
     password: "",
-    payoutStrategy: "DIRECT_TO_LANDLORD",
+    payoutStrategy: "MANAGER_COLLECTS",
     bankCode: "",
     accountNumber: "",
     accountName: "",
@@ -542,34 +567,12 @@ function AddOwnerForm({
               <div className="flex items-center gap-3">
                 <div className="h-[1px] flex-1 bg-zinc-100 dark:border-zinc-800" />
                 <span className="text-[10px] font-black text-zinc-300 uppercase tracking-[0.3em]">
-                  Settlement Configuration
+                  Rent Payment Bank Account
                 </span>
                 <div className="h-[1px] flex-1 bg-zinc-100 dark:border-zinc-800" />
               </div>
 
               <div className="grid gap-8 md:grid-cols-2">
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1">
-                    Payout Protocol
-                  </label>
-                  <select
-                    value={formData.payoutStrategy}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        payoutStrategy: e.target.value,
-                      })
-                    }
-                    className="w-full px-4 py-3.5 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-zinc-50/50 dark:bg-zinc-900/30 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-200 transition-all font-bold appearance-none cursor-pointer"
-                  >
-                    <option value="DIRECT_TO_LANDLORD">
-                      LANDLORD RECEIVES DIRECTLY (Tenant transfers to Landlord)
-                    </option>
-                    <option value="MANAGER_COLLECTS">
-                      MANAGER COLLECTS FIRST (Tenant transfers to Manager)
-                    </option>
-                  </select>
-                </div>
                 <div className="space-y-2">
                   <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1">
                     Receiving Financial Institution
@@ -610,7 +613,7 @@ function AddOwnerForm({
                     placeholder="0000000000"
                   />
                 </div>
-                <div className="space-y-2">
+                <div className="md:col-span-2 space-y-2">
                   <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1">
                     Account Holder Name (Legal)
                   </label>
@@ -628,9 +631,7 @@ function AddOwnerForm({
               <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-100 dark:border-zinc-800 flex items-start gap-3">
                 <Banknote className="w-4 h-4 text-zinc-400 mt-0.5" />
                 <p className="text-[11px] font-medium text-zinc-500 leading-relaxed">
-                  {formData.payoutStrategy === "DIRECT_TO_LANDLORD"
-                    ? "FUNDS PROTOCOL: Tenant pays to Landlord's account, sends proof to you, and you verify receipt in the system."
-                    : "FUNDS PROTOCOL: Tenant pays to your account, sends proof, and you manually disburse to the Landlord later."}
+                  Tenants assigned to this landlord&apos;s properties will pay rent into this account. Initial setup applies immediately; future changes require the landlord&apos;s approval.
                 </p>
               </div>
             </div>
@@ -749,36 +750,83 @@ function EditOwnerModal({
   onClose,
   onSuccess,
 }: EditOwnerModalProps) {
-  const [payoutStrategy, setPayoutStrategy] = React.useState(
-    owner.payoutStrategy || "DIRECT_TO_LANDLORD",
+  const hasExistingBank = Boolean(
+    owner.accountNumber && owner.accountNumber.trim().length > 0,
   );
-  const [bankCode, setBankCode] = React.useState(owner.bankCode || "");
+  const [name, setName] = React.useState(owner.name || "");
+  const [address, setAddress] = React.useState(owner.address || "");
+  const [occupation, setOccupation] = React.useState(owner.occupation || "");
+  const [bankCode, setBankCode] = React.useState(
+    normalizeBankCode(owner.bankCode),
+  );
   const [accountNumber, setAccountNumber] = React.useState(
     owner.accountNumber || "",
   );
   const [accountName, setAccountName] = React.useState(owner.accountName || "");
+  const [reason, setReason] = React.useState("");
   const [isSaving, setIsSaving] = React.useState(false);
+  const [isCancelling, setIsCancelling] = React.useState(false);
+  const [localPendingChange, setLocalPendingChange] = React.useState(
+    owner.pendingBankChange || null,
+  );
+  const queryClient = useQueryClient();
+
+  const handleCancelPending = async () => {
+    if (!localPendingChange) return;
+    setIsCancelling(true);
+    try {
+      await apiFetch(
+        `${API_BASE_URL}/api/workspaces/${workspaceId}/bank-change-requests/${localPendingChange.id}/cancel`,
+        {
+          method: "POST",
+          credentials: "include",
+        },
+      );
+      setLocalPendingChange(null);
+      queryClient.invalidateQueries({ queryKey: ["owners", workspaceId] });
+      toast.success("Pending bank account change request cancelled.");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to cancel change request",
+      );
+    } finally {
+      setIsCancelling(false);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
 
     try {
-      await apiFetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/api/workspaces/${workspaceId}/owners/${owner.id}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            payoutStrategy,
+            name: name.trim() || undefined,
+            address: address.trim() || null,
+            occupation: occupation.trim() || null,
+            payoutStrategy: "MANAGER_COLLECTS",
             bankCode: bankCode || null,
             accountNumber: accountNumber || null,
             accountName: accountName || null,
+            reason: reason.trim() || null,
           }),
           credentials: "include",
         },
       );
-      toast.success("Landlord settings updated successfully!");
+      if (res?.requiresApproval) {
+        toast.info(
+          res.message ||
+            "Bank change request sent to this landlord for approval. Current account remains active until approved.",
+        );
+      } else {
+        toast.success(
+          res?.message || "Landlord settings updated successfully!",
+        );
+      }
       onSuccess();
     } catch (err: unknown) {
       toast.error(
@@ -793,27 +841,29 @@ function EditOwnerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060B19]/65 backdrop-blur-sm animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
-        className="relative bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] shadow-2xl max-w-md w-full overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-300"
+        className="relative bg-white dark:bg-[#0D1829] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-6 border-b border-zinc-100 dark:border-zinc-900 flex justify-between items-center bg-zinc-50/50 dark:bg-zinc-900/10">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50/80 dark:bg-[#081021]">
           <div>
-            <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-              Landlord Settings
+            <h3 className="text-base font-bold text-[#0A192F] dark:text-slate-50">
+              Landlord Settings — {owner.name}
             </h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Configure settlement and bank account details
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Changes here apply strictly to {owner.name} and their assigned
+              properties.
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-xl text-zinc-400 transition-colors"
+            className="p-2 hover:bg-slate-200/60 dark:hover:bg-[#13223D] rounded-lg text-slate-400 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -821,110 +871,275 @@ function EditOwnerModal({
           onSubmit={handleSave}
           className="flex-1 overflow-y-auto p-6 space-y-6"
         >
-          <div className="bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/60 dark:border-zinc-800 p-4 rounded-2xl space-y-3">
-            <h4 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">
-              Profile Information
+          {/* Section 1: Profile Details */}
+          <div className="space-y-3">
+            <h4 className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              Profile &amp; Contact Details
             </h4>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center font-bold text-sm text-zinc-800 dark:text-zinc-200">
-                {owner.name.charAt(0).toUpperCase()}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Full Name
+                </label>
+                <input
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50/60 dark:bg-[#081021] text-sm font-semibold text-[#0A192F] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0066FF]"
+                />
               </div>
-              <div>
-                <p className="font-bold text-sm text-zinc-900 dark:text-white">
-                  {owner.name}
-                </p>
-                <p className="text-xs text-zinc-500 font-medium">
-                  {owner.email}
-                </p>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Email Address
+                </label>
+                <input
+                  disabled
+                  value={owner.email}
+                  className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-100 dark:bg-[#060B19] text-sm font-medium text-slate-500 dark:text-slate-400 cursor-not-allowed"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  House Address
+                </label>
+                <input
+                  placeholder="Optional residential/office address"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50/60 dark:bg-[#081021] text-sm font-medium text-[#0A192F] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0066FF]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Occupation
+                </label>
+                <input
+                  placeholder="Optional occupation"
+                  value={occupation}
+                  onChange={(e) => setOccupation(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50/60 dark:bg-[#081021] text-sm font-medium text-[#0A192F] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0066FF]"
+                />
               </div>
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1">
-              Payout Strategy
-            </label>
-            <select
-              value={payoutStrategy}
-              onChange={(e) => setPayoutStrategy(e.target.value)}
-              className="w-full px-4 py-3.5 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-zinc-50 dark:bg-zinc-950 text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/10 transition-all cursor-pointer"
-            >
-              <option value="DIRECT_TO_LANDLORD">
-                Direct to Landlord (Automated Settlement)
-              </option>
-              <option value="MANAGER_COLLECTS">
-                Manager Collects First (Manual Payout)
-              </option>
-            </select>
-          </div>
-
-          <div className="space-y-4 pt-2 border-t border-zinc-150 dark:border-zinc-900">
-            <h4 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1">
-              Bank Details (For Direct Settlement)
+          {/* Section 2: Rent Payment Bank Account */}
+          <div className="space-y-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+            <h4 className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              Rent Payment Bank Account ({owner.name})
             </h4>
 
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 ml-1">
-                Settlement Bank
-              </label>
-              <select
-                value={bankCode}
-                onChange={(e) => setBankCode(e.target.value)}
-                className="w-full px-4 py-3.5 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-zinc-50 dark:bg-zinc-950 text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/10 transition-all cursor-pointer"
-              >
-                <option value="">Select Settlement Bank</option>
-                {NIGERIAN_BANKS.map((bank) => (
-                  <option key={bank.code} value={bank.code}>
-                    {bank.name}
-                  </option>
-                ))}
-              </select>
+            {hasExistingBank && (
+              <div className="p-3 rounded-lg bg-[#EFF6FF]/80 dark:bg-[#0066FF]/10 border border-[#BFDBFE] dark:border-[#3B82F6]/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-semibold text-[#0052CC] dark:text-[#60A5FA] block">
+                    Current Active Account (Shown to Tenants)
+                  </span>
+                  <span className="font-mono font-bold text-[#0A192F] dark:text-slate-100">
+                    {owner.accountNumber}
+                  </span>{" "}
+                  <span className="text-slate-600 dark:text-slate-300">
+                    · {resolveBankName(owner.bankCode)} ·{" "}
+                    {owner.accountName || "—"}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {localPendingChange && (
+              <div className="p-3.5 rounded-lg bg-amber-50/90 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-bold text-amber-800 dark:text-amber-300 block">
+                    Pending Approval from {owner.name}
+                  </span>
+                  <span className="text-slate-700 dark:text-slate-200">
+                    Proposed:{" "}
+                    <strong className="font-mono">
+                      {localPendingChange.proposedAccountNumber}
+                    </strong>{" "}
+                    · {resolveBankName(localPendingChange.proposedBankCode)} (
+                    {localPendingChange.proposedAccountName})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCancelPending}
+                  disabled={isCancelling}
+                  className="px-2.5 py-1 rounded-md border border-rose-200 dark:border-rose-800 bg-white dark:bg-[#0D1829] text-rose-600 dark:text-rose-400 font-semibold hover:bg-rose-50 transition-colors shrink-0 cursor-pointer"
+                >
+                  {isCancelling ? "Cancelling..." : "Cancel Request"}
+                </button>
+              </div>
+            )}
+
+            {hasExistingBank && (
+              <div className="p-3 rounded-lg bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/50 text-[11px] font-medium text-amber-800 dark:text-amber-300 leading-relaxed">
+                Changing {owner.name}&apos;s existing bank account sends an
+                approval request strictly to {owner.name}. The current account
+                stays active until {owner.name} approves.
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Settlement Bank
+                </label>
+                <select
+                  value={bankCode}
+                  onChange={(e) => setBankCode(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50/60 dark:bg-[#081021] text-sm font-semibold text-[#0A192F] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0066FF] cursor-pointer"
+                >
+                  <option value="">Select Settlement Bank</option>
+                  {NIGERIAN_BANKS.map((bank) => (
+                    <option key={bank.code} value={bank.code}>
+                      {bank.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Account Number (NUBAN)
+                </label>
+                <input
+                  maxLength={10}
+                  placeholder="10-digit Account Number"
+                  value={accountNumber}
+                  onChange={(e) => {
+                    const cleaned = e.target.value.replace(/\D/g, "");
+                    setAccountNumber(cleaned);
+                  }}
+                  className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50/60 dark:bg-[#081021] font-mono text-sm font-semibold text-[#0A192F] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0066FF]"
+                />
+              </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 ml-1">
-                Account Number (NUBAN)
-              </label>
-              <input
-                maxLength={10}
-                placeholder="10-digit Account Number"
-                value={accountNumber}
-                onChange={(e) => {
-                  const cleaned = e.target.value.replace(/\D/g, "");
-                  setAccountNumber(cleaned);
-                }}
-                className="w-full px-4 py-3.5 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-zinc-50 dark:bg-zinc-950 text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/10 transition-all"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 ml-1">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 Account Name
               </label>
               <input
                 placeholder="Beneficiary Account Name"
                 value={accountName}
                 onChange={(e) => setAccountName(e.target.value)}
-                className="w-full px-4 py-3.5 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-zinc-50 dark:bg-zinc-950 text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/10 transition-all"
+                className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50/60 dark:bg-[#081021] text-sm font-semibold text-[#0A192F] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0066FF]"
               />
             </div>
+
+            {hasExistingBank && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Reason for Change (Optional — sent to {owner.name})
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="e.g. Switching collection account as discussed"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50/60 dark:bg-[#081021] text-sm font-medium text-[#0A192F] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0066FF] resize-none"
+                />
+              </div>
+            )}
           </div>
 
-          <div className="pt-4 flex justify-end gap-3 border-t border-zinc-150 dark:border-zinc-900">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 text-xs font-bold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-xl transition-colors cursor-pointer"
-            >
+          {/* Section 3: Assigned Properties */}
+          <div className="space-y-2.5 pt-4 border-t border-slate-200 dark:border-slate-800">
+            <h4 className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              Assigned Properties ({owner.assignedProperties?.length ?? 0})
+            </h4>
+            {owner.assignedProperties && owner.assignedProperties.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {owner.assignedProperties.map((prop) => (
+                  <div
+                    key={prop.id}
+                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-[#081021] text-xs"
+                  >
+                    <p className="font-semibold text-[#0A192F] dark:text-slate-100 truncate">
+                      {prop.name}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {prop.unitInfo || prop.address || "Assigned"}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                No properties assigned to this landlord yet.
+              </p>
+            )}
+          </div>
+
+          {/* Section 4: Recent Bank Change History */}
+          {owner.bankChangeHistory && owner.bankChangeHistory.length > 0 && (
+            <div className="space-y-2.5 pt-4 border-t border-slate-200 dark:border-slate-800">
+              <h4 className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                Bank Change History
+              </h4>
+              <div className="space-y-2">
+                {owner.bankChangeHistory.slice(0, 5).map((item) => {
+                  const statusClass =
+                    item.status === "APPROVED"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800/60"
+                      : item.status === "REJECTED"
+                        ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800/60"
+                        : item.status === "PENDING"
+                          ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60"
+                          : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#13223D] dark:text-slate-400 dark:border-slate-700";
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#081021] flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-[#0A192F] dark:text-slate-100 truncate">
+                          {resolveBankName(item.proposedBankCode)} ·{" "}
+                          <span className="font-mono">
+                            {item.proposedAccountNumber}
+                          </span>{" "}
+                          ({item.proposedAccountName})
+                        </p>
+                        {item.rejectionReason && (
+                          <p className="text-[11px] text-rose-600 dark:text-rose-400 truncate mt-0.5">
+                            Reason: {item.rejectionReason}
+                          </p>
+                        )}
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase shrink-0 ${statusClass}`}
+                      >
+                        {item.status}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="pt-4 flex justify-end gap-3 border-t border-slate-200 dark:border-slate-800">
+            <Button type="button" variant="outline" size="sm" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              disabled={isSaving}
+            </Button>
+            <Button
               type="submit"
-              className="px-5 py-2.5 bg-primary text-white rounded-xl text-xs font-bold shadow-md hover:scale-[1.02] active:scale-98 transition-all disabled:opacity-50 cursor-pointer"
+              variant="accent"
+              size="sm"
+              isLoading={isSaving}
+              disabled={isSaving}
             >
-              {isSaving ? "Saving Settings..." : "Save Landlord Details"}
-            </button>
+              {isSaving
+                ? "Submitting..."
+                : hasExistingBank &&
+                    (bankCode !== normalizeBankCode(owner.bankCode) ||
+                      accountNumber !== (owner.accountNumber || "") ||
+                      accountName !== (owner.accountName || ""))
+                  ? "Request Bank Change"
+                  : "Save Landlord Settings"}
+            </Button>
           </div>
         </form>
       </div>

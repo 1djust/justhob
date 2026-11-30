@@ -36,6 +36,8 @@ import {
   FlaskConical,
   Trash2,
   Globe,
+  Upload,
+  ExternalLink,
 } from "lucide-react";
 import { SecurityLogs } from "./SecurityLogs";
 import { AuditTrail } from "./AuditTrail";
@@ -3893,7 +3895,13 @@ interface LegalLeaseRequestAudit {
   tenantAddress: string;
   landlordName: string;
   landlordAddress: string;
+  landlordOccupation?: string | null;
+  managerAddress?: string | null;
+  managerOccupation?: string | null;
+  managerSignatureUrl?: string | null;
+  peculiarClauses?: string | null;
   feeAmount: number;
+  paymentReference?: string | null;
   proofUrl: string;
   status: string;
   rejectionReason: string | null;
@@ -3901,31 +3909,256 @@ interface LegalLeaseRequestAudit {
   updatedAt: string;
   workspace: { id: string; name: string };
   tenant?: { id: string; name: string; email: string | null } | null;
+  requestedBy?: { id: string; name: string | null; email: string } | null;
   lease: {
     id: string;
     startDate: string;
     endDate: string | null;
     yearlyRent: number;
+    status?: string;
+    legalDocUrl?: string | null;
+    executedDocUrl?: string | null;
+    signatureUrl?: string | null;
+    landlordSignatureUrl?: string | null;
+    landlordSignedAt?: string | null;
+    tenantSignedAt?: string | null;
+    managerSignature?: string | null;
+    property?: { id: string; name: string; address: string } | null;
+    unit?: { id: string; unitNumber: string; type: string } | null;
   };
+}
+
+function LegalLeaseDetailsSummary({
+  req,
+}: {
+  req: LegalLeaseRequestAudit;
+}) {
+  const formatLeaseDate = (iso?: string | null) =>
+    iso
+      ? new Date(iso).toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        })
+      : "—";
+
+  return (
+    <div className="text-xs text-muted-foreground space-y-3 bg-muted/30 p-4 rounded-2xl border border-border/60">
+      <div className="space-y-1">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-foreground/70">
+          Property &amp; Rent Terms
+        </p>
+        {req.lease?.property?.name && (
+          <p>
+            <span className="font-bold text-foreground">Property:</span>{" "}
+            {req.lease.property.name}
+            {req.lease.unit?.unitNumber
+              ? ` • Unit ${req.lease.unit.unitNumber}`
+              : ""}
+            {req.lease.unit?.type ? ` (${req.lease.unit.type})` : ""}
+          </p>
+        )}
+        {req.lease?.property?.address && (
+          <p>
+            <span className="font-bold text-foreground">Property Address:</span>{" "}
+            {req.lease.property.address}
+          </p>
+        )}
+        <p>
+          <span className="font-bold text-foreground">Yearly Rent:</span>{" "}
+          ₦{req.lease.yearlyRent.toLocaleString()}
+        </p>
+        <p>
+          <span className="font-bold text-foreground">Rent Start Date:</span>{" "}
+          {formatLeaseDate(req.lease.startDate)}
+        </p>
+        <p>
+          <span className="font-bold text-foreground">Rent End Date:</span>{" "}
+          {req.lease.endDate
+            ? formatLeaseDate(req.lease.endDate)
+            : "Open-ended / Periodic"}
+        </p>
+        <p>
+          <span className="font-bold text-foreground">Drafting Fee Paid:</span>{" "}
+          ₦{req.feeAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+          {req.paymentReference ? ` (Ref: ${req.paymentReference})` : ""}
+        </p>
+      </div>
+
+      <div className="pt-2.5 border-t border-border/60 space-y-1">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-foreground/70">
+          Tenant Details
+        </p>
+        <p>
+          <span className="font-bold text-foreground">Tenant Name:</span>{" "}
+          {req.tenantName}
+        </p>
+        {req.tenant?.email && (
+          <p>
+            <span className="font-bold text-foreground">Tenant Email:</span>{" "}
+            {req.tenant.email}
+          </p>
+        )}
+        <p>
+          <span className="font-bold text-foreground">Tenant Address:</span>{" "}
+          {req.tenantAddress}
+        </p>
+      </div>
+
+      <div className="pt-2.5 border-t border-border/60 space-y-1">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-foreground/70">
+          Landlord Details
+        </p>
+        <p>
+          <span className="font-bold text-foreground">Landlord Name:</span>{" "}
+          {req.landlordName}
+        </p>
+        {req.landlordOccupation && (
+          <p>
+            <span className="font-bold text-foreground">
+              Landlord Occupation:
+            </span>{" "}
+            {req.landlordOccupation}
+          </p>
+        )}
+        <p>
+          <span className="font-bold text-foreground">Landlord Address:</span>{" "}
+          {req.landlordAddress}
+        </p>
+      </div>
+
+      <div className="pt-2.5 border-t border-border/60 space-y-1.5">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-foreground/70">
+          Landlord&apos;s Witness (Property Manager)
+        </p>
+        <p>
+          <span className="font-bold text-foreground">Witness Name:</span>{" "}
+          {req.lease?.managerSignature ||
+            req.requestedBy?.name ||
+            "Property Manager"}
+          {req.requestedBy?.email ? ` (${req.requestedBy.email})` : ""}
+        </p>
+        {req.managerOccupation && (
+          <p>
+            <span className="font-bold text-foreground">
+              Witness Occupation:
+            </span>{" "}
+            {req.managerOccupation}
+          </p>
+        )}
+        {req.managerAddress && (
+          <p>
+            <span className="font-bold text-foreground">Witness Address:</span>{" "}
+            {req.managerAddress}
+          </p>
+        )}
+        {req.managerSignatureUrl && (
+          <div className="space-y-1.5 pt-1">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-foreground">
+                Witness Signature:
+              </span>
+              <a
+                href={sanitizeUrl(req.managerSignatureUrl)}
+                target="_blank"
+                rel="noopener noreferrer"
+                download
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                <ExternalLink className="w-3 h-3" />
+                Download Signature
+              </a>
+            </div>
+            <div className="bg-white border border-border rounded-xl p-2 flex items-center justify-center max-h-28 overflow-hidden">
+              <img
+                src={sanitizeUrl(req.managerSignatureUrl)}
+                alt="Manager witness signature"
+                className="max-h-24 object-contain"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {req.lease?.executedDocUrl && (
+        <div className="pt-2.5 border-t border-border/60 flex items-center justify-between gap-3 bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3">
+          <div>
+            <p className="text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300">
+              Final Executed Agreement (Signed by Landlord &amp; Tenant)
+            </p>
+            <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80">
+              Includes Landlord, Tenant, and Witness signatures.
+            </p>
+          </div>
+          <a
+            href={sanitizeUrl(req.lease.executedDocUrl)}
+            target="_blank"
+            rel="noopener noreferrer"
+            download
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0 transition-colors"
+          >
+            <ExternalLink className="w-3 h-3" />
+            Download Executed PDF
+          </a>
+        </div>
+      )}
+
+      {req.peculiarClauses && (
+        <div className="pt-2.5 border-t border-border/60">
+          <span className="font-bold text-foreground block mb-1">
+            Peculiar Clauses (from Manager):
+          </span>
+          <p className="whitespace-pre-wrap text-foreground/90 leading-relaxed">
+            {req.peculiarClauses}
+          </p>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function LegalLeaseRequestsTab() {
   const [selectedRequest, setSelectedRequest] =
     React.useState<LegalLeaseRequestAudit | null>(null);
-  const [previewProofUrl, setPreviewProofUrl] = React.useState<string | null>(
-    null,
-  );
+  const [detailsRequest, setDetailsRequest] =
+    React.useState<LegalLeaseRequestAudit | null>(null);
+  const [previewDoc, setPreviewDoc] = React.useState<{
+    title: string;
+    url: string;
+  } | null>(null);
   const [actionType, setActionType] = React.useState<
     "verify" | "reject" | null
   >(null);
   const [rejectionReason, setRejectionReason] = React.useState<string>("");
+  const [uploadTargetRequest, setUploadTargetRequest] =
+    React.useState<LegalLeaseRequestAudit | null>(null);
+  const [draftDocUrl, setDraftDocUrl] = React.useState<string>("");
+  const [draftFileName, setDraftFileName] = React.useState<string>("");
+  const [uploadingDraftFile, setUploadingDraftFile] = React.useState(false);
+  const [page, setPage] = React.useState(1);
+  const [statusFilter, setStatusFilter] = React.useState<string>("ALL");
 
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery<{ requests: LegalLeaseRequestAudit[] }>({
-    queryKey: ["super-admin-legal-lease-requests"],
+  const { data, isLoading } = useQuery<{
+    requests: LegalLeaseRequestAudit[];
+    total?: number;
+    page?: number;
+    limit?: number;
+    totalPages?: number;
+  }>({
+    queryKey: ["super-admin-legal-lease-requests", page, statusFilter],
     queryFn: () => {
-      return apiFetch(`${API_BASE_URL}/api/super-admin/legal-lease-requests`);
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: "20",
+      });
+      if (statusFilter !== "ALL") {
+        params.set("status", statusFilter);
+      }
+      return apiFetch(
+        `${API_BASE_URL}/api/super-admin/legal-lease-requests?${params.toString()}`,
+      );
     },
   });
 
@@ -3950,7 +4183,7 @@ function LegalLeaseRequestsTab() {
     onSuccess: (_, variables) => {
       toast.success(
         variables.status === "VERIFIED"
-          ? "Legal lease request verified and activated!"
+          ? "Payment verified! You can now upload the drafted legal agreement."
           : "Legal lease request rejected.",
       );
       queryClient.invalidateQueries({
@@ -3965,7 +4198,97 @@ function LegalLeaseRequestsTab() {
     },
   });
 
+  const uploadDraftMutation = useMutation({
+    mutationFn: async ({
+      id,
+      legalDocUrl,
+    }: {
+      id: string;
+      legalDocUrl: string;
+    }) => {
+      return apiFetch(
+        `${API_BASE_URL}/api/super-admin/legal-lease-requests/${id}/upload-document`,
+        {
+          method: "POST",
+          body: JSON.stringify({ legalDocUrl }),
+        },
+      );
+    },
+    onSuccess: () => {
+      toast.success(
+        "Legal agreement uploaded and delivered to the manager for review!",
+      );
+      queryClient.invalidateQueries({
+        queryKey: ["super-admin-legal-lease-requests"],
+      });
+      setUploadTargetRequest(null);
+      setDraftDocUrl("");
+      setDraftFileName("");
+    },
+    onError: (err: unknown) => {
+      toast.error((err as Error).message || "Failed to upload legal agreement");
+    },
+  });
+
+  const notifyIncompleteMutation = useMutation({
+    mutationFn: async () =>
+      apiFetch(`${API_BASE_URL}/api/super-admin/notify-incomplete-profiles`, {
+        method: "POST",
+      }),
+    onSuccess: (res: { notifiedCount?: number; totalFound?: number; message?: string }) => {
+      toast.success(
+        res.message ||
+          `Notified ${res.notifiedCount ?? 0} of ${res.totalFound ?? 0} incomplete profiles.`,
+      );
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "Failed to send profile update reminders");
+    },
+  });
+
+  const handleDraftFileUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingDraftFile(true);
+    try {
+      const res = (await apiFetch(`${API_BASE_URL}/api/uploads/presigned-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileName: file.name,
+          contentType: file.type,
+          bucket: "uploads",
+        }),
+      })) as { signedUrl: string; publicUrl: string };
+
+      const uploadRes = await fetch(res.signedUrl, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+
+      if (!uploadRes.ok) {
+        throw new Error("Failed to upload file to storage");
+      }
+
+      setDraftDocUrl(res.publicUrl);
+      setDraftFileName(file.name);
+      toast.success("Draft file uploaded. Click Deliver to Manager to finish.");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to upload draft document",
+      );
+    } finally {
+      setUploadingDraftFile(false);
+    }
+  };
+
   const requests = data?.requests || [];
+  const totalPages = data?.totalPages ?? 1;
+  const totalRequests = data?.total ?? requests.length;
 
   if (isLoading) {
     return (
@@ -3978,29 +4301,61 @@ function LegalLeaseRequestsTab() {
     );
   }
 
-  if (requests.length === 0) {
-    return (
-      <div className="p-12 text-center bg-card border border-dashed border-border/80 rounded-3xl shadow-sm flex flex-col items-center justify-center gap-3 animate-in fade-in duration-300">
-        <div className="p-3.5 bg-blue-500/10 text-blue-500 rounded-2xl">
-          <FileText className="w-10 h-10" />
-        </div>
-        <div>
-          <h4 className="text-sm font-bold text-foreground">
-            No Legal Lease Requests
-          </h4>
-          <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-            There are currently no legal lease drafting or verification requests
-            submitted by property managers.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      {/* Requests Registry Table */}
-      <div className="border border-border/80 rounded-3xl bg-card overflow-hidden shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground font-medium">
+          Showing {requests.length} of {totalRequests} legal drafting request
+          {totalRequests === 1 ? "" : "s"}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={notifyIncompleteMutation.isPending}
+            onClick={() => notifyIncompleteMutation.mutate()}
+            className="px-3.5 py-2 text-xs font-bold rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-950/50 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            {notifyIncompleteMutation.isPending
+              ? "Sending Reminders..."
+              : "Notify Incomplete Profiles"}
+          </button>
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            className="px-3 py-2 text-xs font-bold rounded-xl border border-border bg-card text-foreground focus:outline-none focus:border-primary cursor-pointer"
+          >
+          <option value="ALL">All Statuses</option>
+          <option value="PENDING">Pending Verification</option>
+          <option value="VERIFIED">Verified (Awaiting Draft)</option>
+          <option value="DELIVERED">Delivered</option>
+          <option value="REJECTED">Rejected</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
+        </div>
+      </div>
+
+      {requests.length === 0 ? (
+        <div className="p-12 text-center bg-card border border-dashed border-border/80 rounded-3xl shadow-sm flex flex-col items-center justify-center gap-3 animate-in fade-in duration-300">
+          <div className="p-3.5 bg-blue-500/10 text-blue-500 rounded-2xl">
+            <FileText className="w-10 h-10" />
+          </div>
+          <div>
+            <h4 className="text-sm font-bold text-foreground">
+              No Legal Lease Requests
+            </h4>
+            <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
+              There are currently no legal lease drafting or verification requests
+              matching this filter.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Requests Registry Table */}
+          <div className="border border-border/80 rounded-3xl bg-card overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
@@ -4038,16 +4393,103 @@ function LegalLeaseRequestsTab() {
                     {new Date(req.createdAt).toLocaleDateString()}
                   </td>
                   <td className="p-4">
-                    <span className="font-bold text-foreground">
-                      {req.workspace?.name}
-                    </span>
+                    <div className="space-y-0.5">
+                      <span className="font-bold text-foreground block">
+                        {req.workspace?.name}
+                      </span>
+                      {req.lease?.property?.name && (
+                        <p className="text-[10px] text-muted-foreground">
+                          {req.lease.property.name}
+                          {req.lease.unit?.unitNumber
+                            ? ` • Unit ${req.lease.unit.unitNumber}`
+                            : ""}
+                          {` • ₦${req.lease.yearlyRent.toLocaleString()}/yr`}
+                        </p>
+                      )}
+                      <p className="text-[10px] text-muted-foreground">
+                        Term:{" "}
+                        {new Date(req.lease.startDate).toLocaleDateString(
+                          "en-GB",
+                          { day: "numeric", month: "short", year: "numeric" },
+                        )}{" "}
+                        →{" "}
+                        {req.lease.endDate
+                          ? new Date(req.lease.endDate).toLocaleDateString(
+                              "en-GB",
+                              { day: "numeric", month: "short", year: "numeric" },
+                            )
+                          : "Open-ended"}
+                      </p>
+                      {req.lease?.executedDocUrl && (
+        <div className="pt-2.5 border-t border-border/60 flex items-center justify-between gap-3 bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3">
+          <div>
+            <p className="text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300">
+              Final Executed Agreement (Signed by Landlord &amp; Tenant)
+            </p>
+            <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80">
+              Includes Landlord, Tenant, and Witness signatures.
+            </p>
+          </div>
+          <a
+            href={sanitizeUrl(req.lease.executedDocUrl)}
+            target="_blank"
+            rel="noopener noreferrer"
+            download
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0 transition-colors"
+          >
+            <ExternalLink className="w-3 h-3" />
+            Download Executed PDF
+          </a>
+        </div>
+      )}
+
+      {req.peculiarClauses && (
+                        <p
+                          className="text-[10px] text-amber-700 dark:text-amber-400 font-medium line-clamp-2"
+                          title={req.peculiarClauses}
+                        >
+                          Clauses: {req.peculiarClauses}
+                        </p>
+                      )}
+                    </div>
                   </td>
                   <td className="p-4">
                     <div className="space-y-0.5">
                       <p className="font-bold">{req.landlordName}</p>
                       <p className="text-[10px] text-muted-foreground">
                         {req.landlordAddress}
+                        {req.landlordOccupation ? ` • ${req.landlordOccupation}` : ""}
                       </p>
+                      {(req.managerAddress || req.managerOccupation || req.managerSignatureUrl) && (
+                        <div className="pt-1 mt-1 border-t border-border/50 space-y-0.5">
+                          <p className="text-[10px] font-semibold text-foreground/80">
+                            Witness:{" "}
+                            {req.lease?.managerSignature ||
+                              req.requestedBy?.name ||
+                              "Manager"}
+                            {req.managerOccupation ? ` (${req.managerOccupation})` : ""}
+                          </p>
+                          {req.managerAddress && (
+                            <p className="text-[10px] text-muted-foreground">
+                              {req.managerAddress}
+                            </p>
+                          )}
+                          {req.managerSignatureUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewDoc({
+                                  title: "Witness (Manager) Signature",
+                                  url: req.managerSignatureUrl!,
+                                })
+                              }
+                              className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              View Witness Signature
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </td>
                   <td className="p-4">
@@ -4059,10 +4501,17 @@ function LegalLeaseRequestsTab() {
                     </div>
                   </td>
                   <td className="p-4 font-bold text-right">
-                    ₦
-                    {req.feeAmount.toLocaleString(undefined, {
-                      minimumFractionDigits: 2,
-                    })}
+                    <div>
+                      ₦
+                      {req.feeAmount.toLocaleString(undefined, {
+                        minimumFractionDigits: 2,
+                      })}
+                    </div>
+                    {req.paymentReference && (
+                      <p className="text-[10px] font-mono font-normal text-muted-foreground mt-0.5">
+                        Ref: {req.paymentReference}
+                      </p>
+                    )}
                   </td>
                   <td className="p-4">
                     <div className="flex items-center gap-1.5">
@@ -4073,7 +4522,11 @@ function LegalLeaseRequestsTab() {
                             ? "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400"
                             : req.status === "VERIFIED"
                               ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400"
-                              : "bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-400",
+                              : req.status === "DELIVERED"
+                                ? "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-400"
+                                : req.status === "CANCELLED"
+                                  ? "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                                  : "bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-400",
                         )}
                       >
                         {req.status}
@@ -4091,7 +4544,19 @@ function LegalLeaseRequestsTab() {
                   <td className="p-4 text-center">
                     <div className="flex items-center justify-center gap-2">
                       <button
-                        onClick={() => setPreviewProofUrl(req.proofUrl)}
+                        onClick={() => setDetailsRequest(req)}
+                        className="p-1.5 hover:bg-muted rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/20 transition-colors cursor-pointer"
+                        title="View Full Agreement Details"
+                      >
+                        <FileText className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() =>
+                          setPreviewDoc({
+                            title: "Proof of Payment",
+                            url: req.proofUrl,
+                          })
+                        }
                         className="p-1.5 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                         title="View Payment Proof"
                       >
@@ -4121,6 +4586,44 @@ function LegalLeaseRequestsTab() {
                           </button>
                         </>
                       )}
+                      {req.status === "VERIFIED" && (
+                        <button
+                          onClick={() => {
+                            setUploadTargetRequest(req);
+                            setDraftDocUrl("");
+                            setDraftFileName("");
+                          }}
+                          className="p-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-lg text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                          title="Upload Drafted Legal Agreement"
+                        >
+                          <Upload className="w-4 h-4" />
+                        </button>
+                      )}
+                      {req.lease?.executedDocUrl && (
+                        <a
+                          href={sanitizeUrl(req.lease.executedDocUrl)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download
+                          className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg text-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
+                          title="Download Final Executed Agreement (Signed by Landlord & Tenant)"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                        </a>
+                      )}
+                      {req.status === "DELIVERED" &&
+                        req.lease?.legalDocUrl &&
+                        !req.lease?.executedDocUrl && (
+                        <a
+                          href={sanitizeUrl(req.lease.legalDocUrl)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1.5 hover:bg-muted rounded-lg text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
+                          title="View Delivered Legal Agreement"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                        </a>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -4130,23 +4633,63 @@ function LegalLeaseRequestsTab() {
         </div>
       </div>
 
-      {/* Proof Lightbox Modal */}
-      {previewProofUrl && (
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between text-xs pt-2">
+          <span className="text-muted-foreground font-medium">
+            Page {page} of {totalPages}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3.5 py-2 rounded-xl border border-border bg-card font-bold hover:bg-muted disabled:opacity-40 cursor-pointer transition-colors"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="px-3.5 py-2 rounded-xl border border-border bg-card font-bold hover:bg-muted disabled:opacity-40 cursor-pointer transition-colors"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
+        </>
+      )}
+
+      {/* Document / Image Lightbox Modal */}
+      {previewDoc && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="relative max-w-3xl w-full max-h-[85vh] overflow-hidden bg-card border border-border rounded-3xl p-4 shadow-2xl animate-in zoom-in-95 duration-200">
             <button
-              onClick={() => setPreviewProofUrl(null)}
+              onClick={() => setPreviewDoc(null)}
               className="absolute right-4 top-4 p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5 rotate-180" />
             </button>
-            <h3 className="text-sm font-bold mb-4 uppercase tracking-wider">
-              Proof of Payment
-            </h3>
+            <div className="flex items-center justify-between pr-10 mb-4">
+              <h3 className="text-sm font-bold uppercase tracking-wider">
+                {previewDoc.title}
+              </h3>
+              <a
+                href={sanitizeUrl(previewDoc.url)}
+                target="_blank"
+                rel="noopener noreferrer"
+                download
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 text-white text-[11px] font-bold hover:bg-blue-700 transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Open / Download
+              </a>
+            </div>
             <div className="w-full h-[60vh] flex items-center justify-center bg-muted/20 border border-border/60 rounded-2xl overflow-auto">
               <img
-                src={sanitizeUrl(previewProofUrl)}
-                alt="Proof of payment document"
+                src={sanitizeUrl(previewDoc.url)}
+                alt={previewDoc.title}
                 className="max-w-full max-h-full object-contain"
               />
             </div>
@@ -4176,7 +4719,7 @@ function LegalLeaseRequestsTab() {
 
             <p className="text-muted-foreground text-xs mb-6 leading-relaxed">
               {actionType === "verify"
-                ? `Are you sure you want to verify the drafting fee payment of ₦${selectedRequest.feeAmount.toLocaleString()} for tenant "${selectedRequest.tenantName}"? This will activate the lease in PENDING_SIGNATURE status.`
+                ? `Are you sure you want to verify the drafting fee payment of ₦${selectedRequest.feeAmount.toLocaleString()} for tenant "${selectedRequest.tenantName}"? Once verified, you can upload the drafted legal agreement directly here for the tenant to sign.`
                 : `Are you sure you want to reject this request for tenant "${selectedRequest.tenantName}"? The lease status will be marked as REJECTED.`}
             </p>
 
@@ -4234,6 +4777,140 @@ function LegalLeaseRequestsTab() {
                   : verifyMutation.isPending
                     ? "Rejecting..."
                     : "Confirm Reject"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full Agreement Details Modal */}
+      {detailsRequest && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-card border border-border rounded-3xl shadow-2xl p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3 text-foreground">
+                <FileText className="w-5 h-5 text-blue-500 flex-shrink-0" />
+                <div>
+                  <h3 className="text-base font-bold">
+                    Full Agreement &amp; Renting Details
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Workspace: {detailsRequest.workspace.name} • Status:{" "}
+                    {detailsRequest.status}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setDetailsRequest(null)}
+                className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <LegalLeaseDetailsSummary req={detailsRequest} />
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setPreviewDoc({
+                    title: "Proof of Payment",
+                    url: detailsRequest.proofUrl,
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl border border-border bg-card text-xs font-bold hover:bg-muted transition-colors cursor-pointer"
+              >
+                View Payment Proof
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetailsRequest(null)}
+                className="px-4 py-2 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Upload Legal Draft Modal */}
+      {uploadTargetRequest && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-card border border-border rounded-3xl shadow-2xl p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200 space-y-5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3 text-foreground">
+                <Upload className="w-5 h-5 text-blue-500 flex-shrink-0" />
+                <h3 className="text-base font-bold">
+                  Upload Drafted Legal Agreement
+                </h3>
+              </div>
+              <button
+                onClick={() => {
+                  setUploadTargetRequest(null);
+                  setDraftDocUrl("");
+                  setDraftFileName("");
+                }}
+                className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <LegalLeaseDetailsSummary req={uploadTargetRequest} />
+
+            <div className="space-y-2">
+              <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
+                Final Draft Document (PDF, JPG, or PNG)
+              </label>
+              <input
+                type="file"
+                accept=".pdf,image/jpeg,image/png"
+                disabled={uploadingDraftFile || uploadDraftMutation.isPending}
+                onChange={handleDraftFileUpload}
+                className="w-full text-xs file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 file:cursor-pointer cursor-pointer border border-border rounded-xl p-2 bg-muted/20"
+              />
+              {uploadingDraftFile && (
+                <p className="text-[11px] text-blue-600 font-semibold">
+                  Uploading document to secure storage...
+                </p>
+              )}
+              {draftDocUrl && !uploadingDraftFile && (
+                <p className="text-[11px] text-emerald-600 font-semibold truncate">
+                  Ready: {draftFileName || "Uploaded legal draft"}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 text-xs pt-2">
+              <button
+                onClick={() => {
+                  setUploadTargetRequest(null);
+                  setDraftDocUrl("");
+                  setDraftFileName("");
+                }}
+                className="px-4 py-2.5 border border-border hover:bg-muted text-foreground rounded-xl font-bold transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={
+                  !draftDocUrl ||
+                  uploadingDraftFile ||
+                  uploadDraftMutation.isPending
+                }
+                onClick={() =>
+                  uploadDraftMutation.mutate({
+                    id: uploadTargetRequest.id,
+                    legalDocUrl: draftDocUrl,
+                  })
+                }
+                className="px-5 py-2.5 rounded-xl font-bold uppercase tracking-wide bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {uploadDraftMutation.isPending
+                  ? "Delivering..."
+                  : "Deliver to Manager"}
               </button>
             </div>
           </div>

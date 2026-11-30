@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import {
-  CreditCard,
   CheckCircle2,
   Building,
   ThumbsDown,
@@ -22,6 +21,13 @@ interface ReviewPaymentModalProps {
   onComplete: () => void;
 }
 
+function formatMoney(value: number): string {
+  return value.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 export function ReviewPaymentModal({
   payment,
   workspaceId,
@@ -39,6 +45,7 @@ export function ReviewPaymentModal({
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
+
   const pendingTx = payment.transactions?.find(
     (t: PaymentTransaction) => t.status === "PENDING",
   );
@@ -46,14 +53,13 @@ export function ReviewPaymentModal({
     ? pendingTx.amount
     : payment.amount - (payment.amountPaid || 0);
 
-  const [approvedAmountPaid] = React.useState<string>(
-    String(defaultAmount),
-  );
+  const [approvedAmountPaid] = React.useState<string>(String(defaultAmount));
 
   const reviewMutation = useMutation({
     mutationFn: async (status: "PAID" | "REJECTED") => {
-      if (status === "REJECTED" && !rejectionReason.trim())
+      if (status === "REJECTED" && !rejectionReason.trim()) {
         throw new Error("Rejection reason required");
+      }
 
       const numAmount = Number(approvedAmountPaid);
       if (status === "PAID" && (isNaN(numAmount) || numAmount <= 0)) {
@@ -93,119 +99,130 @@ export function ReviewPaymentModal({
   };
   const loading = reviewMutation.isPending;
 
+  const remainingAfterApproval = Math.max(
+    0,
+    payment.amount - ((payment.amountPaid || 0) + Number(approvedAmountPaid)),
+  );
+  const balanceDue = Math.max(0, payment.amount - (payment.amountPaid || 0));
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="review-payment-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060B19]/65 backdrop-blur-[2px] animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
-        className="relative bg-white dark:bg-zinc-950 rounded-[2rem] shadow-2xl max-w-lg w-full overflow-hidden animate-in zoom-in-95 duration-300"
+        className="relative bg-white dark:bg-[#0D1829] rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-6 border-b border-zinc-100 dark:border-zinc-800">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-bold text-zinc-900 dark:text-white">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1324]">
+          <div>
+            <h3
+              id="review-payment-title"
+              className="text-base font-semibold text-[#0A192F] dark:text-slate-50"
+            >
               Review Payment
             </h3>
-            <Button
-              onClick={onClose}
-              className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </Button>
+            <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+              INV-{payment.id.slice(0, 5).toUpperCase()}
+            </p>
           </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            aria-label="Close modal"
+          >
+            <X className="w-4 h-4" />
+          </Button>
         </div>
 
-        {/* Payment Info */}
-        <div className="p-6 space-y-4">
-          <div className="flex items-center gap-4 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900/50">
-            <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-              <CreditCard className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-            </div>
-            <div className="flex-1">
-              <p className="font-bold text-zinc-900 dark:text-white">
-                {payment.lease?.tenant?.name}
-              </p>
-              <p className="text-xs text-zinc-500 flex items-center gap-1">
-                <Building className="w-3 h-3" /> {payment.lease?.property?.name}
-              </p>
-            </div>
-            <div className="text-right">
-              <p className="text-xl font-black text-zinc-900 dark:text-white tracking-tight">
-                ₦
-                {payment.amount.toLocaleString("en-US", {
-                  minimumFractionDigits: 2,
-                })}
-              </p>
-              {pendingTx && (
-                <div className="mt-1 flex flex-col items-end gap-1">
-                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-bold">
-                    Claimed: ₦
-                    {pendingTx.amount.toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
-                    })}
-                  </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold uppercase tracking-wider">
-                    Balance Due: ₦
-                    {(
-                      payment.amount - (payment.amountPaid || 0)
-                    ).toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                  </span>
-                  {payment.balancePromise && (
-                    <span className="text-[10px] font-medium text-amber-700 dark:text-amber-500 uppercase tracking-wider">
-                      Promise:{" "}
-                      {new Date(payment.balancePromise).toLocaleDateString()}
-                    </span>
-                  )}
+        {/* Body */}
+        <div className="p-6 space-y-5">
+          {/* Tenant + Property Summary */}
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0A1324] overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-md bg-[#0A192F] dark:bg-[#0066FF] text-white flex items-center justify-center text-xs font-semibold shrink-0">
+                  {(payment.lease?.tenant?.name || "T").charAt(0).toUpperCase()}
                 </div>
-              )}
-              {!pendingTx &&
-                payment.amountPaid &&
-                payment.amountPaid > 0 &&
-                payment.amountPaid < payment.amount && (
-                  <div className="mt-1 flex flex-col items-end gap-1">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-bold">
-                      Partial Paid: ₦
-                      {payment.amountPaid.toLocaleString("en-US", {
-                        minimumFractionDigits: 2,
-                      })}
-                    </span>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold uppercase tracking-wider">
-                      Balance Due: ₦
-                      {(payment.amount - payment.amountPaid).toLocaleString(
-                        "en-US",
-                        { minimumFractionDigits: 2 },
-                      )}
-                    </span>
-                    {payment.balancePromise && (
-                      <span className="text-[10px] font-medium text-amber-700 dark:text-amber-500 uppercase tracking-wider">
-                        Promise:{" "}
-                        {new Date(payment.balancePromise).toLocaleDateString()}
-                      </span>
-                    )}
-                  </div>
-                )}
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#0A192F] dark:text-slate-50 truncate">
+                    {payment.lease?.tenant?.name || "Unknown Tenant"}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 truncate">
+                    <Building className="w-3 h-3 shrink-0" />
+                    {payment.lease?.property?.name || "Unassigned property"}
+                  </p>
+                </div>
+              </div>
             </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 dark:divide-slate-800">
+              <div className="p-3">
+                <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Total Invoice
+                </span>
+                <span className="font-mono text-sm font-semibold tabular-nums text-[#0A192F] dark:text-slate-50 mt-0.5 block">
+                  ₦{formatMoney(payment.amount)}
+                </span>
+              </div>
+
+              <div className="p-3">
+                <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {pendingTx ? "Claimed Transfer" : "Partial Paid"}
+                </span>
+                <span className="font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-400 mt-0.5 block">
+                  ₦
+                  {formatMoney(
+                    pendingTx ? pendingTx.amount : payment.amountPaid || 0,
+                  )}
+                </span>
+              </div>
+
+              <div className="p-3 col-span-2 sm:col-span-1">
+                <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Balance Due
+                </span>
+                <span className="font-mono text-sm font-semibold tabular-nums text-[#0A192F] dark:text-slate-100 mt-0.5 block">
+                  ₦{formatMoney(balanceDue)}
+                </span>
+              </div>
+            </div>
+
+            {payment.balancePromise && (
+              <div className="px-4 py-2 border-t border-slate-200/80 dark:border-slate-800 bg-amber-50/50 dark:bg-amber-950/20 flex items-center justify-between text-xs">
+                <span className="text-slate-600 dark:text-slate-400">
+                  Balance Promise Date
+                </span>
+                <span className="font-mono font-medium text-amber-800 dark:text-amber-300">
+                  {new Date(payment.balancePromise).toLocaleDateString()}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Proof preview */}
           {payment.proofUrl && (
-            <div className="rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800">
+            <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-[#060B19] p-2">
               <img
                 src={sanitizeUrl(payment.proofUrl)}
-                alt="Proof"
-                className="w-full max-h-[200px] object-contain bg-zinc-50 dark:bg-zinc-900"
+                alt="Proof of payment"
+                className="w-full max-h-[220px] object-contain rounded"
               />
             </div>
           )}
 
           {payment.note && (
-            <div className="p-3 bg-zinc-50 dark:bg-zinc-900/50 rounded-lg">
-              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">
-                Note
+            <div className="p-3.5 bg-slate-50 dark:bg-[#0A1324] border border-slate-200/80 dark:border-slate-800 rounded-lg">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Tenant Note
               </p>
-              <p className="text-sm text-zinc-700 dark:text-zinc-300">
+              <p className="text-sm text-slate-700 dark:text-slate-300">
                 {payment.note}
               </p>
             </div>
@@ -213,87 +230,95 @@ export function ReviewPaymentModal({
 
           {/* Action selection */}
           {action === null && (
-            <div className="flex gap-3 pt-2">
+            <div className="flex items-center gap-3 pt-1">
               <Button
-                onClick={() => setAction("approve")}
-                className="flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 font-bold border-2 border-emerald-200 dark:border-emerald-900/50 hover:bg-emerald-100 dark:hover:bg-emerald-950/40 transition-all active:scale-[0.98]"
+                type="button"
+                variant="outline"
+                size="lg"
+                onClick={() => setAction("reject")}
+                className="flex-1 text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/30"
               >
-                <ThumbsUp className="w-5 h-5" />
-                Approve
+                <ThumbsDown className="w-4 h-4" />
+                Reject
               </Button>
               <Button
-                onClick={() => setAction("reject")}
-                className="flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl bg-rose-50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-400 font-bold border-2 border-rose-200 dark:border-rose-900/50 hover:bg-rose-100 dark:hover:bg-rose-950/40 transition-all active:scale-[0.98]"
+                type="button"
+                variant="success"
+                size="lg"
+                onClick={() => setAction("approve")}
+                className="flex-1"
               >
-                <ThumbsDown className="w-5 h-5" />
-                Reject
+                <ThumbsUp className="w-4 h-4" />
+                Approve
               </Button>
             </div>
           )}
 
           {/* Approve confirmation */}
           {action === "approve" && (
-            <div className="space-y-4 pt-2 animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <div className="p-4 bg-emerald-50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200 dark:border-emerald-900/50 space-y-3">
-                <p className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
+            <div className="space-y-4 pt-1 animate-in fade-in duration-150">
+              <div className="p-4 bg-emerald-50/60 dark:bg-emerald-950/25 rounded-lg border border-emerald-200 dark:border-emerald-900/60 space-y-3">
+                <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
                   Confirm Amount Received
                 </p>
                 <div>
-                  <label className="text-[10px] font-bold text-emerald-600/70 dark:text-emerald-400/60 uppercase tracking-widest mb-1 block">
+                  <label
+                    htmlFor="approved-amount-paid"
+                    className="block text-xs font-medium text-emerald-800 dark:text-emerald-300 mb-1"
+                  >
                     Amount (₦)
                   </label>
                   <input
+                    id="approved-amount-paid"
                     type="number"
                     value={approvedAmountPaid}
                     readOnly
-                    className="w-full px-4 py-3 rounded-xl border-2 border-emerald-200/50 dark:border-emerald-800/50 bg-emerald-50/50 dark:bg-zinc-900/50 text-sm font-bold text-emerald-900 dark:text-emerald-100 focus:outline-none cursor-not-allowed opacity-80"
+                    className="w-full h-10 px-3 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white/80 dark:bg-[#060B19] text-sm font-mono font-semibold tabular-nums text-emerald-950 dark:text-emerald-100 cursor-not-allowed"
                   />
                 </div>
                 {(payment.amountPaid || 0) + Number(approvedAmountPaid) <
-                  payment.amount && (
-                  <p className="text-xs font-bold text-amber-600 dark:text-amber-500 bg-amber-50 dark:bg-amber-950/30 p-2 rounded-lg border border-amber-200 dark:border-amber-900/50">
-                    This will be approved as a PARTIAL PAYMENT. The remaining
-                    balance of ₦
-                    {(
-                      payment.amount -
-                      ((payment.amountPaid || 0) + Number(approvedAmountPaid))
-                    ).toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
-                    })}{" "}
-                    will remain due.
+                payment.amount ? (
+                  <p className="text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-md border border-amber-200 dark:border-amber-900/60">
+                    This will be recorded as a partial payment. Remaining balance of{" "}
+                    <span className="font-mono font-semibold tabular-nums">
+                      ₦{formatMoney(remainingAfterApproval)}
+                    </span>{" "}
+                    will stay open.
+                  </p>
+                ) : (
+                  <p className="text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-100/60 dark:bg-emerald-950/40 p-2.5 rounded-md border border-emerald-200 dark:border-emerald-800/60">
+                    This clears the remaining balance and marks the invoice as
+                    fully settled.
                   </p>
                 )}
-                {(payment.amountPaid || 0) + Number(approvedAmountPaid) >=
-                  payment.amount && (
-                  <p className="text-xs font-bold text-emerald-600 dark:text-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-2 rounded-lg border border-emerald-200 dark:border-emerald-900/50">
-                    This will clear the remaining balance. The invoice will be
-                    marked as fully paid.
-                  </p>
-                )}
-                <p className="text-[10px] text-emerald-600/70 dark:text-emerald-400/60 mt-1">
-                  The tenant will be notified and a receipt will be generated.
+                <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80">
+                  The tenant will be notified and a settlement receipt will be
+                  generated.
                 </p>
               </div>
-              <div className="flex gap-2">
+
+              <div className="flex gap-2.5">
                 <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
                   onClick={() => setAction(null)}
                   disabled={loading}
-                  className="flex-1 py-3 rounded-xl border-2 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-bold hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all"
+                  className="flex-1"
                 >
                   Back
                 </Button>
                 <Button
+                  type="button"
+                  variant="success"
+                  size="md"
                   onClick={() => handleReview("PAID")}
                   disabled={loading}
-                  className="flex-1 py-3 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
+                  isLoading={loading}
+                  className="flex-1"
                 >
-                  {loading ? (
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" /> Confirm Approval
-                    </>
-                  )}
+                  {!loading && <CheckCircle2 className="w-4 h-4" />}
+                  Confirm Approval
                 </Button>
               </div>
             </div>
@@ -301,43 +326,49 @@ export function ReviewPaymentModal({
 
           {/* Reject with reason */}
           {action === "reject" && (
-            <div className="space-y-3 pt-2 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <div className="space-y-3 pt-1 animate-in fade-in duration-150">
               <div>
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest ml-1">
+                <label
+                  htmlFor="rejection-reason"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                >
                   Rejection Reason *
                 </label>
                 <textarea
+                  id="rejection-reason"
                   value={rejectionReason}
                   onChange={(e) => setRejectionReason(e.target.value)}
                   rows={3}
-                  placeholder="e.g. Amount does not match, receipt is unclear..."
-                  className="w-full mt-1.5 px-4 py-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-400 font-medium text-sm resize-none"
+                  placeholder="e.g. Transfer amount does not match invoice, receipt is illegible..."
+                  className="w-full px-3 py-2.5 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-[#060B19] text-sm text-[#0A192F] dark:text-slate-100 placeholder:text-slate-400 resize-none"
                   autoFocus
                 />
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2.5">
                 <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
                   onClick={() => {
                     setAction(null);
                     setRejectionReason("");
                   }}
                   disabled={loading}
-                  className="flex-1 py-3 rounded-xl border-2 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-bold hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all"
+                  className="flex-1"
                 >
                   Back
                 </Button>
                 <Button
+                  type="button"
+                  variant="danger"
+                  size="md"
                   onClick={() => handleReview("REJECTED")}
                   disabled={loading || !rejectionReason.trim()}
-                  className="flex-1 py-3 rounded-xl bg-rose-600 text-white font-bold hover:bg-rose-700 transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
+                  isLoading={loading}
+                  className="flex-1"
                 >
-                  {loading ? (
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  ) : (
-                    <>
-                      <ThumbsDown className="w-4 h-4" /> Reject Payment
-                    </>
-                  )}
+                  {!loading && <ThumbsDown className="w-4 h-4" />}
+                  Reject Payment
                 </Button>
               </div>
             </div>

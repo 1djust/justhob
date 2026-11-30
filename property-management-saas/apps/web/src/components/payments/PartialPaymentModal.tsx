@@ -14,6 +14,13 @@ interface PartialPaymentModalProps {
   onComplete: () => void;
 }
 
+function formatMoney(value: number): string {
+  return value.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 export function PartialPaymentModal({
   payment,
   workspaceId,
@@ -67,64 +74,100 @@ export function PartialPaymentModal({
   };
   const loading = partialMutation.isPending;
 
+  const alreadyPaid = payment.amountPaid || 0;
+  const remaining = Math.max(0, payment.amount - alreadyPaid);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="partial-payment-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060B19]/65 backdrop-blur-[2px] animate-in fade-in duration-150"
       onClick={onClose}
     >
       <form
         onSubmit={handleSubmit}
-        className="relative bg-white dark:bg-zinc-950 rounded-[2.5rem] shadow-2xl max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-300"
+        className="relative bg-white dark:bg-[#0D1829] rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-6 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1324] flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-bold text-zinc-900 dark:text-white">
+            <h3
+              id="partial-payment-title"
+              className="text-base font-semibold text-[#0A192F] dark:text-slate-50"
+            >
               Record Partial Payment
             </h3>
-            <p className="text-xs text-zinc-500 mt-1">
-              Total due: ₦
-              {payment.amount.toLocaleString("en-US", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+            <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+              INV-{payment.id.slice(0, 5).toUpperCase()}
             </p>
           </div>
           <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={onClose}
-            className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+            aria-label="Close modal"
           >
             <X className="w-4 h-4" />
           </Button>
         </div>
 
-        <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+        <div className="p-6 space-y-4 max-h-[65vh] overflow-y-auto">
+          {/* 3-Column Balance Summary */}
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0A1324] grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800">
+            <div className="p-3">
+              <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Total Due
+              </span>
+              <span className="font-mono text-xs font-semibold tabular-nums text-[#0A192F] dark:text-slate-50 mt-0.5 block">
+                ₦{formatMoney(payment.amount)}
+              </span>
+            </div>
+            <div className="p-3">
+              <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Paid
+              </span>
+              <span className="font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5 block">
+                ₦{formatMoney(alreadyPaid)}
+              </span>
+            </div>
+            <div className="p-3">
+              <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Remaining
+              </span>
+              <span className="font-mono text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-400 mt-0.5 block">
+                ₦{formatMoney(remaining)}
+              </span>
+            </div>
+          </div>
+
           {payment.transactions && payment.transactions.length > 0 && (
-            <div className="mb-6">
-              <h4 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-widest mb-3">
+            <div>
+              <h4 className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
                 Payment History
               </h4>
-              <div className="space-y-3">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/80 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-[#0A1324]">
                 {payment.transactions.map((t, idx) => (
                   <div
                     key={t.id || idx}
-                    className="flex justify-between items-center p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-100 dark:border-zinc-800"
+                    className="flex justify-between items-center px-3 py-2.5"
                   >
                     <div>
-                      <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                        ₦{t.amount.toLocaleString()}
+                      <p className="font-mono text-xs font-semibold tabular-nums text-[#0A192F] dark:text-slate-100">
+                        ₦{formatMoney(t.amount)}
                       </p>
-                      <p className="text-xs text-zinc-500">
+                      <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                         {new Date(t.paidDate).toLocaleDateString()}
                       </p>
                     </div>
                     {t.status === "COMPLETED" ? (
-                      <span className="text-[10px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 px-2 py-1 rounded-md uppercase">
+                      <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-800/60 px-2 py-0.5 rounded uppercase">
                         Paid
                       </span>
                     ) : (
-                      <span className="text-[10px] font-black text-amber-600 bg-amber-50 dark:bg-amber-950/30 px-2 py-1 rounded-md uppercase">
+                      <span className="text-[10px] font-medium text-amber-800 bg-amber-50 border border-amber-200 dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800/60 px-2 py-0.5 rounded uppercase">
                         {t.status}
                       </span>
                     )}
@@ -135,51 +178,76 @@ export function PartialPaymentModal({
           )}
 
           <div>
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest ml-1">
+            <label
+              htmlFor="partial-amount"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
               Amount Paid Now (₦)
             </label>
             <input
+              id="partial-amount"
               type="number"
               step="0.01"
               required
-              max={payment.amount - (payment.amountPaid || 0)}
+              max={remaining}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="w-full mt-1.5 px-4 py-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 font-bold"
+              placeholder="0.00"
+              className="w-full h-10 px-3 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-[#060B19] text-sm font-mono font-semibold tabular-nums text-[#0A192F] dark:text-slate-50 placeholder:text-slate-400"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest ml-1">
+            <label
+              htmlFor="partial-promise-date"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
               Promise Date for Balance
             </label>
             <input
+              id="partial-promise-date"
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full mt-1.5 px-4 py-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 font-medium"
+              className="w-full h-10 px-3 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-[#060B19] text-sm font-medium text-[#0A192F] dark:text-slate-100"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest ml-1">
+            <label
+              htmlFor="partial-note"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
               Note / Agreement
             </label>
             <textarea
+              id="partial-note"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               rows={2}
-              className="w-full mt-1.5 px-4 py-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 font-medium resize-none"
-              placeholder="e.g. Tenant promised to pay the rest next week."
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-[#060B19] text-sm text-[#0A192F] dark:text-slate-100 placeholder:text-slate-400 resize-none"
+              placeholder="e.g. Tenant agreed to clear remaining balance next Friday."
             />
           </div>
         </div>
 
-        <div className="p-6 bg-zinc-50 dark:bg-zinc-900/50 border-t border-zinc-100 dark:border-zinc-800">
+        <div className="px-6 py-4 bg-slate-50/80 dark:bg-[#0A1324] border-t border-slate-200 dark:border-slate-800 flex items-center gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="md"
+            onClick={onClose}
+            className="flex-1"
+          >
+            Cancel
+          </Button>
           <Button
             type="submit"
+            variant="primary"
+            size="md"
             disabled={loading}
-            className="w-full bg-amber-600 text-white py-3.5 rounded-2xl font-bold shadow-lg hover:bg-amber-700 active:scale-[0.98] transition-all disabled:opacity-50"
+            isLoading={loading}
+            className="flex-1"
           >
             {loading ? "Saving..." : "Record Partial Payment"}
           </Button>

@@ -56,7 +56,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
       // Initialize socket with auth token
       s = io(API_BASE_URL, {
         auth: { token },
-        transports: ["websocket"],
+        transports: ["websocket", "polling"],
       });
 
       s.on("connect", () => {
@@ -75,7 +75,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
       });
 
       s.on("connect_error", (err) => {
-        console.error("[Realtime] Connection error:", err.message);
+        console.warn("[Realtime] Connection error:", err.message);
       });
 
       // Global event listeners for auto-refresh
