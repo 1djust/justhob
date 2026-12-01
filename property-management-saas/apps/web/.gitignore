@@ -45,6 +45,7 @@ playwright-report/
 test-results/
 tests/.auth/
 
-# Allow the env template to be committed
+# Allow the env templates to be committed
+!.env.example
 !.env.test.example
 

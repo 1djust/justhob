@@ -50,9 +50,12 @@ jobs:
             exit 1
           fi
 
-          FILE_VERSION=$(jq -r '.version' "$VERSION_FILE")
-          FILE_BUILD=$(jq -r '.latestBuildNumber' "$VERSION_FILE")
-          FILE_URL=$(jq -r '.downloadUrl' "$VERSION_FILE")
+          FILE_VERSION=$(jq -r '.version // .latestVersion // empty' "$VERSION_FILE")
+          FILE_BUILD=$(jq -r '.latestBuildNumber // empty' "$VERSION_FILE")
+          FILE_URL=$(jq -r '.downloadUrl // empty' "$VERSION_FILE")
+          if [[ "$FILE_URL" == /* ]]; then
+            FILE_URL="https://propertystack.vercel.app${FILE_URL}"
+          fi
 
           FINAL_VERSION="${INPUT_VERSION:-$FILE_VERSION}"
           FINAL_BUILD="${INPUT_BUILD:-$FILE_BUILD}"
