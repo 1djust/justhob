@@ -65,9 +65,9 @@ console.log("PropertyStack Production Go-Live Verification");
 console.log(`  API: ${API_URL}`);
 console.log(`  WEB: ${WEB_URL}\n`);
 
-// 1. API Health
+// 1. API Health (allow up to 70s for Render free-tier cold start wakeup)
 await runCheck("API /health returns HTTP 200", async () => {
-  const res = await fetchWithTimeout(`${API_URL}/health`);
+  const res = await fetchWithTimeout(`${API_URL}/health`, {}, 70_000);
   if (res.status !== 200) {
     throw new Error(`Expected 200, got ${res.status}`);
   }
@@ -83,26 +83,32 @@ await runCheck("API /api/auth/me blocks unauthenticated access (401)", async () 
   return `HTTP ${res.status}`;
 });
 
-// 3. API Cron Fail-Closed
-await runCheck("API /api/cron/reminders fails closed without CRON_SECRET", async () => {
+// 3. API Cron Fail-Closed & Secret Configured
+await runCheck("API /api/cron/reminders has CRON_SECRET configured and blocks unauth (401)", async () => {
   const res = await fetchWithTimeout(`${API_URL}/api/cron/reminders`);
-  if (![401, 403, 503].includes(res.status)) {
-    throw new Error(`Expected 401/403/503, got ${res.status}`);
+  if (res.status === 503) {
+    throw new Error("HTTP 503 — CRON_SECRET is missing on Render!");
   }
-  return `HTTP ${res.status}`;
+  if (![401, 403].includes(res.status)) {
+    throw new Error(`Expected 401/403, got ${res.status}`);
+  }
+  return `HTTP ${res.status} (secret loaded)`;
 });
 
-// 4. API Admin Key Fail-Closed
-await runCheck("API /api/admin/verify-key rejects missing/invalid auth", async () => {
+// 4. API Admin Key Fail-Closed & Secret Configured
+await runCheck("API /api/admin/verify-key has ADMIN_SECURITY_KEY configured and blocks bad key", async () => {
   const res = await fetchWithTimeout(`${API_URL}/api/admin/verify-key`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ securityKey: "invalid-probe-key" }),
   });
-  if (![401, 403, 503].includes(res.status)) {
-    throw new Error(`Expected 401/403/503, got ${res.status}`);
+  if (res.status === 503) {
+    throw new Error("HTTP 503 — ADMIN_SECURITY_KEY is missing on Render!");
   }
-  return `HTTP ${res.status}`;
+  if (![401, 403].includes(res.status)) {
+    throw new Error(`Expected 401/403, got ${res.status}`);
+  }
+  return `HTTP ${res.status} (secret loaded)`;
 });
 
 // 5. API CORS Untrusted Origin Rejection
@@ -163,26 +169,32 @@ await runCheck("Web /api/documents/proxy blocks cloud metadata SSRF IP", async (
   return `HTTP ${res.status}`;
 });
 
-// 9. Web Mail Relay Fail-Closed
-await runCheck("Web /api/mail/relay rejects unauthenticated POST", async () => {
+// 9. Web Mail Relay Fail-Closed & Secrets Configured
+await runCheck("Web /api/mail/relay has SMTP & relay secret configured and blocks unauth (401)", async () => {
   const res = await fetchWithTimeout(`${WEB_URL}/api/mail/relay`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ to: "probe@example.com", subject: "Probe" }),
   });
-  if (![401, 403, 503].includes(res.status)) {
-    throw new Error(`Expected 401/403/503, got ${res.status}`);
+  if (res.status === 503) {
+    throw new Error("HTTP 503 — SMTP_USER, SMTP_PASS, or MAIL_RELAY_SECRET is missing on Vercel!");
   }
-  return `HTTP ${res.status}`;
+  if (![401, 403].includes(res.status)) {
+    throw new Error(`Expected 401/403, got ${res.status}`);
+  }
+  return `HTTP ${res.status} (secrets loaded)`;
 });
 
-// 10. Web Cron Proxy Fail-Closed
-await runCheck("Web /api/cron/reminders rejects unauthenticated GET", async () => {
+// 10. Web Cron Proxy Fail-Closed & Secret Configured
+await runCheck("Web /api/cron/reminders has CRON_SECRET configured and blocks unauth (401)", async () => {
   const res = await fetchWithTimeout(`${WEB_URL}/api/cron/reminders`);
-  if (![401, 403, 503].includes(res.status)) {
-    throw new Error(`Expected 401/403/503, got ${res.status}`);
+  if (res.status === 503) {
+    throw new Error("HTTP 503 — CRON_SECRET is missing on Vercel!");
   }
-  return `HTTP ${res.status}`;
+  if (![401, 403].includes(res.status)) {
+    throw new Error(`Expected 401/403, got ${res.status}`);
+  }
+  return `HTTP ${res.status} (secret loaded)`;
 });
 
 // 11. Mobile OTA version.json Integrity
