@@ -95,9 +95,9 @@ await runCheck("API /api/cron/reminders has CRON_SECRET configured and blocks un
   return `HTTP ${res.status} (secret loaded)`;
 });
 
-// 4. API Admin Key Fail-Closed & Secret Configured
-await runCheck("API /api/admin/verify-key has ADMIN_SECURITY_KEY configured and blocks bad key", async () => {
-  const res = await fetchWithTimeout(`${API_URL}/api/admin/verify-key`, {
+// 4. API Admin Verify Route Protected & Secret Configured
+await runCheck("API /api/admin/verify rejects unauthenticated/bad requests (401/403)", async () => {
+  const res = await fetchWithTimeout(`${API_URL}/api/admin/verify`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ securityKey: "invalid-probe-key" }),
@@ -108,7 +108,7 @@ await runCheck("API /api/admin/verify-key has ADMIN_SECURITY_KEY configured and 
   if (![401, 403].includes(res.status)) {
     throw new Error(`Expected 401/403, got ${res.status}`);
   }
-  return `HTTP ${res.status} (secret loaded)`;
+  return `HTTP ${res.status}`;
 });
 
 // 5. API CORS Untrusted Origin Rejection
