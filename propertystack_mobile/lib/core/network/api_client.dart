@@ -79,6 +79,21 @@ class ApiClient {
 
     await _purgeLegacyCookies();
 
+    // Security: Never silently resume an old session across a cold app restart
+    // (e.g. if the app was force-closed or swiped away before the 3s background
+    // auto-logout timer fired). Capture any leftover token to revoke server-side
+    // and wipe it locally so every cold launch requires password or biometrics.
+    String? staleToken;
+    try {
+      staleToken = await storage.read(key: 'access_token');
+      if (staleToken != null && staleToken.isNotEmpty) {
+        await storage.delete(key: 'access_token');
+      }
+    } catch (e) {
+      debugPrint('[ApiClient] Startup stale token cleanup skipped: $e');
+    }
+    inMemoryToken = null;
+
     dio = Dio(
       BaseOptions(
         baseUrl: ApiConfig.baseUrl,
@@ -140,6 +155,25 @@ class ApiClient {
           requestHeader: false,
         ),
       );
+    }
+
+    // Best-effort non-blocking server revocation for any stale token left by a swipe-kill
+    if (staleToken != null && staleToken.isNotEmpty) {
+      final tokenToRevoke = staleToken;
+      Future(() async {
+        try {
+          await dio.post(
+            '/auth/logout',
+            options: Options(
+              headers: {'Authorization': 'Bearer $tokenToRevoke'},
+              receiveTimeout: const Duration(seconds: 3),
+              sendTimeout: const Duration(seconds: 3),
+            ),
+          );
+        } catch (e) {
+          debugPrint('[ApiClient] Stale startup token revocation skipped: $e');
+        }
+      });
     }
   }
 

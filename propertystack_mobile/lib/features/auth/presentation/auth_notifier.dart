@@ -18,13 +18,15 @@ final authStateProvider = StateNotifierProvider<AuthNotifier, AsyncValue<User?>>
 class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   final AuthRepository _repository;
 
-  AuthNotifier(this._repository) : super(const AsyncValue.loading()) {
+  // Security: Start unauthenticated on every cold launch so the user must
+  // explicitly sign in with password or biometric fingerprint — never silently
+  // auto-login from a persisted token.
+  AuthNotifier(this._repository) : super(const AsyncValue.data(null)) {
     ApiClient().onUnauthorized = () {
       debugPrint('[AuthNotifier] HTTP 401 Unauthorized detected. Redirecting user to login...');
       SocketService().disconnect();
       state = const AsyncValue.data(null);
     };
-    checkAuth();
   }
 
   Future<void> checkAuth() async {

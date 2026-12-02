@@ -1,6 +1,6 @@
 {
-  "latestVersion": "0.3.7",
-  "latestBuildNumber": 2025,
+  "latestVersion": "0.3.8",
+  "latestBuildNumber": 2026,
   "isMandatory": true,
   "downloadUrl": "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
   "releaseNotes": "A new update is available with security improvements, bug fixes, and new features. Please update now to continue using PropertyStack.",

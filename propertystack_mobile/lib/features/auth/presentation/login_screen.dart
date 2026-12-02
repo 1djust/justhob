@@ -85,8 +85,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
       });
 
       // Auto-trigger biometric prompt strictly ONCE if enabled for seamless re-entry,
-      // provided the app is in the foreground (resumed).
-      final isForeground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      // provided the app is in the foreground (on cold start lifecycleState may still be null).
+      final lifecycleState = WidgetsBinding.instance.lifecycleState;
+      final isForeground =
+          lifecycleState == null || lifecycleState == AppLifecycleState.resumed;
       if (enabled && !_hasAutoPrompted && !BiometricService.isAuthenticated && isForeground) {
         _hasAutoPrompted = true;
         _handleBiometricLogin();

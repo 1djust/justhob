@@ -25,7 +25,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String _selectedLanguage = 'English';
   String _selectedAppearance = 'Light Mode';
   String _selectedCurrency = 'NGN ₦';
-  String _appVersion = '0.3.7';
+  String _appVersion = '0.3.8';
   File? _profileImageFile;
   final ImagePicker _picker = ImagePicker();
 

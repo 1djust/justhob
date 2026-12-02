@@ -1,6 +1,27 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:propertystack_mobile/core/network/api_client.dart';
 import 'package:propertystack_mobile/core/services/update_service.dart';
+import 'package:propertystack_mobile/features/auth/data/auth_repository.dart';
+import 'package:propertystack_mobile/features/auth/domain/user.dart';
+import 'package:propertystack_mobile/features/auth/presentation/auth_notifier.dart';
+
+class _SpyAuthRepository extends AuthRepository {
+  int getMeCallCount = 0;
+
+  _SpyAuthRepository() : super(ApiClient());
+
+  @override
+  Future<User?> getMe() async {
+    getMeCallCount++;
+    return const User(
+      id: 'leaked-session-user',
+      email: 'user@example.com',
+      name: 'Should Not Auto Login',
+      mustChangePassword: false,
+      workspaces: [],
+    );
+  }
+}
 
 void main() {
   group('Mobile Security Hardening Unit Tests', () {
@@ -132,6 +153,20 @@ void main() {
           ),
           isFalse,
         );
+      });
+    });
+
+    group('AuthNotifier cold-start session lock', () {
+      test('starts unauthenticated and never silently auto-logs in via getMe()', () async {
+        final spyRepo = _SpyAuthRepository();
+        final notifier = AuthNotifier(spyRepo);
+
+        await pumpEventQueue();
+
+        expect(spyRepo.getMeCallCount, equals(0));
+        expect(notifier.state.hasValue, isTrue);
+        expect(notifier.state.value, isNull);
+        notifier.dispose();
       });
     });
   });
