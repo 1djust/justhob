@@ -19,10 +19,10 @@ export interface BroadcastUpdateOptions {
 }
 
 export const DEFAULT_HIGHLIGHTS = [
-  "⚡ Single-Touch Fingerprint Unlock: Instant and smooth biometric entry with zero lag.",
-  "🚀 Automatic In-App Updates: Always stay on the latest build with one-tap update alerts.",
-  "📄 One-Tap PDF Rent Receipts: Generate, preview, and share official receipts natively on your phone.",
-  "🏢 Portfolio Performance & Offline Sync: Faster dashboard loading and reduced mobile data consumption.",
+  "🔒 Enhanced Account & Token Security: Encrypted on-device storage, instant server-side logout revocation, and hardened password change verification.",
+  "✍️ In-App Lease Signature Editor: Review, place signatures, and execute lease agreements directly from your phone.",
+  "🏦 Dual-Control Bank Change Approvals: Landlords can review, approve, or decline payout bank updates with one tap.",
+  "📩 Secure Email-Only Onboarding & Automatic Updates: Safer account invitations and HTTPS-verified release delivery.",
 ];
 
 export async function broadcastMobileUpdate(options: BroadcastUpdateOptions = {}) {

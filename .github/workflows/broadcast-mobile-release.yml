@@ -93,17 +93,29 @@ jobs:
             exit 1
           fi
 
+          VERSION_FILE="property-management-saas/apps/web/public/downloads/version.json"
+          HIGHLIGHTS_JSON=$(jq -c 'if (.highlights | type) == "array" and (.highlights | length) > 0 then .highlights else null end' "$VERSION_FILE")
+          RELEASE_NOTES=$(jq -r '.releaseNotes // empty' "$VERSION_FILE")
+
           API_URL="https://propertystack.onrender.com/api/cron/broadcast-mobile-update"
+
+          # Wake Render API in case free-tier instance is sleeping
+          echo "Checking backend health before dispatching broadcast..."
+          curl -s -o /dev/null --connect-timeout 30 --max-time 90 "https://propertystack.onrender.com/health" || true
 
           PAYLOAD=$(jq -n \
             --arg version "$RELEASE_VERSION" \
             --argjson buildNumber "$RELEASE_BUILD" \
             --arg apkUrl "$RELEASE_APK_URL" \
             --argjson dryRun "$RELEASE_DRY_RUN" \
-            '{version: $version, buildNumber: $buildNumber, apkUrl: $apkUrl, dryRun: $dryRun}')
+            --argjson highlights "$HIGHLIGHTS_JSON" \
+            --arg customMessage "$RELEASE_NOTES" \
+            '{version: $version, buildNumber: $buildNumber, apkUrl: $apkUrl, dryRun: $dryRun}
+              + (if $highlights != null then {highlights: $highlights} else {} end)
+              + (if ($customMessage | length) > 0 then {customMessage: $customMessage} else {} end)')
 
           echo "Sending dispatch request to $API_URL..."
-          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$API_URL" \
+          RESPONSE=$(curl -s -w "\n%{http_code}" --connect-timeout 30 --max-time 120 -X POST "$API_URL" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $API_KEY" \
             -d "$PAYLOAD")

@@ -1,7 +1,13 @@
 {
-  "latestVersion": "0.3.6",
-  "latestBuildNumber": 24,
+  "latestVersion": "0.3.7",
+  "latestBuildNumber": 25,
   "isMandatory": true,
   "downloadUrl": "/downloads/propertystack-tenant.apk",
-  "releaseNotes": "Single-touch fingerprint authentication fix: instant biometric login with zero duplicate prompts."
+  "releaseNotes": "Critical security hardening (encrypted Bearer-only token storage, instant server-side logout revocation, R8 obfuscation), plus the new in-app Lease Signature Editor and dual-control Bank Change Approvals.",
+  "highlights": [
+    "🔒 Enhanced Account & Token Security: Encrypted on-device storage, instant server-side logout revocation, and hardened password change verification.",
+    "✍️ In-App Lease Signature Editor: Review, place signatures, and execute lease agreements directly from your phone.",
+    "🏦 Dual-Control Bank Change Approvals: Landlords can review, approve, or decline payout bank updates with one tap.",
+    "📩 Secure Email-Only Onboarding & Automatic Updates: Safer account invitations and HTTPS-verified release delivery."
+  ]
 }
