@@ -1,11 +1,15 @@
+import '../../../../core/utils/nigerian_banks.dart';
+
 class OwnerPropertyInfo {
   final String id;
   final String name;
+  final String? address;
   final String unitInfo;
 
   const OwnerPropertyInfo({
     required this.id,
     required this.name,
+    this.address,
     required this.unitInfo,
   });
 
@@ -13,6 +17,7 @@ class OwnerPropertyInfo {
     return OwnerPropertyInfo(
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
+      address: json['address'] as String?,
       unitInfo: json['unitInfo'] as String? ?? '',
     );
   }
@@ -21,6 +26,7 @@ class OwnerPropertyInfo {
     return {
       'id': id,
       'name': name,
+      'address': address,
       'unitInfo': unitInfo,
     };
   }
@@ -117,6 +123,19 @@ class OwnerModel {
   final bool inviteAccepted;
 
   bool get isInvitePending => !inviteAccepted || status == 'PENDING';
+  bool get hasBankAccount =>
+      accountNumber != null && accountNumber!.trim().isNotEmpty;
+
+  /// Resolves a CBN bank code or legacy bank identifier into a human-readable
+  /// bank name, matching the Web app's `resolveBankName` helper.
+  static String resolveBankName(String? rawCode) {
+    if (rawCode == null || rawCode.trim().isEmpty) return 'Bank';
+    final normalized = NigerianBanks.normalizeBankCode(rawCode);
+    if (normalized != null && nigerianBankMap.containsKey(normalized)) {
+      return nigerianBankMap[normalized]!;
+    }
+    return NigerianBanks.getBankName(rawCode);
+  }
 
   const OwnerModel({
     required this.id,
@@ -194,12 +213,14 @@ class OwnerModel {
   }
 
   factory OwnerModel.fromApiJson(Map<String, dynamic> json) {
-    final accNum = json['accountNumber'] as String?;
-    final bCode = json['bankCode'] as String?;
+    final accNum = (json['accountNumber'] as String?)?.trim();
+    final bCode = (json['bankCode'] as String?)?.trim();
     final pStrategy = json['payoutStrategy'] as String?;
 
-    final isConfigured = (accNum != null && accNum.isNotEmpty) || (pStrategy != null && pStrategy.isNotEmpty);
-    final derivedBankName = bCode != null ? (nigerianBankMap[bCode] ?? bCode) : null;
+    final isConfigured = accNum != null && accNum.isNotEmpty;
+    final derivedBankName = (bCode != null && bCode.isNotEmpty)
+        ? resolveBankName(bCode)
+        : null;
 
     final rawStatus = json['status'] as String?;
     final rawInviteAccepted = json['inviteAccepted'] as bool?;
@@ -214,8 +235,8 @@ class OwnerModel {
       address: json['address'] as String?,
       occupation: json['occupation'] as String?,
       payoutStrategy: pStrategy,
-      bankCode: bCode,
-      accountNumber: accNum,
+      bankCode: (bCode != null && bCode.isNotEmpty) ? bCode : null,
+      accountNumber: isConfigured ? accNum : null,
       accountName: json['accountName'] as String?,
       setupStatus: isConfigured ? 'Configured' : 'NOT SET',
       accountStatus: isConfigured ? 'Active' : 'Account Pending',

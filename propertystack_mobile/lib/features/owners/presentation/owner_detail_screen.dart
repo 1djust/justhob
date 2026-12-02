@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../domain/owner_model.dart';
-import 'owners_notifier.dart';
-import 'bank_change_requests_notifier.dart';
-import '../../../../core/utils/nigerian_banks.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
+import '../../../../core/utils/nigerian_banks.dart';
+import '../domain/owner_model.dart';
+import 'bank_change_requests_notifier.dart';
+import 'owners_notifier.dart';
 
 class OwnerDetailScreen extends ConsumerStatefulWidget {
   final OwnerModel owner;
@@ -20,6 +21,7 @@ class OwnerDetailScreen extends ConsumerStatefulWidget {
 class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
   late OwnerModel _owner;
   bool _isResending = false;
+  bool _isCancellingPending = false;
   int _cooldownSeconds = 0;
   Timer? _cooldownTimer;
 
@@ -52,17 +54,21 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
     });
   }
 
-  Future<void> _handleResendInvite() async {
+  Future<void> _handleResendInvite(OwnerModel owner) async {
     if (_isResending || _cooldownSeconds > 0) return;
 
     setState(() => _isResending = true);
     try {
-      final res = await ref.read(ownersProvider.notifier).resendInvite(_owner.id);
+      final res =
+          await ref.read(ownersProvider.notifier).resendInvite(owner.id);
       if (mounted) {
         _startCooldown();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(res['message']?.toString() ?? 'Invitation email resent successfully to ${_owner.email}!'),
+            content: Text(
+              res['message']?.toString() ??
+                  'Invitation email resent successfully to ${owner.email}!',
+            ),
             backgroundColor: const Color(0xFF16A34A),
           ),
         );
@@ -71,7 +77,9 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to resend invitation: ${e.toString().replaceFirst("Exception: ", "")}'),
+            content: Text(
+              'Failed to resend invitation: ${e.toString().replaceFirst("Exception: ", "")}',
+            ),
             backgroundColor: const Color(0xFFDC2626),
           ),
         );
@@ -83,491 +91,95 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
     }
   }
 
-  void _showEditProfileModal() {
-    final nameController = TextEditingController(text: _owner.name);
-    final addressController = TextEditingController(text: _owner.address ?? '');
-    final occupationController =
-        TextEditingController(text: _owner.occupation ?? '');
-    bool isSaving = false;
+  Future<void> _handleCancelPendingBankChange(OwnerModel owner) async {
+    final pending = owner.pendingBankChange;
+    if (pending == null || _isCancellingPending) return;
 
-    showModalBottomSheet(
+    setState(() => _isCancellingPending = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(bankChangeRequestsProvider.notifier).cancel(pending.id);
+      await ref.read(ownersProvider.notifier).loadOwners();
+      if (!mounted) return;
+      setState(() {
+        _owner = owner.copyWith(clearPendingBankChange: true);
+      });
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Pending bank account change request cancelled.'),
+          backgroundColor: Color(0xFF16A34A),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isCancellingPending = false);
+      }
+    }
+  }
+
+  Future<void> _showEditProfileModal(OwnerModel owner) async {
+    final updated = await showModalBottomSheet<OwnerModel>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (modalContext) => StatefulBuilder(
-        builder: (modalContext, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 24,
-            bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Edit ${_owner.name} Profile',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.brandNavy,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Updates apply strictly to this landlord.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: nameController,
-                  decoration: InputDecoration(
-                    labelText: 'Full Name',
-                    prefixIcon: const Icon(Icons.person_outline_rounded),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: addressController,
-                  decoration: InputDecoration(
-                    labelText: 'House Address',
-                    prefixIcon: const Icon(Icons.location_on_outlined),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: occupationController,
-                  decoration: InputDecoration(
-                    labelText: 'Occupation',
-                    prefixIcon: const Icon(Icons.work_outline_rounded),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: isSaving
-                        ? null
-                        : () async {
-                            final newName = nameController.text.trim();
-                            final newAddress = addressController.text.trim();
-                            final newOccupation =
-                                occupationController.text.trim();
-                            if (newName.isEmpty) {
-                              ScaffoldMessenger.of(modalContext).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Full name is required.'),
-                                ),
-                              );
-                              return;
-                            }
-
-                            setModalState(() => isSaving = true);
-                            try {
-                              await ref
-                                  .read(ownersProvider.notifier)
-                                  .updateOwnerBankDetails(
-                                    ownerId: _owner.id,
-                                    name: newName,
-                                    address: newAddress,
-                                    occupation: newOccupation,
-                                  );
-                              if (!modalContext.mounted) return;
-                              setState(() {
-                                _owner = _owner.copyWith(
-                                  name: newName,
-                                  address: newAddress,
-                                  occupation: newOccupation,
-                                );
-                              });
-                              Navigator.pop(modalContext);
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Landlord profile updated successfully!',
-                                  ),
-                                  backgroundColor: Color(0xFF16A34A),
-                                ),
-                              );
-                            } catch (e) {
-                              setModalState(() => isSaving = false);
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    e.toString().replaceFirst('Exception: ', ''),
-                                  ),
-                                ),
-                              );
-                            }
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.brandCobalt,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: isSaving
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2.5,
-                            ),
-                          )
-                        : const Text(
-                            'Save Profile',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      builder: (_) => _EditOwnerProfileSheet(owner: owner),
     );
+    if (updated != null && mounted) {
+      setState(() => _owner = updated);
+    }
   }
 
-  void _showConfigurePayoutModal() {
-    final hasExistingBank = _owner.accountNumber?.trim().isNotEmpty == true;
-    String? selectedBankCode = NigerianBanks.normalizeBankCode(_owner.bankCode);
-    final accNumController = TextEditingController(text: _owner.accountNumber ?? '');
-    final accNameController = TextEditingController(text: _owner.accountName ?? '');
-    final reasonController = TextEditingController();
-    bool isSubmitting = false;
-
-    showModalBottomSheet(
+  Future<void> _showBankAccountModal(OwnerModel owner) async {
+    final updated = await showModalBottomSheet<OwnerModel>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (modalContext, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 24,
-            bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Rent Payment Bank Account',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  hasExistingBank
-                      ? 'Changing an existing bank account requires the landlord\'s approval before tenants see the new account.'
-                      : 'Set the rent payment bank account tenants will use for this landlord\'s properties.',
-                  style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                ),
-                if (hasExistingBank) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBEB),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFFDE68A)),
-                    ),
-                    child: const Text(
-                      'The current bank account remains active for tenants until the landlord approves this change.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF92400E),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: (selectedBankCode != null && nigerianBankMap.containsKey(selectedBankCode)) ? selectedBankCode : null,
-                  hint: const Text('Select Settlement Bank'),
-                  decoration: InputDecoration(
-                    labelText: 'Settlement Bank',
-                    prefixIcon: const Icon(Icons.account_balance_rounded),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  items: nigerianBankMap.entries
-                      .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
-                      .toList(),
-                  onChanged: (val) {
-                    if (val != null) setModalState(() => selectedBankCode = val);
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: accNumController,
-                  keyboardType: TextInputType.number,
-                  maxLength: 10,
-                  decoration: InputDecoration(
-                    labelText: 'NUBAN Account Number',
-                    prefixIcon: const Icon(Icons.pin_rounded),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: accNameController,
-                  decoration: InputDecoration(
-                    labelText: 'Account Holder Name',
-                    prefixIcon: const Icon(Icons.person_outline_rounded),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                if (hasExistingBank) ...[
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: reasonController,
-                    maxLines: 2,
-                    decoration: InputDecoration(
-                      labelText: 'Reason for Change (Optional)',
-                      hintText: 'Note shown to the landlord...',
-                      prefixIcon: const Icon(Icons.notes_rounded),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: isSubmitting
-                        ? null
-                        : () async {
-                            final accNum = accNumController.text.trim();
-                            final accName = accNameController.text.trim();
-                            if (selectedBankCode == null || accNum.length != 10 || accName.isEmpty) {
-                              ScaffoldMessenger.of(modalContext).showSnackBar(
-                                const SnackBar(content: Text('Please select a bank and enter a valid 10-digit account number and account name.')),
-                              );
-                              return;
-                            }
-
-                            setModalState(() => isSubmitting = true);
-                            try {
-                              final res = await ref.read(ownersProvider.notifier).updateOwnerBankDetails(
-                                    ownerId: _owner.id,
-                                    payoutStrategy: 'MANAGER_COLLECTS',
-                                    bankCode: selectedBankCode,
-                                    accountNumber: accNum,
-                                    accountName: accName,
-                                    reason: reasonController.text.trim(),
-                                  );
-
-                              final requiresApproval = res['requiresApproval'] == true;
-                              if (requiresApproval) {
-                                final changeReqJson = res['changeRequest'];
-                                if (changeReqJson is Map<String, dynamic>) {
-                                  setState(() {
-                                    _owner = _owner.copyWith(
-                                      pendingBankChange: PendingBankChange.fromJson(changeReqJson),
-                                    );
-                                  });
-                                }
-                              } else {
-                                final bankNameStr = nigerianBankMap[selectedBankCode] ?? selectedBankCode;
-                                setState(() {
-                                  _owner = _owner.copyWith(
-                                    payoutStrategy: 'MANAGER_COLLECTS',
-                                    bankCode: selectedBankCode,
-                                    bankName: bankNameStr,
-                                    accountNumber: accNum,
-                                    accountName: accName,
-                                    setupStatus: 'Configured',
-                                    accountStatus: 'Active',
-                                    kycStatus: 'Verified',
-                                    clearPendingBankChange: true,
-                                  );
-                                });
-                              }
-
-                              if (!modalContext.mounted) return;
-                              Navigator.pop(modalContext);
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    res['message']?.toString() ??
-                                        (requiresApproval
-                                            ? 'Bank change request sent to landlord for approval.'
-                                            : 'Bank details updated successfully!'),
-                                  ),
-                                  backgroundColor: requiresApproval
-                                      ? AppTheme.brandCobalt
-                                      : const Color(0xFF16A34A),
-                                ),
-                              );
-                            } catch (e) {
-                              setModalState(() => isSubmitting = false);
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-                              );
-                            }
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.brandCobalt,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: isSubmitting
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                          )
-                        : Text(
-                            hasExistingBank ? 'Request Bank Change' : 'Save Bank Account',
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
-                          ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      builder: (_) => _RentBankAccountSheet(owner: owner),
     );
+    if (updated != null && mounted) {
+      setState(() => _owner = updated);
+    }
   }
 
-  void _showAssignPropertyModal() {
-    final propNameController = TextEditingController();
-    final unitInfoController = TextEditingController();
-
-    showModalBottomSheet(
+  void _showDeleteOwnerDialog(OwnerModel owner) {
+    showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          left: 24,
-          right: 24,
-          top: 24,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text(
+          'Remove Landlord',
+          style: TextStyle(fontWeight: FontWeight.w800),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Assign Property',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: propNameController,
-              decoration: InputDecoration(
-                labelText: 'Property Name',
-                hintText: 'e.g. Sunrise Apartments',
-                prefixIcon: const Icon(Icons.apartment_rounded),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: unitInfoController,
-              decoration: InputDecoration(
-                labelText: 'Unit Details',
-                hintText: 'e.g. Unit 1A, Unit 2B',
-                prefixIcon: const Icon(Icons.meeting_room_rounded),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                onPressed: () {
-                  final propName = propNameController.text.trim();
-                  if (propName.isEmpty) return;
-
-                  setState(() => _owner = _owner.copyWith(
-                    assignedProperties: [
-                      ..._owner.assignedProperties,
-                      OwnerPropertyInfo(
-                        id: 'prop_${DateTime.now().millisecondsSinceEpoch}',
-                        name: propName,
-                        unitInfo: unitInfoController.text.trim(),
-                      ),
-                    ],
-                  ));
-
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Property assigned successfully!'),
-                      backgroundColor: Color(0xFF16A34A),
-                    ),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.brandCobalt,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                child: const Text(
-                  'Assign Property',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showDeleteOwnerDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Owner?', style: TextStyle(fontWeight: FontWeight.w800)),
         content: Text(
-          'Are you sure you want to delete ${_owner.name}? This will unassign all their properties and remove their payout configurations.',
+          'Are you sure you want to remove ${owner.name}? This action is permanent. All associated properties will become unassigned.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
           ElevatedButton(
             onPressed: () async {
               try {
-                await ref.read(ownersProvider.notifier).deleteOwner(_owner.id);
-                if (context.mounted) Navigator.pop(context);
-                if (context.mounted) {
+                await ref.read(ownersProvider.notifier).deleteOwner(owner.id);
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (mounted) {
                   if (context.canPop()) {
                     context.pop();
                   } else {
@@ -575,15 +187,19 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                   }
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('Owner deleted successfully.'),
+                      content: Text('Landlord removed successfully.'),
                       backgroundColor: Color(0xFFEF4444),
                     ),
                   );
                 }
               } catch (e) {
-                if (context.mounted) {
+                if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+                    SnackBar(
+                      content: Text(
+                        e.toString().replaceFirst('Exception: ', ''),
+                      ),
+                    ),
                   );
                 }
               }
@@ -591,7 +207,13 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFEF4444),
             ),
-            child: const Text('Delete', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            child: const Text(
+              'Confirm',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -600,19 +222,17 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Keep local owner updated from global state if needed
     final currentOwnersState = ref.watch(ownersProvider);
-    final freshOwner = currentOwnersState.owners.firstWhere(
+    final owner = currentOwnersState.owners.firstWhere(
       (o) => o.id == _owner.id,
       orElse: () => _owner,
     );
-    _owner = freshOwner;
 
-    final initialLetter = _owner.name.isNotEmpty ? _owner.name[0].toUpperCase() : 'O';
-    final isConfigured = _owner.setupStatus == 'Configured';
+    final initialLetter =
+        owner.name.isNotEmpty ? owner.name[0].toUpperCase() : 'O';
 
-    Color avatarBg;
-    Color avatarText;
+    final Color avatarBg;
+    final Color avatarText;
     if (initialLetter == 'S') {
       avatarBg = const Color(0xFFEFF6FF);
       avatarText = AppTheme.brandCobalt;
@@ -635,50 +255,46 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
             children: [
               // Navigation Header
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  IconButton(
-                    onPressed: () {
-                      if (context.canPop()) {
-                        context.pop();
-                      } else {
-                        context.go('/landlord/owners');
-                      }
-                    },
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      color: AppTheme.brandNavy,
-                      size: 20,
-                    ),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  ),
-                  const Text(
-                    'Landlord Settings',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.brandNavy,
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: IconButton(
+                      tooltip: 'Back',
+                      onPressed: () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go('/landlord/owners');
+                        }
+                      },
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        color: AppTheme.brandNavy,
+                        size: 20,
+                      ),
                     ),
                   ),
-                  IconButton(
-                    onPressed: _showEditProfileModal,
-                    icon: const Icon(
-                      Icons.circle_outlined,
-                      color: AppTheme.brandNavy,
-                      size: 22,
+                  const Expanded(
+                    child: Text(
+                      'Landlord Settings',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.brandNavy,
+                      ),
                     ),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                   ),
+                  const SizedBox(width: 48),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
 
-              // 1. Owner Profile Card
+              // Identity Summary Card
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(24.0),
+                padding: const EdgeInsets.all(20.0),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
@@ -693,10 +309,9 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                 ),
                 child: Column(
                   children: [
-                    // Avatar Circle
                     Container(
-                      width: 68,
-                      height: 68,
+                      width: 64,
+                      height: 64,
                       decoration: BoxDecoration(
                         color: avatarBg,
                         shape: BoxShape.circle,
@@ -705,17 +320,16 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                       child: Text(
                         initialLetter,
                         style: TextStyle(
-                          fontSize: 26,
+                          fontSize: 24,
                           fontWeight: FontWeight.w800,
                           color: avatarText,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
-
-                    // Owner Name
+                    const SizedBox(height: 12),
                     Text(
-                      _owner.name,
+                      owner.name,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
@@ -723,33 +337,23 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 2),
-
-                    // Email
                     Text(
-                      _owner.email,
+                      owner.email,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
-                        fontSize: 14,
+                        fontSize: 13,
                         fontWeight: FontWeight.w500,
                         color: Color(0xFF64748B),
                       ),
                     ),
-                    const SizedBox(height: 16),
-
-                    // Edit Profile Button
-                    OutlinedButton(
-                      onPressed: _showEditProfileModal,
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: AppTheme.brandCobalt, width: 1.5),
-                        shape: const StadiumBorder(),
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                      ),
-                      child: const Text(
-                        'Edit Profile',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.brandCobalt,
-                        ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Changes here apply strictly to ${owner.name} and their assigned properties.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
+                        height: 1.4,
                       ),
                     ),
                   ],
@@ -757,8 +361,8 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
               ),
               const SizedBox(height: 24),
 
-              // PROFILE DETAILS Section
-              _buildSectionHeader('PROFILE DETAILS'),
+              // Section 1: Profile & Contact Details (Matches Web Section 1)
+              _buildSectionHeader('PROFILE & CONTACT DETAILS'),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(16.0),
@@ -769,27 +373,296 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                 ),
                 child: Column(
                   children: [
-                    _buildInfoRow('Email', _owner.email),
-                    const SizedBox(height: 10),
+                    _buildInfoRow('Full Name', owner.name),
+                    const SizedBox(height: 12),
+                    _buildInfoRow('Email Address', owner.email),
+                    const SizedBox(height: 12),
                     _buildInfoRow(
                       'House Address',
-                      _owner.address?.isNotEmpty == true
-                          ? _owner.address!
+                      owner.address?.trim().isNotEmpty == true
+                          ? owner.address!.trim()
                           : 'Not set',
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     _buildInfoRow(
                       'Occupation',
-                      _owner.occupation?.isNotEmpty == true
-                          ? _owner.occupation!
+                      owner.occupation?.trim().isNotEmpty == true
+                          ? owner.occupation!.trim()
                           : 'Not set',
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _showEditProfileModal(owner),
+                        icon: const Icon(
+                          Icons.edit_outlined,
+                          size: 18,
+                          color: AppTheme.brandCobalt,
+                        ),
+                        label: const Text(
+                          'Edit Profile',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.brandCobalt,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(
+                            color: AppTheme.brandCobalt,
+                            width: 1.5,
+                          ),
+                          shape: const StadiumBorder(),
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 24),
 
-              // 1. ACCOUNT INVITATION Section
+              // Section 2: Rent Payment Bank Account (Matches Web Section 2)
+              _buildSectionHeader('RENT PAYMENT BANK ACCOUNT'),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(16.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (owner.hasBankAccount) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Current Active Account (Shown to Tenants)',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0052CC),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${owner.accountNumber} · ${OwnerModel.resolveBankName(owner.bankCode)} · ${owner.accountName?.trim().isNotEmpty == true ? owner.accountName!.trim() : '—'}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.brandNavy,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _buildInfoRow(
+                        'Settlement Bank',
+                        OwnerModel.resolveBankName(owner.bankCode),
+                      ),
+                      const SizedBox(height: 10),
+                      _buildInfoRow(
+                        'Account Number (NUBAN)',
+                        owner.accountNumber ?? '—',
+                        isMonospace: true,
+                      ),
+                      const SizedBox(height: 10),
+                      _buildInfoRow(
+                        'Account Name',
+                        owner.accountName?.trim().isNotEmpty == true
+                            ? owner.accountName!.trim()
+                            : '—',
+                      ),
+                    ] else ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: const Text(
+                          'No rent payment bank account configured yet.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (owner.pendingBankChange != null) ...[
+                      const SizedBox(height: 14),
+                      _buildPendingBankChangeCard(owner),
+                    ],
+                    if (owner.hasBankAccount) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: Text(
+                          'Changing ${owner.name}\'s existing bank account sends an approval request strictly to ${owner.name}. The current account stays active until ${owner.name} approves.',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF92400E),
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: () => _showBankAccountModal(owner),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(
+                            color: AppTheme.brandCobalt,
+                            width: 1.5,
+                          ),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          owner.hasBankAccount
+                              ? 'Edit Bank Details'
+                              : 'Set Up Bank Account',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.brandCobalt,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // Section 3: Assigned Properties (Matches Web Section 3 — Read-only)
+              _buildSectionHeader(
+                'ASSIGNED PROPERTIES (${owner.assignedProperties.length})',
+              ),
+              const SizedBox(height: 8),
+              if (owner.assignedProperties.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: const Text(
+                    'No properties assigned to this landlord yet.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                  ),
+                )
+              else
+                ...owner.assignedProperties.map(
+                  (prop) {
+                    final subtitle = prop.unitInfo.trim().isNotEmpty
+                        ? prop.unitInfo.trim()
+                        : (prop.address?.trim().isNotEmpty == true
+                            ? prop.address!.trim()
+                            : 'Assigned');
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8.0),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEFF6FF),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.apartment_rounded,
+                                color: AppTheme.brandCobalt,
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    prop.name,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.brandNavy,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    subtitle,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+              // Section 4: Bank Change History (Matches Web Section 4 — up to 5 items with Account Name)
+              if (owner.bankChangeHistory.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                _buildSectionHeader('BANK CHANGE HISTORY'),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    children: owner.bankChangeHistory.take(5).map((item) {
+                      return _buildHistoryItem(item);
+                    }).toList(),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 24),
+
+              // Account Invitation (Accessible here since Mobile list cards don't have inline row buttons)
               _buildSectionHeader('ACCOUNT INVITATION'),
               const SizedBox(height: 8),
               Container(
@@ -814,29 +687,44 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
-                            color: _owner.isInvitePending ? const Color(0xFFFEF3C7) : const Color(0xFFDCFCE7),
+                            color: owner.isInvitePending
+                                ? const Color(0xFFFEF3C7)
+                                : const Color(0xFFDCFCE7),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: _owner.isInvitePending ? const Color(0xFFFDE68A) : const Color(0xFFBBF7D0),
+                              color: owner.isInvitePending
+                                  ? const Color(0xFFFDE68A)
+                                  : const Color(0xFFBBF7D0),
                             ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                _owner.isInvitePending ? Icons.schedule_rounded : Icons.check_circle_rounded,
+                                owner.isInvitePending
+                                    ? Icons.schedule_rounded
+                                    : Icons.check_circle_rounded,
                                 size: 14,
-                                color: _owner.isInvitePending ? const Color(0xFFB45309) : const Color(0xFF16A34A),
+                                color: owner.isInvitePending
+                                    ? const Color(0xFFB45309)
+                                    : const Color(0xFF16A34A),
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                _owner.isInvitePending ? 'Invite Pending' : 'Active & Accepted',
+                                owner.isInvitePending
+                                    ? 'Invite Pending'
+                                    : 'Active',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
-                                  color: _owner.isInvitePending ? const Color(0xFFB45309) : const Color(0xFF16A34A),
+                                  color: owner.isInvitePending
+                                      ? const Color(0xFFB45309)
+                                      : const Color(0xFF16A34A),
                                 ),
                               ),
                             ],
@@ -846,9 +734,9 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      _owner.isInvitePending
+                      owner.isInvitePending
                           ? 'This landlord has not signed in with their temporary credentials or changed their password yet.'
-                          : 'This landlord has activated their account on the PropertyStack Mobile App.',
+                          : 'This landlord has accepted their invitation and activated their account on PropertyStack.',
                       style: const TextStyle(
                         fontSize: 12,
                         color: Color(0xFF64748B),
@@ -858,10 +746,12 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                     const SizedBox(height: 14),
                     SizedBox(
                       width: double.infinity,
-                      height: 44,
+                      height: 48,
                       child: ElevatedButton.icon(
-                        onPressed: _owner.isInvitePending && !_isResending && _cooldownSeconds == 0
-                            ? _handleResendInvite
+                        onPressed: owner.isInvitePending &&
+                                !_isResending &&
+                                _cooldownSeconds == 0
+                            ? () => _handleResendInvite(owner)
                             : null,
                         icon: _isResending
                             ? const SizedBox(
@@ -873,12 +763,16 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                                 ),
                               )
                             : Icon(
-                                _owner.isInvitePending ? Icons.send_rounded : Icons.check_rounded,
+                                owner.isInvitePending
+                                    ? Icons.send_rounded
+                                    : Icons.check_rounded,
                                 size: 18,
                               ),
                         label: Text(
-                          _owner.isInvitePending
-                              ? (_cooldownSeconds > 0 ? 'Wait ${_cooldownSeconds}s to resend' : 'Resend Invitation Email')
+                          owner.isInvitePending
+                              ? (_cooldownSeconds > 0
+                                  ? 'Wait ${_cooldownSeconds}s to resend'
+                                  : 'Resend Invitation Email')
                               : 'Invitation Accepted',
                           style: const TextStyle(
                             fontSize: 14,
@@ -886,8 +780,12 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                           ),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: _owner.isInvitePending ? AppTheme.brandNavy : const Color(0xFFF1F5F9),
-                          foregroundColor: _owner.isInvitePending ? Colors.white : const Color(0xFF94A3B8),
+                          backgroundColor: owner.isInvitePending
+                              ? AppTheme.brandNavy
+                              : const Color(0xFFF1F5F9),
+                          foregroundColor: owner.isInvitePending
+                              ? Colors.white
+                              : const Color(0xFF94A3B8),
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -898,389 +796,11 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
-
-              // 2. PAYOUT STRATEGY Section
-              _buildSectionHeader('PAYOUT STRATEGY'),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(16.0),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Setup Status',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF475569),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: isConfigured ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            _owner.setupStatus,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: isConfigured ? const Color(0xFF16A34A) : const Color(0xFFD97706),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 46,
-                      child: OutlinedButton(
-                        onPressed: _showConfigurePayoutModal,
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppTheme.brandCobalt, width: 1.5),
-                          shape: const StadiumBorder(),
-                        ),
-                        child: const Text(
-                          'Configure Payout',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.brandCobalt,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // 3. BANK SETTLEMENT Section
-              _buildSectionHeader('BANK SETTLEMENT'),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(16.0),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  children: [
-                    _buildInfoRow('Bank Name', _owner.bankName ?? '—'),
-                    const SizedBox(height: 10),
-                    _buildInfoRow('Account Name', _owner.accountName ?? '—'),
-                    const SizedBox(height: 10),
-                    _buildInfoRow('Account Number', _owner.accountNumber ?? '—'),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'KYC Status',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        Text(
-                          _owner.kycStatus,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: _owner.kycStatus == 'Verified'
-                                ? const Color(0xFF16A34A)
-                                : const Color(0xFFD97706),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (_owner.pendingBankChange != null) ...[
-                      const SizedBox(height: 14),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFFBEB),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFFDE68A)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'PENDING LANDLORD APPROVAL',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.5,
-                                color: Color(0xFFB45309),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${nigerianBankMap[_owner.pendingBankChange!.proposedBankCode] ?? _owner.pendingBankChange!.proposedBankCode} · ${_owner.pendingBankChange!.proposedAccountNumber} (${_owner.pendingBankChange!.proposedAccountName})',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.brandNavy,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: () async {
-                                  final messenger = ScaffoldMessenger.of(context);
-                                  try {
-                                    await ref
-                                        .read(bankChangeRequestsProvider.notifier)
-                                        .cancel(_owner.pendingBankChange!.id);
-                                    await ref.read(ownersProvider.notifier).loadOwners();
-                                    if (!mounted) return;
-                                    setState(() {
-                                      _owner = _owner.copyWith(clearPendingBankChange: true);
-                                    });
-                                    messenger.showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Pending bank change request cancelled.'),
-                                      ),
-                                    );
-                                  } catch (e) {
-                                    if (!mounted) return;
-                                    messenger.showSnackBar(
-                                      SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-                                    );
-                                  }
-                                },
-                                style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFFDC2626),
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: const Text(
-                                  'Cancel Request',
-                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    if (_owner.bankChangeHistory.isNotEmpty) ...[
-                      const Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'RECENT BANK CHANGE HISTORY',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
-                            color: Color(0xFF94A3B8),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      ..._owner.bankChangeHistory.take(3).map((item) {
-                        final st = (item['status'] as String? ?? 'PENDING').toUpperCase();
-                        final propNum = item['proposedAccountNumber'] as String? ?? '';
-                        final propBank = item['proposedBankCode'] as String? ?? '';
-                        final rejReason = item['rejectionReason'] as String?;
-                        final badgeColor = st == 'APPROVED'
-                            ? const Color(0xFF16A34A)
-                            : st == 'REJECTED'
-                                ? const Color(0xFFDC2626)
-                                : st == 'PENDING'
-                                    ? const Color(0xFFD97706)
-                                    : const Color(0xFF64748B);
-                        return Container(
-                          width: double.infinity,
-                          margin: const EdgeInsets.only(bottom: 6),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${NigerianBanks.getBankName(propBank)} · $propNum',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.brandNavy,
-                                      ),
-                                    ),
-                                    if (rejReason != null && rejReason.isNotEmpty)
-                                      Text(
-                                        'Reason: $rejReason',
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Color(0xFFDC2626),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                st,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: badgeColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-                      const SizedBox(height: 10),
-                    ],
-                    SizedBox(
-                      width: double.infinity,
-                      height: 46,
-                      child: OutlinedButton(
-                        onPressed: _showConfigurePayoutModal,
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppTheme.brandCobalt, width: 1.5),
-                          shape: const StadiumBorder(),
-                        ),
-                        child: Text(
-                          (_owner.accountNumber?.isNotEmpty == true)
-                              ? 'Edit Bank Details'
-                              : 'Add Bank Details',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.brandCobalt,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // 4. ASSIGNED PROPERTIES Section
-              _buildSectionHeader('ASSIGNED PROPERTIES'),
-              const SizedBox(height: 8),
-              if (_owner.assignedProperties.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: const Center(
-                    child: Text(
-                      'No properties assigned yet.',
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                    ),
-                  ),
-                )
-              else
-                ..._owner.assignedProperties.map(
-                  (prop) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              Icons.apartment_rounded,
-                              color: AppTheme.brandCobalt,
-                              size: 22,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  prop.name,
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppTheme.brandNavy,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  prop.unitInfo,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: Color(0xFF64748B),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 10),
-
-              // + Assign Property Text Button
-              GestureDetector(
-                onTap: _showAssignPropertyModal,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6.0),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: const [
-                      Text(
-                        '+ Assign Property',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.brandCobalt,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
               const SizedBox(height: 28),
 
-              // 5. Bottom Danger Action: Delete Owner
+              // Danger Action: Remove Landlord (Accessible here since Mobile list cards don't have inline delete)
               InkWell(
-                onTap: _showDeleteOwnerDialog,
+                onTap: () => _showDeleteOwnerDialog(owner),
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
                   width: double.infinity,
@@ -1288,13 +808,13 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: const Color(0xFFFECACA)),
                   ),
                   alignment: Alignment.center,
                   child: const Text(
-                    'Delete Owner',
+                    'Remove Landlord',
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFFEF4444),
                     ),
@@ -1305,6 +825,169 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPendingBankChangeCard(OwnerModel owner) {
+    final pending = owner.pendingBankChange!;
+    final bankName = OwnerModel.resolveBankName(pending.proposedBankCode);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFCD34D)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Pending Approval from ${owner.name}',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFFB45309),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Proposed: ${pending.proposedAccountNumber} · $bankName (${pending.proposedAccountName})',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.brandNavy,
+            ),
+          ),
+          if (pending.reason != null && pending.reason!.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Reason: ${pending.reason!.trim()}',
+              style: const TextStyle(
+                fontSize: 11,
+                color: Color(0xFF64748B),
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton(
+              onPressed: _isCancellingPending
+                  ? null
+                  : () => _handleCancelPendingBankChange(owner),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFDC2626),
+                side: const BorderSide(color: Color(0xFFFECACA)),
+                backgroundColor: Colors.white,
+                minimumSize: const Size(0, 36),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: Text(
+                _isCancellingPending ? 'Cancelling...' : 'Cancel Request',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHistoryItem(Map<String, dynamic> item) {
+    final st = (item['status'] as String? ?? 'PENDING').toUpperCase();
+    final propNum = (item['proposedAccountNumber'] as String? ?? '').trim();
+    final propBank = (item['proposedBankCode'] as String? ?? '').trim();
+    final propAccName = (item['proposedAccountName'] as String? ?? '').trim();
+    final rejReason = (item['rejectionReason'] as String?)?.trim();
+
+    final Color bgColor;
+    final Color borderColor;
+    final Color textColor;
+    if (st == 'APPROVED') {
+      bgColor = const Color(0xFFECFDF5);
+      borderColor = const Color(0xFFA7F3D0);
+      textColor = const Color(0xFF047857);
+    } else if (st == 'REJECTED') {
+      bgColor = const Color(0xFFFFF1F2);
+      borderColor = const Color(0xFFFECDD3);
+      textColor = const Color(0xFFBE123C);
+    } else if (st == 'PENDING') {
+      bgColor = const Color(0xFFFFFBEB);
+      borderColor = const Color(0xFFFDE68A);
+      textColor = const Color(0xFFB45309);
+    } else {
+      bgColor = const Color(0xFFF1F5F9);
+      borderColor = const Color(0xFFE2E8F0);
+      textColor = const Color(0xFF475569);
+    }
+
+    final summary =
+        '${OwnerModel.resolveBankName(propBank)} · $propNum${propAccName.isNotEmpty ? ' ($propAccName)' : ''}';
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  summary,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.brandNavy,
+                  ),
+                ),
+                if (rejReason != null && rejReason.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    'Reason: $rejReason',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFFDC2626),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: borderColor),
+            ),
+            child: Text(
+              st,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: textColor,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1321,9 +1004,13 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
     );
   }
 
-  Widget _buildInfoRow(String label, String value) {
+  Widget _buildInfoRow(
+    String label,
+    String value, {
+    bool isMonospace = false,
+  }) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
@@ -1333,15 +1020,539 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
             color: Color(0xFF64748B),
           ),
         ),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.brandNavy,
+        const SizedBox(width: 16),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.brandNavy,
+              fontFamily: isMonospace ? 'monospace' : null,
+            ),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _EditOwnerProfileSheet extends ConsumerStatefulWidget {
+  final OwnerModel owner;
+
+  const _EditOwnerProfileSheet({required this.owner});
+
+  @override
+  ConsumerState<_EditOwnerProfileSheet> createState() =>
+      _EditOwnerProfileSheetState();
+}
+
+class _EditOwnerProfileSheetState
+    extends ConsumerState<_EditOwnerProfileSheet> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _addressController;
+  late final TextEditingController _occupationController;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.owner.name);
+    _emailController = TextEditingController(text: widget.owner.email);
+    _addressController = TextEditingController(text: widget.owner.address ?? '');
+    _occupationController =
+        TextEditingController(text: widget.owner.occupation ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _addressController.dispose();
+    _occupationController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final newName = _nameController.text.trim();
+    final newAddress = _addressController.text.trim();
+    final newOccupation = _occupationController.text.trim();
+
+    if (newName.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Full name is required.')),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      await ref.read(ownersProvider.notifier).updateOwnerBankDetails(
+            ownerId: widget.owner.id,
+            name: newName,
+            address: newAddress,
+            occupation: newOccupation,
+          );
+      if (!mounted) return;
+      final updated = widget.owner.copyWith(
+        name: newName,
+        address: newAddress,
+        occupation: newOccupation,
+      );
+      Navigator.pop(context, updated);
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Landlord profile updated successfully!'),
+          backgroundColor: Color(0xFF16A34A),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 24,
+        right: 24,
+        top: 24,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Edit ${widget.owner.name} Profile',
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.brandNavy,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Changes here apply strictly to ${widget.owner.name} and their assigned properties.',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _nameController,
+              decoration: InputDecoration(
+                labelText: 'Full Name',
+                prefixIcon: const Icon(Icons.person_outline_rounded),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _emailController,
+              enabled: false,
+              decoration: InputDecoration(
+                labelText: 'Email Address',
+                prefixIcon: const Icon(Icons.email_outlined),
+                filled: true,
+                fillColor: const Color(0xFFF1F5F9),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _addressController,
+              decoration: InputDecoration(
+                labelText: 'House Address',
+                hintText: 'Optional residential/office address',
+                prefixIcon: const Icon(Icons.location_on_outlined),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _occupationController,
+              decoration: InputDecoration(
+                labelText: 'Occupation',
+                hintText: 'Optional occupation',
+                prefixIcon: const Icon(Icons.work_outline_rounded),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                onPressed: _isSaving ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.brandCobalt,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2.5,
+                        ),
+                      )
+                    : const Text(
+                        'Save Profile',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RentBankAccountSheet extends ConsumerStatefulWidget {
+  final OwnerModel owner;
+
+  const _RentBankAccountSheet({required this.owner});
+
+  @override
+  ConsumerState<_RentBankAccountSheet> createState() =>
+      _RentBankAccountSheetState();
+}
+
+class _RentBankAccountSheetState extends ConsumerState<_RentBankAccountSheet> {
+  String? _selectedBankCode;
+  late final String? _initialBankCode;
+  late final TextEditingController _accNumController;
+  late final TextEditingController _accNameController;
+  late final TextEditingController _reasonController;
+  bool _isSubmitting = false;
+
+  bool get _hasExistingBank => widget.owner.hasBankAccount;
+
+  @override
+  void initState() {
+    super.initState();
+    final normalized = NigerianBanks.normalizeBankCode(widget.owner.bankCode);
+    _initialBankCode =
+        (normalized != null && nigerianBankMap.containsKey(normalized))
+            ? normalized
+            : null;
+    _selectedBankCode = _initialBankCode;
+    _accNumController =
+        TextEditingController(text: widget.owner.accountNumber ?? '');
+    _accNameController =
+        TextEditingController(text: widget.owner.accountName ?? '');
+    _reasonController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _accNumController.dispose();
+    _accNameController.dispose();
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final accNum = _accNumController.text.trim();
+    final accName = _accNameController.text.trim();
+
+    if (_selectedBankCode == null || accNum.length != 10 || accName.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please select a bank and enter a valid 10-digit account number and account name.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (_hasExistingBank &&
+        _selectedBankCode == _initialBankCode &&
+        accNum == (widget.owner.accountNumber ?? '').trim() &&
+        accName == (widget.owner.accountName ?? '').trim()) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('No changes made to the bank account details.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      final res =
+          await ref.read(ownersProvider.notifier).updateOwnerBankDetails(
+                ownerId: widget.owner.id,
+                payoutStrategy: 'MANAGER_COLLECTS',
+                bankCode: _selectedBankCode,
+                accountNumber: accNum,
+                accountName: accName,
+                reason: _reasonController.text.trim(),
+              );
+
+      final requiresApproval = res['requiresApproval'] == true;
+      OwnerModel updated = widget.owner;
+      if (requiresApproval) {
+        final changeReqJson = res['changeRequest'];
+        if (changeReqJson is Map<String, dynamic>) {
+          updated = widget.owner.copyWith(
+            pendingBankChange: PendingBankChange.fromJson(changeReqJson),
+          );
+        }
+      } else {
+        updated = widget.owner.copyWith(
+          payoutStrategy: 'MANAGER_COLLECTS',
+          bankCode: _selectedBankCode,
+          bankName: OwnerModel.resolveBankName(_selectedBankCode),
+          accountNumber: accNum,
+          accountName: accName,
+          setupStatus: 'Configured',
+          accountStatus: 'Active',
+          kycStatus: 'Verified',
+          clearPendingBankChange: true,
+        );
+      }
+
+      if (!mounted) return;
+      Navigator.pop(context, updated);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            res['message']?.toString() ??
+                (requiresApproval
+                    ? 'Bank change request sent to ${widget.owner.name} for approval. Current account remains active until approved.'
+                    : 'Landlord settings updated successfully!'),
+          ),
+          backgroundColor: requiresApproval
+              ? AppTheme.brandCobalt
+              : const Color(0xFF16A34A),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 24,
+        right: 24,
+        top: 24,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Rent Payment Bank Account (${widget.owner.name})',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.brandNavy,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (_hasExistingBank) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Current Active Account (Shown to Tenants)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0052CC),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${widget.owner.accountNumber} · ${OwnerModel.resolveBankName(widget.owner.bankCode)} · ${widget.owner.accountName ?? '—'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.brandNavy,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Text(
+                  'Changing ${widget.owner.name}\'s existing bank account sends an approval request strictly to ${widget.owner.name}. The current account stays active until ${widget.owner.name} approves.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF92400E),
+                  ),
+                ),
+              ),
+            ] else ...[
+              const Text(
+                'Set the rent payment bank account tenants will use for this landlord\'s properties.',
+                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              ),
+            ],
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedBankCode,
+              isExpanded: true,
+              hint: const Text('Select Settlement Bank'),
+              decoration: InputDecoration(
+                labelText: 'Settlement Bank',
+                prefixIcon: const Icon(Icons.account_balance_rounded),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              items: nigerianBankMap.entries
+                  .map(
+                    (e) => DropdownMenuItem(
+                      value: e.key,
+                      child: Text(
+                        e.value,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (val) {
+                if (val != null) setState(() => _selectedBankCode = val);
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _accNumController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              maxLength: 10,
+              decoration: InputDecoration(
+                labelText: 'Account Number (NUBAN)',
+                hintText: '10-digit Account Number',
+                prefixIcon: const Icon(Icons.pin_rounded),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _accNameController,
+              decoration: InputDecoration(
+                labelText: 'Account Name',
+                hintText: 'Beneficiary Account Name',
+                prefixIcon: const Icon(Icons.person_outline_rounded),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            if (_hasExistingBank) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _reasonController,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  labelText:
+                      'Reason for Change (Optional — sent to ${widget.owner.name})',
+                  hintText: 'e.g. Switching collection account as discussed',
+                  prefixIcon: const Icon(Icons.notes_rounded),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                onPressed: _isSubmitting ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.brandCobalt,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: _isSubmitting
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2.5,
+                        ),
+                      )
+                    : Text(
+                        _hasExistingBank
+                            ? 'Request Bank Change'
+                            : 'Save Bank Account',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
