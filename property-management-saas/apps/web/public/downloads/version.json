@@ -1,8 +1,8 @@
 {
   "latestVersion": "0.3.7",
-  "latestBuildNumber": 25,
+  "latestBuildNumber": 2025,
   "isMandatory": true,
-  "downloadUrl": "/downloads/propertystack-tenant.apk",
+  "downloadUrl": "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
   "releaseNotes": "Critical security hardening (encrypted Bearer-only token storage, instant server-side logout revocation, R8 obfuscation), plus the new in-app Lease Signature Editor and dual-control Bank Change Approvals.",
   "highlights": [
     "🔒 Enhanced Account & Token Security: Encrypted on-device storage, instant server-side logout revocation, and hardened password change verification.",

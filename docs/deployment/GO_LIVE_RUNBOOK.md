@@ -92,12 +92,12 @@ Production now **fails closed** when required secrets are missing. Verify every 
    keyAlias=key
    keyPassword=YOUR_NEW_STRONG_PASSWORD
    ```
-3. Build the obfuscated release APK:
+3. Build the obfuscated split-per-abi release APK (keeps `arm64-v8a` `versionCode = 2000 + buildNumber` compatible with existing installs):
    ```powershell
    cd propertystack_mobile
-   flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols
+   flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols
    ```
-4. Bump `version` in `propertystack_mobile/pubspec.yaml` and `latestVersion`/`latestBuildNumber` in `property-management-saas/apps/web/public/downloads/version.json`, copy the APK to `public/downloads/propertystack-tenant.apk`, and push (`broadcast-mobile-release.yml` will announce the update).
+4. Bump `version` in `propertystack_mobile/pubspec.yaml` (e.g. `0.3.7+25`) and set `latestVersion` / `latestBuildNumber` (`2000 + buildNumber`, e.g. `2025`) in `property-management-saas/apps/web/public/downloads/version.json`, copy `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` to `public/downloads/propertystack-tenant.apk`, and push (`broadcast-mobile-release.yml` will announce the update).
 
 ### Emergency Rollback
 - **Vercel (Web):** Dashboard -> Deployments -> select previous healthy deployment -> **Promote to Production**.

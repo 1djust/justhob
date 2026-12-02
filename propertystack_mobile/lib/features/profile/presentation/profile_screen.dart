@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../../../core/services/lifecycle_service.dart';
 import '../../auth/presentation/auth_notifier.dart';
 import 'notification_settings_screen.dart';
@@ -24,8 +25,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String _selectedLanguage = 'English';
   String _selectedAppearance = 'Light Mode';
   String _selectedCurrency = 'NGN ₦';
+  String _appVersion = '0.3.7';
   File? _profileImageFile;
   final ImagePicker _picker = ImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAppVersion();
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted && info.version.isNotEmpty) {
+        setState(() => _appVersion = info.version);
+      }
+    } catch (_) {}
+  }
 
   Future<void> _pickProfileImage(ImageSource source) async {
     try {
@@ -1150,10 +1167,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     const SizedBox(height: 24),
 
                     // Version Footer
-                    const Center(
+                    Center(
                       child: Text(
-                        'PropertyStack v1.0.2',
-                        style: TextStyle(
+                        'PropertyStack v$_appVersion',
+                        style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                           color: Color(0xFF94A3B8),
