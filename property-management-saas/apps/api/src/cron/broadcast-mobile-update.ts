@@ -19,10 +19,10 @@ export interface BroadcastUpdateOptions {
 }
 
 export const DEFAULT_HIGHLIGHTS = [
-  "🔒 Enhanced Account & Token Security: Encrypted on-device storage, instant server-side logout revocation, and hardened password change verification.",
-  "✍️ In-App Lease Signature Editor: Review, place signatures, and execute lease agreements directly from your phone.",
-  "🏦 Dual-Control Bank Change Approvals: Landlords can review, approve, or decline payout bank updates with one tap.",
-  "📩 Secure Email-Only Onboarding & Automatic Updates: Safer account invitations and HTTPS-verified release delivery.",
+  "✨ Improved Security & Stability: Under-the-hood improvements to keep your account safe and running smoothly.",
+  "✍️ In-App Lease Signing: Review and sign tenancy agreements directly from your phone.",
+  "🏦 Bank Account Approvals: Landlords can easily review and approve payout account updates.",
+  "⚡ Better Performance: Faster loading and smoother experience across the app.",
 ];
 
 export async function broadcastMobileUpdate(options: BroadcastUpdateOptions = {}) {
