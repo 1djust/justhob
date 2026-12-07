@@ -1581,6 +1581,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
       }
 
       const primaryWS = getPrimaryWorkspace(updatedUser.workspaces);
+      const bankDetails = extractBankDetails(primaryWS);
       return reply.send({
         success: true,
         user: {
@@ -1589,6 +1590,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
           globalRole: updatedUser.role,
           workspaceId: primaryWS?.workspaceId || null,
           isOnboarded: Boolean(updatedUser.workspaces && updatedUser.workspaces.length > 0),
+          ...bankDetails,
         },
       });
     },
