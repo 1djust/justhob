@@ -19,9 +19,10 @@ import {
 } from "@/components/admin/AdminDashboard";
 import { OccupancyTimeline } from "@/components/occupancy/OccupancyTimeline";
 import { IdleTimeoutProvider } from "@/components/auth/IdleTimeoutProvider";
-import { Plus, ShieldCheck, Landmark, Copy, Check } from "lucide-react";
+import { ShieldCheck, Landmark, Copy, Check } from "lucide-react";
 import { resolveBankName } from "@/lib/nigerian-banks";
 import { BankChangeRequestBanner } from "@/components/payments/BankChangeRequestBanner";
+import { ManagerOnboardingWizard } from "@/components/onboarding/ManagerOnboardingWizard";
 
 interface Workspace {
   id: string;
@@ -76,7 +77,6 @@ type DashboardView =
 export default function DashboardPage() {
   const [user, setUser] = React.useState<User | null>(null);
   const [loading, setLoading] = React.useState(true);
-  const [creatingWorkspace, setCreatingWorkspace] = React.useState(false);
   const [profileAddress, setProfileAddress] = React.useState("");
   const [profileOccupation, setProfileOccupation] = React.useState("");
   const [savingProfile, setSavingProfile] = React.useState(false);
@@ -206,22 +206,6 @@ export default function DashboardPage() {
     router.push("/login");
   };
 
-  const createInitialWorkspace = async () => {
-    setCreatingWorkspace(true);
-    try {
-      await apiFetch(`${API_BASE_URL}/api/workspaces`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "My Properties" }),
-      });
-      window.location.reload();
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setCreatingWorkspace(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-background">
@@ -250,31 +234,7 @@ export default function DashboardPage() {
     }
 
     if (!selectedWorkspaceId) {
-      return (
-        <div className="flex flex-col items-center justify-center min-h-[60vh] px-4">
-          <div className="rounded-[2.5rem] border border-white/20 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50 backdrop-blur-xl p-12 shadow-2xl text-center max-w-md w-full animate-in zoom-in-95 duration-500">
-            <div className="w-20 h-20 bg-zinc-900 dark:bg-white rounded-3xl mx-auto mb-8 flex items-center justify-center shadow-2xl">
-              <Plus className="w-10 h-10 text-white dark:text-zinc-950" />
-            </div>
-            <h3 className="text-3xl font-bold mb-4 tracking-tighter text-zinc-900 dark:text-white">
-              Get Started
-            </h3>
-            <p className="text-zinc-600 dark:text-zinc-400 mb-10 leading-relaxed font-medium">
-              You need to create a Workspace to start managing your properties
-              and tenants.
-            </p>
-            <button
-              onClick={createInitialWorkspace}
-              disabled={creatingWorkspace}
-              className="w-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 px-8 py-4 rounded-2xl text-sm font-bold hover:opacity-90 transition-all active:scale-[0.98] disabled:opacity-50 shadow-xl"
-            >
-              {creatingWorkspace
-                ? "Creating..."
-                : 'Create "My Properties" Workspace'}
-            </button>
-          </div>
-        </div>
-      );
+      return null;
     }
 
     switch (activeView) {
@@ -581,6 +541,21 @@ export default function DashboardPage() {
     }
   };
 
+  if (user && user.globalRole !== "SUPER_ADMIN" && !selectedWorkspaceId) {
+    return (
+      <IdleTimeoutProvider>
+        <ManagerOnboardingWizard
+          user={user}
+          onCompleted={(updatedUser, newWorkspaceId) => {
+            setUser(updatedUser);
+            setSelectedWorkspaceId(newWorkspaceId);
+          }}
+          onLogout={handleLogout}
+        />
+      </IdleTimeoutProvider>
+    );
+  }
+
   return (
     <IdleTimeoutProvider>
       <div className="min-h-screen bg-background flex">
@@ -613,6 +588,7 @@ export default function DashboardPage() {
 
         {!loading &&
           user &&
+          Boolean(selectedWorkspaceId) &&
           user.globalRole !== "SUPER_ADMIN" &&
           isPropertyManager &&
           (!user.address?.trim() || !user.occupation?.trim()) && (

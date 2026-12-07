@@ -29,11 +29,10 @@ This document defines the complete end-to-end security, authentication, and onbo
                                │
                                ▼
 ┌─────────────────────────────────────────────────────────────┐
-│  Step 4: Workspace & Payout Setup (Security Gatekeeper 2)   │
-│  • Company / Workspace Name                                 │
-│  • Phone Number                                             │
-│  • Settlement Bank Details (for rent collection & payouts)  │
-│  • 🔒 App Router forces /onboarding until completed         │
+│  Step 4: Unified Workspace & Legal Profile Setup            │
+│  • Workspace / Company Name, House Address & Occupation     │
+│  • Optional Phone & Settlement Bank Details                 │
+│  • 🔒 Web & Mobile gate access until POST /onboard-manager  │
 └──────────────────────────────┬──────────────────────────────┘
                                │
                                ▼
@@ -88,14 +87,21 @@ This document defines the complete end-to-end security, authentication, and onbo
 
 ---
 
-### Step 4: Workspace & Banking Onboarding (Gatekeeper 2)
+### Step 4: Unified Workspace, Legal Identity & Banking Onboarding (Gatekeeper 2)
 - **Locations**:
-  - Web: `/dashboard` (Onboarding Setup Modal)
+  - Web: `/dashboard` (`apps/web/src/components/onboarding/ManagerOnboardingWizard.tsx`)
   - Mobile: `/onboarding` (`propertystack_mobile/lib/features/auth/presentation/manager_onboarding_screen.dart`)
+  - Backend Endpoint: `POST /api/auth/onboard-manager` (accepts Bearer token or HttpOnly web session cookie)
 - **Required Fields**:
-  - **Workspace Name**: The legal company name or brand (e.g., *"Bitachon Real Estate"*).
-  - **Phone Number**: Official contact number.
-  - **Bank Code, Account Number & Account Name**: Required for automated payment disbursement and rent collection settlement.
+  - **Workspace Name**: The portfolio, company, or brand name (min 2 characters).
+  - **Current House Address**: Residential address used to auto-populate tenancy and management lease execution blocks (min 3 characters).
+  - **Occupation**: Manager's occupation for legal lease execution blocks (min 2 characters).
+- **Optional Fields (Editable Later in Settings)**:
+  - **Contact Phone Number**: Stored in user metadata when provided.
+  - **Bank Code, 10-Digit NUBAN Account Number & Account Name**: Nigerian settlement account for automated rent collection and payouts.
+- **Cross-Platform Parity & Landlord Fallback**:
+  - Completing onboarding on either Web or Mobile sets `isOnboarded: true` and provisions the `Workspace` + `WorkspaceMember` (`PROPERTY_MANAGER`), unlocking immediate dashboard access on both platforms without duplicate prompts.
+  - Invited `LANDLORD` users who already belong to a workspace bypass workspace creation and only see the lightweight `/api/auth/complete-profile` prompt if their `address` or `occupation` is still blank.
 - **Enforcement Rules**:
   - In `app_router.dart` (Mobile) and Next.js middleware (Web):
     ```dart

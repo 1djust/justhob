@@ -1351,7 +1351,11 @@ export default async function authRoutes(fastify: FastifyInstance) {
     "/onboard-manager",
     { schema: { body: OnboardManagerBody } },
     async (request, reply) => {
-      const token = request.headers.authorization?.replace("Bearer ", "");
+      const bearerToken = request.headers.authorization?.replace("Bearer ", "");
+      const cookieToken = (
+        request.cookies as Record<string, string> | undefined
+      )?.[SESSION_COOKIE_NAME];
+      const token = bearerToken || cookieToken;
       if (!token) throw new UnauthorizedError("Authentication required.");
 
       const { data: supaData, error: supaError } =
@@ -1370,8 +1374,15 @@ export default async function authRoutes(fastify: FastifyInstance) {
         );
       }
 
-      const { workspaceName, address, occupation, bankCode, accountNumber, accountName } =
-        request.body;
+      const {
+        workspaceName,
+        address,
+        occupation,
+        bankCode,
+        accountNumber,
+        accountName,
+        phone,
+      } = request.body;
 
       if (!workspaceName || workspaceName.trim().length < 2) {
         throw new AppError("Workspace or Company name must be at least 2 characters.", 400);
@@ -1381,6 +1392,10 @@ export default async function authRoutes(fastify: FastifyInstance) {
       }
       if (!occupation || occupation.trim().length < 2) {
         throw new AppError("Occupation is required.", 400);
+      }
+
+      if (accountNumber && accountNumber.trim().length > 0 && !/^\d{10}$/.test(accountNumber.trim())) {
+        throw new AppError("Account number must be a valid 10-digit NUBAN.", 400);
       }
 
       let user = await prisma.user.findUnique({
@@ -1435,6 +1450,22 @@ export default async function authRoutes(fastify: FastifyInstance) {
         });
       }
 
+      if (phone?.trim()) {
+        await supabaseAdmin.auth.admin
+          .updateUserById(supaUser.id, {
+            user_metadata: {
+              ...supaUser.user_metadata,
+              phone: phone.trim(),
+            },
+          })
+          .catch((metaErr: unknown) => {
+            request.log.warn(
+              { err: metaErr },
+              "[OnboardManager] Failed to persist contact phone metadata",
+            );
+          });
+      }
+
       // Create new workspace
       const workspace = await prisma.workspace.create({
         data: {
@@ -1457,8 +1488,13 @@ export default async function authRoutes(fastify: FastifyInstance) {
         },
       });
 
-      // Invalidate cache
+      // Invalidate cache across both bearer and cookie tokens
       deleteMeCache(token);
+      invalidateAuthCacheForToken(token);
+      if (cookieToken && cookieToken !== token) {
+        deleteMeCache(cookieToken);
+        invalidateAuthCacheForToken(cookieToken);
+      }
 
       // Re-fetch updated user profile
       const updatedUser = await prisma.user.findUnique({
@@ -1481,6 +1517,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
       return reply.send({
         success: true,
         message: "Onboarding completed successfully!",
+        workspaceId: workspace.id,
         user: {
           ...updatedUser,
           role: "PROPERTY_MANAGER",
@@ -1498,7 +1535,11 @@ export default async function authRoutes(fastify: FastifyInstance) {
     "/complete-profile",
     { schema: { body: CompleteProfileBody } },
     async (request, reply) => {
-      const token = request.headers.authorization?.replace("Bearer ", "");
+      const bearerToken = request.headers.authorization?.replace("Bearer ", "");
+      const cookieToken = (
+        request.cookies as Record<string, string> | undefined
+      )?.[SESSION_COOKIE_NAME];
+      const token = bearerToken || cookieToken;
       if (!token) throw new UnauthorizedError("Authentication required.");
 
       const { data: supaData, error: supaError } =
@@ -1533,6 +1574,11 @@ export default async function authRoutes(fastify: FastifyInstance) {
       });
 
       deleteMeCache(token);
+      invalidateAuthCacheForToken(token);
+      if (cookieToken && cookieToken !== token) {
+        deleteMeCache(cookieToken);
+        invalidateAuthCacheForToken(cookieToken);
+      }
 
       const primaryWS = getPrimaryWorkspace(updatedUser.workspaces);
       return reply.send({

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/biometric_service.dart';
+import '../../../core/utils/legal_url_launcher.dart';
 import '../../auth/presentation/auth_notifier.dart';
 
 class PrivacySecurityScreen extends ConsumerStatefulWidget {
@@ -287,11 +288,7 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
             const SizedBox(height: 32),
             _buildSectionHeader('Privacy'),
             ListTile(
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Opening Privacy Policy...')),
-                );
-              },
+              onTap: () => openLegalWebPage(context, LegalUrls.privacy),
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.policy_outlined, color: AppTheme.textPrimary),
               title: const Text(
@@ -299,22 +296,19 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
               ),
               subtitle: const Text('Review how we handle your data.', style: TextStyle(color: AppTheme.textSecondary)),
-              trailing: const Icon(Icons.open_in_new_rounded, color: AppTheme.textSecondary),
+              trailing: const Icon(Icons.open_in_new_rounded, color: AppTheme.textSecondary, size: 20),
             ),
             const Divider(height: 32, color: AppTheme.borderColor),
             ListTile(
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Opening Terms of Service...')),
-                );
-              },
+              onTap: () => openLegalWebPage(context, LegalUrls.terms),
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.description_outlined, color: AppTheme.textPrimary),
               title: const Text(
-                'Terms of Service',
+                'Terms & Conditions',
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
               ),
-              trailing: const Icon(Icons.open_in_new_rounded, color: AppTheme.textSecondary),
+              subtitle: const Text('Read PropertyStack terms of service.', style: TextStyle(color: AppTheme.textSecondary)),
+              trailing: const Icon(Icons.open_in_new_rounded, color: AppTheme.textSecondary, size: 20),
             ),
           ],
         ),

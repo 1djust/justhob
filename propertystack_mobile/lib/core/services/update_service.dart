@@ -35,6 +35,51 @@ class UpdateInfo {
     }
   }
 
+  /// Strips Flutter's `--split-per-abi` architecture multiplier (+1000 armeabi-v7a,
+  /// +2000 arm64-v8a, +3000 x86, +4000 x86_64) so base pubspec build numbers
+  /// compare consistently across all CPU architectures and non-split builds.
+  static int normalizeBuildNumber(int rawBuild) {
+    if (rawBuild >= 1000 && rawBuild < 10000 && rawBuild % 1000 != 0) {
+      return rawBuild % 1000;
+    }
+    return rawBuild;
+  }
+
+  static int _compareSemver(String a, String b) {
+    List<int> parseParts(String version) {
+      final core = version.trim().split(RegExp(r'[-+]')).first;
+      return core
+          .split('.')
+          .map((part) => int.tryParse(part.trim()) ?? 0)
+          .toList();
+    }
+
+    final aParts = parseParts(a);
+    final bParts = parseParts(b);
+    final maxLen = aParts.length > bParts.length ? aParts.length : bParts.length;
+
+    for (var i = 0; i < maxLen; i++) {
+      final aVal = i < aParts.length ? aParts[i] : 0;
+      final bVal = i < bParts.length ? bParts[i] : 0;
+      if (aVal != bVal) {
+        return aVal.compareTo(bVal);
+      }
+    }
+    return 0;
+  }
+
+  static bool isServerUpdateNewer({
+    required String serverVersion,
+    required int serverBuild,
+    required String localVersion,
+    required int localBuild,
+  }) {
+    final versionCmp = _compareSemver(serverVersion, localVersion);
+    if (versionCmp > 0) return true;
+    if (versionCmp < 0) return false;
+    return normalizeBuildNumber(serverBuild) > normalizeBuildNumber(localBuild);
+  }
+
   factory UpdateInfo.fromJson(Map<String, dynamic> json) {
     final rawUrl = (json['downloadUrl'] as String?) ?? '';
     final candidateUrl = rawUrl.startsWith('http')
@@ -60,7 +105,12 @@ class UpdateService {
     receiveTimeout: const Duration(seconds: 15),
   ));
 
-  Future<UpdateInfo?> checkForUpdate() async {
+  Future<UpdateInfo?> checkForUpdate({bool skipInDebug = true}) async {
+    if (skipInDebug && kDebugMode) {
+      debugPrint('Update check skipped in debug mode.');
+      return null;
+    }
+
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final urls = [
       'https://propertystack.vercel.app/downloads/version.json?t=$timestamp',
@@ -91,13 +141,22 @@ class UpdateService {
           final serverInfo = UpdateInfo.fromJson(data);
 
           final packageInfo = await PackageInfo.fromPlatform();
+          final localVersion = packageInfo.version;
           final localBuildNumber = int.tryParse(packageInfo.buildNumber) ?? 0;
 
           debugPrint(
-            'Update check: server build=${serverInfo.latestBuildNumber}, local build=$localBuildNumber',
+            'Update check: server=${serverInfo.latestVersion}+${serverInfo.latestBuildNumber} '
+            '(norm ${UpdateInfo.normalizeBuildNumber(serverInfo.latestBuildNumber)}), '
+            'local=$localVersion+$localBuildNumber '
+            '(norm ${UpdateInfo.normalizeBuildNumber(localBuildNumber)})',
           );
 
-          if (serverInfo.latestBuildNumber > localBuildNumber) {
+          if (UpdateInfo.isServerUpdateNewer(
+            serverVersion: serverInfo.latestVersion,
+            serverBuild: serverInfo.latestBuildNumber,
+            localVersion: localVersion,
+            localBuild: localBuildNumber,
+          )) {
             return serverInfo;
           }
         }

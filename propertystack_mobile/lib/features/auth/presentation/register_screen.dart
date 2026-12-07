@@ -1,18 +1,22 @@
 import 'dart:async';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
+import 'package:propertystack_mobile/core/utils/legal_url_launcher.dart';
 import 'auth_notifier.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   final String? initialEmail;
   final int initialStep;
+  final LegalUrlLaunchFn? legalUrlLauncher;
 
   const RegisterScreen({
     super.key,
     this.initialEmail,
     this.initialStep = 1,
+    this.legalUrlLauncher,
   });
 
   @override
@@ -33,6 +37,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   bool _isVerifyingOtp = false;
   bool _isResendingOtp = false;
   bool _consent = false;
+  bool _hasViewedTerms = false;
+  bool _hasViewedPrivacy = false;
+  late final TapGestureRecognizer _termsTapRecognizer;
+  late final TapGestureRecognizer _privacyTapRecognizer;
   String? _errorMessage;
   String? _otpError;
   String? _otpSuccessMessage;
@@ -51,6 +59,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _passwordController = TextEditingController();
     _confirmPasswordController = TextEditingController();
     _otpController = TextEditingController();
+    _termsTapRecognizer = TapGestureRecognizer()
+      ..onTap = () => _openLegalUrl(LegalUrls.terms, isTerms: true);
+    _privacyTapRecognizer = TapGestureRecognizer()
+      ..onTap = () => _openLegalUrl(LegalUrls.privacy, isTerms: false);
     _success = widget.initialStep == 2;
     if (_success) {
       _startCountdownTimer();
@@ -102,12 +114,31 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _termsTapRecognizer.dispose();
+    _privacyTapRecognizer.dispose();
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     _otpController.dispose();
     super.dispose();
+  }
+
+  Future<void> _openLegalUrl(Uri url, {required bool isTerms}) async {
+    FocusScope.of(context).unfocus();
+    final opened = await openLegalWebPage(
+      context,
+      url,
+      launcher: widget.legalUrlLauncher,
+    );
+    if (!mounted || !opened) return;
+    setState(() {
+      if (isTerms) {
+        _hasViewedTerms = true;
+      } else {
+        _hasViewedPrivacy = true;
+      }
+    });
   }
 
   // Password validation criteria
@@ -875,36 +906,89 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Terms Consent Checkbox
+                    // Terms & Privacy Consent Checkbox
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         SizedBox(
-                          height: 24,
-                          width: 24,
+                          height: 44,
+                          width: 44,
                           child: Checkbox(
                             value: _consent,
                             onChanged: isLoading
                                 ? null
-                                : (v) => setState(() => _consent = v ?? false),
+                                : (v) {
+                                    setState(() {
+                                      _consent = v ?? false;
+                                      if (_consent && _errorMessage != null) {
+                                        _errorMessage = null;
+                                      }
+                                    });
+                                  },
                             activeColor: AppTheme.primaryColor,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(4),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 4),
                         Expanded(
-                          child: GestureDetector(
-                            onTap: isLoading
-                                ? null
-                                : () => setState(() => _consent = !_consent),
-                            child: const Text(
-                              'By creating an account, you agree to PropertyStack\'s Terms of Service and Privacy Policy.',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppTheme.textSecondary,
-                                height: 1.35,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text.rich(
+                              TextSpan(
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppTheme.textSecondary,
+                                  height: 1.45,
+                                ),
+                                children: [
+                                  const TextSpan(
+                                    text:
+                                        'By submitting this form, you consent to PropertyStack\'s ',
+                                  ),
+                                  TextSpan(
+                                    text: 'Terms',
+                                    recognizer: isLoading ? null : _termsTapRecognizer,
+                                    style: const TextStyle(
+                                      color: AppTheme.brandCobalt,
+                                      fontWeight: FontWeight.w700,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                  if (_hasViewedTerms)
+                                    const TextSpan(
+                                      text: ' (Read)',
+                                      style: TextStyle(
+                                        color: AppTheme.successColor,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  const TextSpan(
+                                    text:
+                                        ' and the use of your contact information in accordance with our ',
+                                  ),
+                                  TextSpan(
+                                    text: 'Privacy Policy',
+                                    recognizer: isLoading ? null : _privacyTapRecognizer,
+                                    style: const TextStyle(
+                                      color: AppTheme.brandCobalt,
+                                      fontWeight: FontWeight.w700,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                  if (_hasViewedPrivacy)
+                                    const TextSpan(
+                                      text: ' (Read)',
+                                      style: TextStyle(
+                                        color: AppTheme.successColor,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  const TextSpan(text: '.'),
+                                ],
                               ),
                             ),
                           ),
@@ -913,11 +997,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Create Account Button
+                    // Create Account Button (disabled until consent checkbox is ticked)
                     SizedBox(
                       height: 56,
                       child: ElevatedButton(
-                        onPressed: isLoading ? null : _handleRegister,
+                        onPressed:
+                            (isLoading || !_consent) ? null : _handleRegister,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.textPrimary,
                           foregroundColor: Colors.white,

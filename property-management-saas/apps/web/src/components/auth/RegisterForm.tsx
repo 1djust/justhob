@@ -8,6 +8,11 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { supabase } from "@/lib/supabase";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
+import {
+  getRegisterDraft,
+  updateRegisterDraft,
+  clearRegisterDraft,
+} from "@/lib/register-draft-store";
 
 /**
  * Utility function to merge tailwind classes
@@ -17,17 +22,22 @@ function cn(...inputs: ClassValue[]) {
 }
 
 export function RegisterForm() {
-  const [name, setName] = React.useState("");
-  const [email, setEmail] = React.useState("");
-  const [password, setPassword] = React.useState("");
-  const [confirmPassword, setConfirmPassword] = React.useState("");
+  const initialDraft = React.useMemo(() => getRegisterDraft(), []);
+  const [name, setName] = React.useState(initialDraft.name);
+  const [email, setEmail] = React.useState(initialDraft.email);
+  const [password, setPassword] = React.useState(initialDraft.password);
+  const [confirmPassword, setConfirmPassword] = React.useState(
+    initialDraft.confirmPassword,
+  );
   const [showPassword, setShowPassword] = React.useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = React.useState(false);
   const [error, setError] = React.useState("");
   const [_errorDetails] = React.useState("");
   const [success, setSuccess] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
-  const [consent, setConsent] = React.useState(false);
+  const [consent, setConsent] = React.useState(initialDraft.consent);
+  const hasViewedTerms = initialDraft.hasViewedTerms;
+  const hasViewedPrivacy = initialDraft.hasViewedPrivacy;
   const [otpCode, setOtpCode] = React.useState("");
   const [verifyingOtp, setVerifyingOtp] = React.useState(false);
   const [resendingOtp, setResendingOtp] = React.useState(false);
@@ -36,15 +46,6 @@ export function RegisterForm() {
   const [timeLeft, setTimeLeft] = React.useState(600); // 10 minutes in seconds
   const [resendCooldown, setResendCooldown] = React.useState(60); // 60s cooldown
   const router = useRouter();
-
-  // Pre-fill email carried from the /get-started gateway via ?email= query param
-  React.useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const urlEmail = params.get("email");
-    if (urlEmail) {
-      setEmail(urlEmail);
-    }
-  }, []);
 
   React.useEffect(() => {
     let interval: NodeJS.Timeout | null = null;
@@ -278,6 +279,7 @@ export function RegisterForm() {
 
       if (!session) {
         // Email confirmation is likely required
+        clearRegisterDraft();
         setSuccess(true);
         return;
       }
@@ -287,6 +289,7 @@ export function RegisterForm() {
         body: JSON.stringify({ name }),
       });
 
+      clearRegisterDraft();
       router.push("/dashboard");
     } catch (err: unknown) {
       const errorObj = err as Error;
@@ -414,7 +417,11 @@ export function RegisterForm() {
             <input
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                const nextName = e.target.value;
+                setName(nextName);
+                updateRegisterDraft({ name: nextName });
+              }}
               className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
               placeholder="John Doe"
               required
@@ -429,7 +436,11 @@ export function RegisterForm() {
             <input
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                const nextEmail = e.target.value;
+                setEmail(nextEmail);
+                updateRegisterDraft({ email: nextEmail });
+              }}
               className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
               placeholder="Use a company email for this process"
               required
@@ -446,7 +457,11 @@ export function RegisterForm() {
                 <input
                   type={showPassword ? "text" : "password"}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    const nextPassword = e.target.value;
+                    setPassword(nextPassword);
+                    updateRegisterDraft({ password: nextPassword });
+                  }}
                   className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 pr-10 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
                   required
                   disabled={loading}
@@ -475,7 +490,11 @@ export function RegisterForm() {
                 <input
                   type={showConfirmPassword ? "text" : "password"}
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(e) => {
+                    const nextConfirm = e.target.value;
+                    setConfirmPassword(nextConfirm);
+                    updateRegisterDraft({ confirmPassword: nextConfirm });
+                  }}
                   className={cn(
                     "flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 pr-10 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors",
                     password && confirmPassword && password !== confirmPassword
@@ -601,32 +620,52 @@ export function RegisterForm() {
               <input
                 id="consent"
                 type="checkbox"
+                required
                 checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
+                onChange={(e) => {
+                  const nextConsent = e.target.checked;
+                  setConsent(nextConsent);
+                  updateRegisterDraft({ consent: nextConsent });
+                  if (nextConsent && error) setError("");
+                }}
                 className="w-4 h-4 border border-input rounded bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring accent-primary cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={loading}
               />
             </div>
-            <label
-              htmlFor="consent"
-              className="text-sm text-muted-foreground leading-snug cursor-pointer"
-            >
-              By submitting this form, you consent to PropertyStack&apos;s{" "}
+            <div className="text-sm text-muted-foreground leading-snug">
+              <label htmlFor="consent" className="cursor-pointer">
+                By submitting this form, you consent to PropertyStack&apos;s{" "}
+              </label>
               <Link
-                href="#"
-                className="text-primary hover:underline font-medium"
+                href="/terms?from=register"
+                className="text-[#0066FF] dark:text-[#60A5FA] hover:underline font-semibold"
               >
                 Terms
-              </Link>{" "}
-              and the use of your contact information in accordance with our{" "}
+              </Link>
+              {hasViewedTerms && (
+                <span className="ml-1 inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 rounded-sm">
+                  Read
+                </span>
+              )}
+              <label htmlFor="consent" className="cursor-pointer">
+                {" "}
+                and the use of your contact information in accordance with our{" "}
+              </label>
               <Link
-                href="#"
-                className="text-primary hover:underline font-medium"
+                href="/privacy?from=register"
+                className="text-[#0066FF] dark:text-[#60A5FA] hover:underline font-semibold"
               >
                 Privacy Policy
               </Link>
-              .
-            </label>
+              {hasViewedPrivacy && (
+                <span className="ml-1 inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 rounded-sm">
+                  Read
+                </span>
+              )}
+              <label htmlFor="consent" className="cursor-pointer">
+                .
+              </label>
+            </div>
           </div>
 
           <button
