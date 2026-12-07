@@ -12,6 +12,9 @@ import {
   getRegisterDraft,
   updateRegisterDraft,
   clearRegisterDraft,
+  isMobileOnboardingSource,
+  setMobileOnboardingSource,
+  buildMobileAppReturnUrl,
 } from "@/lib/register-draft-store";
 
 /**
@@ -45,6 +48,11 @@ export function RegisterForm() {
   const [otpSuccessMessage, setOtpSuccessMessage] = React.useState("");
   const [timeLeft, setTimeLeft] = React.useState(600); // 10 minutes in seconds
   const [resendCooldown, setResendCooldown] = React.useState(60); // 60s cooldown
+  const isMobileSource = React.useSyncExternalStore(
+    () => () => {},
+    isMobileOnboardingSource,
+    () => false,
+  );
   const router = useRouter();
 
   React.useEffect(() => {
@@ -77,20 +85,24 @@ export function RegisterForm() {
     setOtpSuccessMessage("");
 
     try {
+      const normalizedEmail = email.trim().toLowerCase();
       // 1. Verify OTP with Supabase client first
       const { data, error: supabaseError } = await supabase.auth.verifyOtp({
-        email: email.trim().toLowerCase(),
+        email: normalizedEmail,
         token: otpCode.trim(),
         type: "signup",
       });
+
+      let hasActiveSession = Boolean(data?.session);
 
       if (supabaseError) {
         // Fallback: Verify via Fastify backend endpoint
         const fetchRes = await fetch(`${API_BASE_URL}/api/auth/verify-otp`, {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            email: email.trim().toLowerCase(),
+            email: normalizedEmail,
             token: otpCode.trim(),
             type: "signup",
           }),
@@ -99,6 +111,10 @@ export function RegisterForm() {
         const fetchJson = (await fetchRes.json().catch(() => ({}))) as {
           message?: string;
           error?: string;
+          session?: {
+            access_token?: string;
+            refresh_token?: string;
+          };
         };
 
         if (!fetchRes.ok) {
@@ -109,12 +125,56 @@ export function RegisterForm() {
               "Invalid or expired verification code."
           );
         }
+
+        if (
+          fetchJson.session?.access_token &&
+          fetchJson.session?.refresh_token
+        ) {
+          const { data: hydrated } = await supabase.auth.setSession({
+            access_token: fetchJson.session.access_token,
+            refresh_token: fetchJson.session.refresh_token,
+          });
+          hasActiveSession = Boolean(hydrated?.session);
+        }
       }
 
-      setOtpSuccessMessage("Email verified! Redirecting to login...");
+      if (!hasActiveSession) {
+        const { data: currentSession } = await supabase.auth.getSession();
+        hasActiveSession = Boolean(currentSession?.session);
+      }
+
+      clearRegisterDraft();
+
+      if (hasActiveSession) {
+        await apiFetch(`${API_BASE_URL}/api/auth/sync`, {
+          method: "POST",
+          silent: true,
+          body: JSON.stringify({ name: name.trim() || undefined }),
+        }).catch(() => null);
+
+        setOtpSuccessMessage(
+          "Email verified! Launching your portfolio setup...",
+        );
+        const dashboardTarget = isMobileSource
+          ? "/dashboard?source=mobile"
+          : "/dashboard";
+        setTimeout(() => {
+          router.push(dashboardTarget);
+        }, 700);
+        return;
+      }
+
+      setOtpSuccessMessage("Email verified! Redirecting to sign in...");
+      const loginQuery = new URLSearchParams({
+        verified: "true",
+        email: normalizedEmail,
+      });
+      if (isMobileSource) {
+        loginQuery.set("source", "mobile");
+      }
       setTimeout(() => {
-        router.push("/login?verified=true");
-      }, 1200);
+        router.push(`/login?${loginQuery.toString()}`);
+      }, 900);
     } catch (err: unknown) {
       const errorObj = err as Error;
       setOtpError(errorObj.message || "Failed to verify OTP.");
@@ -185,6 +245,9 @@ export function RegisterForm() {
       const params = new URLSearchParams(window.location.search);
       const urlEmail = params.get("email");
       const step = params.get("step");
+      if (params.get("source") === "mobile") {
+        setMobileOnboardingSource(true);
+      }
       if (urlEmail) {
         setEmail(urlEmail);
       }
@@ -290,7 +353,7 @@ export function RegisterForm() {
       });
 
       clearRegisterDraft();
-      router.push("/dashboard");
+      router.push(isMobileSource ? "/dashboard?source=mobile" : "/dashboard");
     } catch (err: unknown) {
       const errorObj = err as Error;
       console.error("Registration error:", errorObj);
@@ -302,6 +365,18 @@ export function RegisterForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
+      {isMobileSource && (
+        <div className="px-3.5 py-2.5 border border-[#0066FF]/25 bg-[#0066FF]/8 text-xs text-foreground flex items-center justify-between gap-3">
+          <span className="font-medium">
+            <strong className="font-mono uppercase tracking-wider text-[#0066FF] dark:text-[#60A5FA] mr-1.5">
+              Mobile Setup
+            </strong>
+            You&apos;ll return automatically to the PropertyStack app once your
+            portfolio is ready.
+          </span>
+        </div>
+      )}
+
       {error && (
         <div className="p-4 text-sm text-red-600 bg-red-500/10 rounded-sm border-l-4 border-red-500 space-y-1">
           <p className="font-bold tracking-tight">{error}</p>
@@ -379,7 +454,7 @@ export function RegisterForm() {
             disabled={verifyingOtp || otpCode.length < 6}
             className="w-full h-11 bg-primary text-primary-foreground font-semibold rounded-md hover:bg-primary/90 transition-colors disabled:opacity-50 flex items-center justify-center text-sm"
           >
-            {verifyingOtp ? "Verifying Code..." : "Verify Code & Sign In"}
+            {verifyingOtp ? "Verifying Code..." : "Verify Code & Continue"}
           </button>
 
           <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
@@ -678,12 +753,22 @@ export function RegisterForm() {
 
           <div className="text-center text-sm text-muted-foreground mt-6">
             Already have an account?{" "}
-            <Link
-              href="/login"
-              className="text-primary hover:underline font-medium transition-colors"
-            >
-              Sign In
-            </Link>
+            {isMobileSource ? (
+              <a
+                href={buildMobileAppReturnUrl({ email })}
+                onClick={() => setMobileOnboardingSource(false)}
+                className="text-primary hover:underline font-medium transition-colors"
+              >
+                Return to App Sign In
+              </a>
+            ) : (
+              <Link
+                href="/login"
+                className="text-primary hover:underline font-medium transition-colors"
+              >
+                Sign In
+              </Link>
+            )}
           </div>
         </>
       )}

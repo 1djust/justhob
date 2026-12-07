@@ -2,13 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'auth_notifier.dart';
 import '../../../core/services/update_service.dart';
 import '../../../core/services/biometric_service.dart';
+import '../../../core/utils/legal_url_launcher.dart';
 import '../../../core/widgets/app_update_dialog.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  final String? initialEmail;
+  final bool onboarded;
+  final LegalUrlLaunchFn? webLauncher;
+
+  const LoginScreen({
+    super.key,
+    this.initialEmail,
+    this.onboarded = false,
+    this.webLauncher,
+  });
 
   /// Resets the auto-prompt flag (e.g. upon user logout).
   static void resetAutoPrompt() {
@@ -42,9 +53,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
   @override
   void initState() {
     super.initState();
+    if (widget.initialEmail != null && widget.initialEmail!.trim().isNotEmpty) {
+      _emailController.text = widget.initialEmail!.trim();
+    }
+    if (widget.onboarded || widget.initialEmail != null) {
+      _dismissInAppBrowserIfOpen();
+    }
     WidgetsBinding.instance.addObserver(this);
     _checkForUpdates();
     _checkBiometric();
+  }
+
+  @override
+  void didUpdateWidget(covariant LoginScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialEmail != null &&
+        widget.initialEmail != oldWidget.initialEmail &&
+        widget.initialEmail!.trim().isNotEmpty) {
+      _emailController.text = widget.initialEmail!.trim();
+    }
+    if ((widget.onboarded && !oldWidget.onboarded) ||
+        (widget.initialEmail != null &&
+            widget.initialEmail != oldWidget.initialEmail)) {
+      _dismissInAppBrowserIfOpen();
+    }
+  }
+
+  void _dismissInAppBrowserIfOpen() {
+    try {
+      closeInAppWebView();
+    } catch (_) {
+      // Ignore if no in-app browser view is active or on unsupported test platform
+    }
   }
 
   @override
@@ -218,7 +258,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                     SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Email not verified. Please enter your 6-digit OTP code.',
+                        'Email not verified. Opening verification page...',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -231,7 +271,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                     borderRadius: BorderRadius.circular(10)),
               ),
             );
-            context.go('/register?email=${Uri.encodeComponent(email)}&step=otp');
+            openLegalWebPage(
+              context,
+              LegalUrls.verifyOtpFromMobile(email),
+              launcher: widget.webLauncher,
+            );
             return;
           }
 
@@ -353,7 +397,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
               child: TextButton(
                 onPressed: () {
                   final email = _emailController.text.trim();
-                  context.go('/register?email=$email');
+                  openLegalWebPage(
+                    context,
+                    LegalUrls.verifyOtpFromMobile(email),
+                    launcher: widget.webLauncher,
+                  );
                 },
                 style: TextButton.styleFrom(
                   foregroundColor: const Color(0xFFB45309),
@@ -429,6 +477,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 48),
+                  if (widget.onboarded)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 24),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0FDF4),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF86EFAC)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.check_circle_outline_rounded,
+                            color: Color(0xFF15803D),
+                            size: 22,
+                          ),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Workspace setup complete! Enter your password below to sign in.',
+                              style: TextStyle(
+                                color: Color(0xFF166534),
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   _buildErrorBanner(theme),
                   // Email field
                   TextFormField(
@@ -567,7 +649,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                           ),
                           GestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            onTap: () => context.go('/register'),
+                            onTap: isLoading
+                                ? null
+                                : () => openLegalWebPage(
+                                      context,
+                                      LegalUrls.registerFromMobile,
+                                      launcher: widget.webLauncher,
+                                    ),
                             child: const Padding(
                               padding: EdgeInsets.symmetric(
                                   horizontal: 6.0, vertical: 8.0),

@@ -48,10 +48,10 @@ This document defines the complete end-to-end security, authentication, and onbo
 
 ## 📋 Detailed Step-by-Step Breakdown
 
-### Step 1: Account Registration
+### Step 1: Account Registration (Single Web Platform)
 - **Locations**:
-  - Web: `apps/web/src/app/(auth)/register/page.tsx`
-  - Mobile: `propertystack_mobile/lib/features/auth/presentation/register_screen.dart`
+  - Web: `apps/web/src/app/(auth)/register/page.tsx` (`RegisterForm.tsx`)
+  - Mobile Entry Point: Tapping **Create Account** on `LoginScreen` (`propertystack_mobile/lib/features/auth/presentation/login_screen.dart`) opens `https://propertystack.vercel.app/register?source=mobile` in an in-app browser tab (`LaunchMode.inAppBrowserView`) and returns the user automatically via `propertystack://link/link?action=login&email=...&onboarded=1` once portfolio setup finishes.
 - **Required Fields**:
   - Full Name (checked for duplicate/similarity protection)
   - Company Email

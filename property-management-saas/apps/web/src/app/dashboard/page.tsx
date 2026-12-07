@@ -23,6 +23,7 @@ import { ShieldCheck, Landmark, Copy, Check } from "lucide-react";
 import { resolveBankName } from "@/lib/nigerian-banks";
 import { BankChangeRequestBanner } from "@/components/payments/BankChangeRequestBanner";
 import { ManagerOnboardingWizard } from "@/components/onboarding/ManagerOnboardingWizard";
+import { isMobileOnboardingSource } from "@/lib/register-draft-store";
 
 interface Workspace {
   id: string;
@@ -88,6 +89,11 @@ export default function DashboardPage() {
   >("general");
   const [copiedDashboardAccount, setCopiedDashboardAccount] =
     React.useState(false);
+  const isMobileHandoff = React.useSyncExternalStore(
+    () => () => {},
+    isMobileOnboardingSource,
+    () => false,
+  );
   const router = useRouter();
 
   const openPayoutSettings = React.useCallback(() => {
@@ -546,6 +552,7 @@ export default function DashboardPage() {
       <IdleTimeoutProvider>
         <ManagerOnboardingWizard
           user={user}
+          isMobileHandoff={isMobileHandoff}
           onCompleted={(updatedUser, newWorkspaceId) => {
             setUser(updatedUser);
             setSelectedWorkspaceId(newWorkspaceId);

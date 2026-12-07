@@ -6,6 +6,10 @@ import Link from "next/link";
 import { Eye, EyeOff, CheckCircle2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { apiFetch } from "@/lib/api";
+import {
+  isMobileOnboardingSource,
+  setMobileOnboardingSource,
+} from "@/lib/register-draft-store";
 
 export function LoginForm() {
   const [email, setEmail] = React.useState("");
@@ -51,6 +55,9 @@ export function LoginForm() {
       const urlEmail = params.get("email");
       if (urlEmail) {
         setEmail(urlEmail);
+      }
+      if (params.get("source") === "mobile") {
+        setMobileOnboardingSource(true);
       }
 
       if (window.location.hash) {
@@ -104,7 +111,11 @@ export function LoginForm() {
           }
         } else {
           // If already logged in normally, skip login block and go straight to dashboard
-          router.push("/dashboard");
+          router.push(
+            isMobileOnboardingSource()
+              ? "/dashboard?source=mobile"
+              : "/dashboard",
+          );
         }
       }
     };
@@ -243,7 +254,11 @@ export function LoginForm() {
         setIsInviteFlow(true);
         setLoading(false);
       } else {
-        router.push("/dashboard");
+        router.push(
+          isMobileOnboardingSource()
+            ? "/dashboard?source=mobile"
+            : "/dashboard",
+        );
       }
     } catch (err: unknown) {
       const errorObj = err as Error & {

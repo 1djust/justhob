@@ -32,7 +32,71 @@ interface PersistedSafeDraft {
 }
 
 const SESSION_STORAGE_KEY = "propertystack_register_draft_v1";
+const MOBILE_HANDOFF_KEY = "propertystack_mobile_onboarding_v1";
 const DRAFT_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const MOBILE_HANDOFF_TTL_MS = 60 * 60 * 1000; // 60 minutes
+
+export function setMobileOnboardingSource(active: boolean): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    if (active) {
+      window.sessionStorage.setItem(
+        MOBILE_HANDOFF_KEY,
+        JSON.stringify({ active: true, updatedAt: Date.now() }),
+      );
+    } else {
+      window.sessionStorage.removeItem(MOBILE_HANDOFF_KEY);
+    }
+  } catch {
+    // Ignore sessionStorage errors
+  }
+}
+
+export function isMobileOnboardingSource(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("source") === "mobile") {
+      setMobileOnboardingSource(true);
+      return true;
+    }
+    const raw = window.sessionStorage.getItem(MOBILE_HANDOFF_KEY);
+    if (!raw) {
+      return false;
+    }
+    const parsed = JSON.parse(raw) as { active?: boolean; updatedAt?: number };
+    if (
+      !parsed.active ||
+      typeof parsed.updatedAt !== "number" ||
+      Date.now() - parsed.updatedAt > MOBILE_HANDOFF_TTL_MS
+    ) {
+      window.sessionStorage.removeItem(MOBILE_HANDOFF_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function buildMobileAppReturnUrl(options?: {
+  email?: string;
+  onboarded?: boolean;
+}): string {
+  const query = new URLSearchParams();
+  query.set("action", "login");
+  if (options?.email?.trim()) {
+    query.set("email", options.email.trim());
+  }
+  if (options?.onboarded) {
+    query.set("onboarded", "1");
+  }
+  return `propertystack://link/link?${query.toString()}`;
+}
 
 let memoryDraft: RegisterDraftState | null = null;
 

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/login_screen.dart';
-import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/change_password_screen.dart';
 import '../../features/auth/presentation/auth_notifier.dart';
 import '../../features/auth/presentation/manager_onboarding_screen.dart';
@@ -55,6 +54,32 @@ final routerNotifierProvider = Provider<RouterNotifier>((ref) {
   return RouterNotifier(ref);
 });
 
+String _resolveDeepLinkRoute(Map<String, String> queryParams) {
+  final action = queryParams['action'] ?? 'login';
+  final email = queryParams['email'];
+  final onboarded = queryParams['onboarded'];
+
+  switch (action) {
+    case 'dashboard':
+      return '/landlord';
+    case 'onboarding':
+      return '/onboarding';
+    case 'payments':
+      return '/payments';
+    case 'register':
+    case 'login':
+    default:
+      final loginParams = <String, String>{
+        if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+        if (onboarded == '1' || onboarded == 'true') 'onboarded': '1',
+      };
+      return Uri(
+        path: '/login',
+        queryParameters: loginParams.isNotEmpty ? loginParams : null,
+      ).toString();
+  }
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = ref.read(routerNotifierProvider);
 
@@ -66,9 +91,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       // This ensures we have the latest state when redirect is triggered by the notifier
       final authState = ref.read(authStateProvider);
       final isLoggingIn = state.matchedLocation == '/login';
-      final isRegistering = state.matchedLocation == '/register';
       final isChangingPassword = state.matchedLocation == '/change-password';
       final isLink = state.matchedLocation == '/link';
+
+      // Handle custom-scheme deep links where `link` is parsed as URI host (path `/` + `?action=...`)
+      if (state.matchedLocation == '/' &&
+          state.uri.queryParameters.containsKey('action')) {
+        return _resolveDeepLinkRoute(state.uri.queryParameters);
+      }
 
       // While auth is still loading (initial checkAuth call),
       // allow the initial route (/login) to mount cleanly without redirecting.
@@ -80,7 +110,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isLoggedIn = authState.hasValue && authStateValue != null;
 
       if (!isLoggedIn) {
-        if (isLoggingIn || isRegistering || isLink) return null;
+        if (isLoggingIn || isLink) return null;
         return '/login';
       }
 
@@ -159,7 +189,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         return '/';
       }
 
-      if (isLoggingIn || isRegistering || isChangingPassword || isOnboarding) {
+      if (isLoggingIn || isChangingPassword || isOnboarding) {
         return '/';
       }
 
@@ -187,54 +217,27 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      // Smart deep link handler for email CTA routing
+      // Smart deep link handler for email & web onboarding return routing
       GoRoute(
         path: '/link',
-        redirect: (context, state) {
-          final action = state.uri.queryParameters['action'] ?? 'login';
-          final email = state.uri.queryParameters['email'];
-
-          switch (action) {
-            case 'register':
-              final step = state.uri.queryParameters['step'];
-              final queryParams = <String, String>{};
-              if (email != null) queryParams['email'] = email;
-              if (step != null) queryParams['step'] = step;
-              return Uri(
-                path: '/register',
-                queryParameters: queryParams.isNotEmpty ? queryParams : null,
-              ).toString();
-            case 'dashboard':
-              return '/landlord';
-            case 'onboarding':
-              return '/onboarding';
-            case 'payments':
-              return '/payments';
-            default:
-              return '/login';
-          }
-        },
+        redirect: (context, state) =>
+            _resolveDeepLinkRoute(state.uri.queryParameters),
       ),
       GoRoute(
         path: '/login',
-        builder: (context, state) => const LoginScreen(key: ValueKey('login_screen')),
+        builder: (context, state) {
+          final email = state.uri.queryParameters['email'];
+          final onboarded = state.uri.queryParameters['onboarded'] == '1';
+          return LoginScreen(
+            key: ValueKey('login_${email ?? ''}_$onboarded'),
+            initialEmail: email,
+            onboarded: onboarded,
+          );
+        },
       ),
       GoRoute(
         path: '/complete-profile',
         builder: (context, state) => const CompleteProfileScreen(),
-      ),
-      GoRoute(
-        path: '/register',
-        builder: (context, state) {
-          final email = state.uri.queryParameters['email'] ??
-              (state.extra is String ? state.extra as String : null);
-          final step = state.uri.queryParameters['step'];
-          return RegisterScreen(
-            key: ValueKey('register_${email}_$step'),
-            initialEmail: email,
-            initialStep: step == 'otp' ? 2 : 1,
-          );
-        },
       ),
       GoRoute(
         path: '/onboarding',

@@ -68,5 +68,20 @@
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<key>FlutterDeepLinkingEnabled</key>
+		<true/>
+		<key>CFBundleURLTypes</key>
+		<array>
+			<dict>
+				<key>CFBundleTypeRole</key>
+				<string>Editor</string>
+				<key>CFBundleURLName</key>
+				<string>com.propertystack.mobile</string>
+				<key>CFBundleURLSchemes</key>
+				<array>
+					<string>propertystack</string>
+				</array>
+			</dict>
+		</array>
 	</dict>
 </plist>

@@ -35,8 +35,14 @@ const ACTION_ROUTES: Record<
     },
   },
   login: {
-    web: () => "/login",
-    mobile: () => "login",
+    web: (p) => {
+      const email = p.get("email");
+      return email ? `/login?email=${encodeURIComponent(email)}` : "/login";
+    },
+    mobile: (p) => {
+      const email = p.get("email");
+      return email ? `login?email=${encodeURIComponent(email)}` : "login";
+    },
   },
   dashboard: {
     web: () => "/dashboard",

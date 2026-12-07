@@ -7,6 +7,20 @@ class LegalUrls {
   static final Uri terms = Uri.parse('https://propertystack.vercel.app/terms');
   static final Uri privacy =
       Uri.parse('https://propertystack.vercel.app/privacy');
+  static final Uri registerFromMobile =
+      Uri.parse('https://propertystack.vercel.app/register?source=mobile');
+
+  static Uri verifyOtpFromMobile(String email) {
+    return Uri.https(
+      'propertystack.vercel.app',
+      '/register',
+      <String, String>{
+        'source': 'mobile',
+        'step': 'otp',
+        if (email.trim().isNotEmpty) 'email': email.trim(),
+      },
+    );
+  }
 }
 
 typedef LegalUrlLaunchFn = Future<bool> Function(
@@ -14,9 +28,9 @@ typedef LegalUrlLaunchFn = Future<bool> Function(
   required LaunchMode mode,
 });
 
-/// Opens PropertyStack's live web legal page in a native in-app browser tab
+/// Opens PropertyStack's live web page in a native in-app browser tab
 /// (Chrome Custom Tabs on Android / SFSafariViewController on iOS) so the
-/// underlying Flutter form state remains mounted and untouched.
+/// underlying Flutter screen remains mounted and deep-links cleanly back.
 Future<bool> openLegalWebPage(
   BuildContext context,
   Uri url, {

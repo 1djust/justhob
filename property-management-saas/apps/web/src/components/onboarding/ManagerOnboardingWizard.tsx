@@ -19,6 +19,10 @@ import {
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { NIGERIAN_BANKS, resolveBankName } from "@/lib/nigerian-banks";
+import {
+  buildMobileAppReturnUrl,
+  setMobileOnboardingSource,
+} from "@/lib/register-draft-store";
 import { toast } from "sonner";
 
 export interface OnboardingWorkspace {
@@ -61,6 +65,7 @@ interface OnboardManagerResponse {
 
 export interface ManagerOnboardingWizardProps {
   user: OnboardingUser | null;
+  isMobileHandoff?: boolean;
   onCompleted: (updatedUser: OnboardingUser, workspaceId: string) => void;
   onLogout: () => Promise<void> | void;
 }
@@ -71,6 +76,7 @@ const SORTED_BANKS = [...NIGERIAN_BANKS].sort((a, b) =>
 
 export function ManagerOnboardingWizard({
   user,
+  isMobileHandoff = false,
   onCompleted,
   onLogout,
 }: ManagerOnboardingWizardProps): React.JSX.Element {
@@ -85,6 +91,9 @@ export function ManagerOnboardingWizard({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [isSigningOut, setIsSigningOut] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [mobileReturnEmail, setMobileReturnEmail] = React.useState<
+    string | null
+  >(null);
 
   const hasValidWorkspaceName = workspaceName.trim().length >= 2;
   const hasValidAddress = address.trim().length >= 3;
@@ -114,6 +123,21 @@ export function ManagerOnboardingWizard({
     if (isSubmitting || isSigningOut) return;
     setIsSigningOut(true);
     try {
+      if (isMobileHandoff) {
+        setMobileOnboardingSource(false);
+        await apiFetch(`${API_BASE_URL}/api/auth/logout`, {
+          method: "POST",
+          silent: true,
+        }).catch(() => null);
+        try {
+          const { supabase } = await import("@/lib/supabase");
+          await supabase.auth.signOut();
+        } catch {
+          // Ignore signout error
+        }
+        window.location.href = buildMobileAppReturnUrl({ email: user?.email });
+        return;
+      }
       await onLogout();
     } finally {
       setIsSigningOut(false);
@@ -186,6 +210,33 @@ export function ManagerOnboardingWizard({
         );
       }
 
+      if (isMobileHandoff) {
+        const completedEmail = response.user.email || user?.email || "";
+        setMobileOnboardingSource(false);
+
+        // Clean up temporary in-app browser web session before handing back to native mobile app
+        await apiFetch(`${API_BASE_URL}/api/auth/logout`, {
+          method: "POST",
+          silent: true,
+        }).catch(() => null);
+        try {
+          const { supabase } = await import("@/lib/supabase");
+          await supabase.auth.signOut();
+        } catch {
+          // Ignore local signout failure
+        }
+
+        setMobileReturnEmail(completedEmail);
+        setIsSubmitting(false);
+
+        const returnDeepLink = buildMobileAppReturnUrl({
+          email: completedEmail,
+          onboarded: true,
+        });
+        window.location.assign(returnDeepLink);
+        return;
+      }
+
       toast.success("Workspace setup complete! Welcome to PropertyStack.");
       onCompleted(response.user, resolvedWorkspaceId);
     } catch (err: unknown) {
@@ -197,6 +248,55 @@ export function ManagerOnboardingWizard({
       setIsSubmitting(false);
     }
   };
+
+  if (mobileReturnEmail !== null) {
+    const returnDeepLink = buildMobileAppReturnUrl({
+      email: mobileReturnEmail,
+      onboarded: true,
+    });
+
+    return (
+      <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center px-4 py-12">
+        <div className="max-w-md w-full border border-border bg-card p-8 space-y-6 text-center animate-in fade-in slide-in-from-bottom-3 duration-500">
+          <div className="w-14 h-14 mx-auto bg-emerald-600 text-white flex items-center justify-center">
+            <CheckCircle2 className="w-7 h-7" />
+          </div>
+
+          <div className="space-y-2">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+              PORTFOLIO PROVISIONED
+            </span>
+            <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+              Workspace Setup Complete
+            </h1>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Your portfolio{" "}
+              <strong className="text-foreground">
+                {workspaceName.trim()}
+              </strong>{" "}
+              is ready. Tap below if PropertyStack did not open automatically.
+            </p>
+          </div>
+
+          <a
+            href={returnDeepLink}
+            className="group w-full h-12 px-6 bg-primary text-primary-foreground font-bold text-sm tracking-wide flex items-center justify-center gap-2.5 hover:opacity-95 rounded-none shadow-sm"
+          >
+            <span>Return to PropertyStack App</span>
+            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+          </a>
+
+          <p className="text-[11px] text-muted-foreground">
+            Sign in on the mobile app with{" "}
+            <span className="font-semibold text-foreground">
+              {mobileReturnEmail}
+            </span>{" "}
+            to access your dashboard.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
@@ -230,7 +330,13 @@ export function ManagerOnboardingWizard({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground border border-border bg-background hover:bg-secondary rounded-none transition-colors disabled:opacity-50 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>{isSigningOut ? "Signing Out..." : "Sign Out"}</span>
+              <span>
+                {isSigningOut
+                  ? "Returning..."
+                  : isMobileHandoff
+                    ? "Return to App"
+                    : "Sign Out"}
+              </span>
             </button>
           </div>
         </div>
@@ -533,7 +639,11 @@ export function ManagerOnboardingWizard({
                   <span>Setting Up Your Portfolio...</span>
                 ) : (
                   <>
-                    <span>Complete Setup &amp; Launch Dashboard</span>
+                    <span>
+                      {isMobileHandoff
+                        ? "Complete Setup & Return to Mobile App"
+                        : "Complete Setup & Launch Dashboard"}
+                    </span>
                     <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </>
                 )}
