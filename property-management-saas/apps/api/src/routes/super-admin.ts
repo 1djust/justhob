@@ -8,7 +8,23 @@ import {
 } from "../lib/middleware";
 import { supabaseAdmin } from "../lib/supabase";
 import { logAction } from "../lib/audit";
-import { clearWorkspaceCache, deleteMeCacheForUser } from "../lib/cache";
+import {
+  clearWorkspaceCache,
+  deleteMeCacheForUser,
+  meCache,
+} from "../lib/cache";
+import {
+  clearUpgradeRequestDismissed,
+  ensureUpgradeRequestBillingColumns,
+} from "../lib/upgrade-schema";
+import { isDesignatedTestWorkspace } from "../lib/test-workspace-guard";
+import {
+  addMonthsClamped,
+  calculateApprovedSubscriptionExpiry,
+  reconcileSingleWorkspaceSubscription,
+  reconcileWorkspaceSubscriptions,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 import { fetchAllowedSupabaseAsset } from "../lib/url-security";
 import { broadcastMobileUpdate, DEFAULT_HIGHLIGHTS } from "../cron/broadcast-mobile-update";
 import { sendEmail } from "../lib/mailer";
@@ -29,7 +45,26 @@ const ApproveWorkspaceBody = Type.Object({
     Type.Literal("PRO"),
     Type.Literal("ENTERPRISE"),
   ]),
-  durationMonths: Type.Optional(Type.Number({ minimum: 1, maximum: 60 })),
+  durationMonths: Type.Optional(
+    Type.Union([Type.Literal(1), Type.Literal(12)]),
+  ),
+});
+
+const SimulateSubscriptionBody = Type.Object({
+  action: Type.Union([
+    Type.Literal("WARN_7D"),
+    Type.Literal("WARN_1D"),
+    Type.Literal("EXPIRE_NOW"),
+    Type.Literal("SET_CUSTOM"),
+  ]),
+  plan: Type.Optional(
+    Type.Union([
+      Type.Literal("FREE"),
+      Type.Literal("PRO"),
+      Type.Literal("ENTERPRISE"),
+    ]),
+  ),
+  expiresAt: Type.Optional(Type.String({ maxLength: 64 })),
 });
 
 const DeactivateWorkspaceBody = Type.Object({
@@ -57,7 +92,9 @@ const RejectUpgradeBody = Type.Object({
 });
 
 const ApproveUpgradeBody = Type.Object({
-  durationMonths: Type.Optional(Type.Number({ minimum: 1, maximum: 60 })),
+  durationMonths: Type.Optional(
+    Type.Union([Type.Literal(1), Type.Literal(12)]),
+  ),
 });
 
 const VerifyLegalLeaseBody = Type.Object({
@@ -167,6 +204,25 @@ export default async function superAdminRoutes(
   // Security: All routes require authentication + SUPER_ADMIN role
   server.addHook("preHandler", authenticate);
   server.addHook("preHandler", requireSuperAdmin);
+
+  function emitWorkspaceRealtimeSync(
+    workspaceId: string,
+    extraEvents: ReadonlyArray<
+      "UPGRADE_REQUEST_UPDATED" | "LEGAL_LEASE_UPDATED"
+    > = [],
+  ): void {
+    const socketServer = (
+      fastify as FastifyInstance & { io?: RealtimeEmitter }
+    ).io;
+    if (!socketServer) return;
+    const payload = { workspaceId, updatedAt: new Date().toISOString() };
+    socketServer.to(`workspace:${workspaceId}`).emit("WORKSPACE_UPDATED", payload);
+    socketServer.to("super-admin").emit("WORKSPACE_UPDATED", payload);
+    for (const evt of extraEvents) {
+      socketServer.to(`workspace:${workspaceId}`).emit(evt, payload);
+      socketServer.to("super-admin").emit(evt, payload);
+    }
+  }
 
   // =====================================================================
   // GET /stats — Platform-wide aggregated metrics
@@ -446,41 +502,44 @@ export default async function superAdminRoutes(
       const { page = 1, limit = 20, search, status, plan, showTestWorkspaces = false } = request.query;
       const skip = (page - 1) * limit;
 
-      const where: Record<string, any> = {};
-      const andFilters: any[] = [];
+      const where: Prisma.WorkspaceWhereInput = {};
+      const andFilters: Prisma.WorkspaceWhereInput[] = [];
 
       if (!showTestWorkspaces) {
         andFilters.push(
-          { name: { not: { contains: "Test" } } },
-          { name: { not: { contains: "test" } } },
-          { name: { not: { contains: "Plan" } } },
-          { name: { not: { contains: "plan" } } },
           {
-            OR: [
-              {
-                members: {
-                  some: {
-                    user: {
-                      AND: [
-                        { email: { not: { contains: "e2e-" } } },
-                        { email: { not: { contains: "test-" } } },
-                        { email: { not: { endsWith: "@test-gatekeeper.com" } } },
-                        { email: { not: { endsWith: "@limits.com" } } },
-                        { email: { not: { endsWith: "@preparmy.com" } } },
-                        { email: { not: { endsWith: "@example.com" } } },
-                      ]
-                    }
-                  }
-                }
+            NOT: [
+              { name: { startsWith: "[TEST]", mode: "insensitive" } },
+              { name: { contains: "Test Workspace", mode: "insensitive" } },
+              { name: { contains: "Workspace Plan", mode: "insensitive" } },
+              { name: { contains: "Security Workspace", mode: "insensitive" } },
+            ],
+          },
+          {
+            members: {
+              some: {
+                user: {
+                  NOT: [
+                    { email: { contains: "e2e-", mode: "insensitive" } },
+                    { email: { contains: "e2e_", mode: "insensitive" } },
+                    { email: { contains: "test-", mode: "insensitive" } },
+                    { email: { endsWith: "@test.com", mode: "insensitive" } },
+                    { email: { endsWith: "@security.com", mode: "insensitive" } },
+                    { email: { endsWith: "@test-gatekeeper.com", mode: "insensitive" } },
+                    { email: { endsWith: "@limits.com", mode: "insensitive" } },
+                    { email: { endsWith: "@e2enotif.com", mode: "insensitive" } },
+                    { email: { endsWith: "@testpropertystack.com", mode: "insensitive" } },
+                    { email: { endsWith: "@audittest.com", mode: "insensitive" } },
+                    { email: { endsWith: "@logstest.com", mode: "insensitive" } },
+                    { email: { endsWith: "@legaltest.com", mode: "insensitive" } },
+                    { email: { endsWith: "@preparmy.com", mode: "insensitive" } },
+                    { email: { endsWith: "@example.com", mode: "insensitive" } },
+                    { email: { endsWith: ".local", mode: "insensitive" } },
+                  ],
+                },
               },
-              {
-                AND: [
-                  { members: { none: {} } },
-                  { name: { not: "My Properties" } }
-                ]
-              }
-            ]
-          }
+            },
+          },
         );
       }
 
@@ -539,8 +598,18 @@ export default async function superAdminRoutes(
         prisma.workspace.count({ where }),
       ]);
 
+      const enrichedWorkspaces = workspaces.map((ws) => ({
+        ...ws,
+        isTestWorkspace: isDesignatedTestWorkspace({
+          workspaceName: ws.name,
+          memberEmails: ws.members
+            .filter((m) => m.role === "PROPERTY_MANAGER")
+            .map((m) => m.user.email),
+        }),
+      }));
+
       return {
-        workspaces,
+        workspaces: enrichedWorkspaces,
         total,
         page,
         limit,
@@ -564,11 +633,26 @@ export default async function superAdminRoutes(
       const { id } = request.params;
       const { plan, durationMonths = 12 } = request.body;
 
-      const workspace = await prisma.workspace.findUnique({ where: { id } });
+      const workspace = await prisma.workspace.findUnique({
+        where: { id },
+        include: {
+          members: {
+            where: { role: "PROPERTY_MANAGER" },
+            select: { userId: true },
+          },
+        },
+      });
       if (!workspace) throw new NotFoundError("Workspace not found");
 
-      const expiresAt = new Date();
-      expiresAt.setMonth(expiresAt.getMonth() + durationMonths);
+      const expiresAt =
+        plan === "FREE"
+          ? null
+          : calculateApprovedSubscriptionExpiry({
+            currentPlan: workspace.plan,
+            requestedPlan: plan,
+            currentExpiresAt: workspace.subscriptionExpiresAt,
+            durationMonths,
+          });
 
       const updated = await prisma.workspace.update({
         where: { id },
@@ -579,7 +663,264 @@ export default async function superAdminRoutes(
         },
       });
 
+      clearWorkspaceCache(id);
+      for (const m of workspace.members) {
+        deleteMeCacheForUser(m.userId);
+      }
+      meCache.clear();
+      emitWorkspaceRealtimeSync(id);
+
+      await logAction({
+        userId: request.userId!,
+        action: "MANAGE_WORKSPACE_PLAN",
+        entityType: "WORKSPACE",
+        entityId: id,
+        details:
+          plan === "FREE"
+            ? `Super Admin set workspace "${workspace.name}" (${id}) to FREE plan`
+            : `Super Admin activated ${plan} (${durationMonths}m) for workspace "${workspace.name}" until ${expiresAt!.toISOString().slice(0, 10)}`,
+        workspaceId: id,
+        req: request,
+      });
+
+      const primaryManagerId = workspace.members[0]?.userId;
+      if (primaryManagerId) {
+        if (plan === "FREE") {
+          await notifyManagersOfUpgradeDecision({
+            workspaceId: id,
+            requesterUserId: primaryManagerId,
+            title: "Workspace Plan Updated to Free",
+            message: `Your workspace ${workspace.name} is now on the Free Plan. All existing properties, units, tenants, and records remain safe.`,
+            type: "SUBSCRIPTION_EXPIRED",
+          });
+        } else {
+          const durationLabel =
+            durationMonths === 1 ? "1 month" : "1 year (12 months)";
+          await notifyManagersOfUpgradeDecision({
+            workspaceId: id,
+            requesterUserId: primaryManagerId,
+            title: `${plan} Plan Activated`,
+            message: `Your workspace ${workspace.name} is now active on the ${plan} Plan (${durationLabel}, valid until ${expiresAt!.toISOString().slice(0, 10)}).`,
+            type: "UPGRADE_APPROVED",
+          });
+        }
+      }
+
       return { success: true, workspace: updated };
+    },
+  );
+
+  // =====================================================================
+  // POST /workspaces/:id/simulate-subscription — Super Admin Lifecycle Simulator
+  // =====================================================================
+  server.post<{
+    Params: { id: string };
+    Body: Static<typeof SimulateSubscriptionBody>;
+  }>(
+    "/workspaces/:id/simulate-subscription",
+    {
+      schema: { body: SimulateSubscriptionBody },
+    },
+    async (request) => {
+      const { id } = request.params;
+      const { action, plan: requestedPlan, expiresAt: customExpiresIso } =
+        request.body;
+
+      const workspace = await prisma.workspace.findUnique({
+        where: { id },
+        include: {
+          members: {
+            where: { role: "PROPERTY_MANAGER" },
+            select: {
+              userId: true,
+              user: { select: { email: true } },
+            },
+          },
+          upgradeRequests: {
+            where: { status: "PENDING" },
+            select: { id: true },
+          },
+        },
+      });
+      if (!workspace) throw new NotFoundError("Workspace not found");
+
+      const canSimulate = isDesignatedTestWorkspace({
+        workspaceName: workspace.name,
+        memberEmails: workspace.members.map((m) => m.user.email),
+      });
+      if (!canSimulate) {
+        throw new ForbiddenError(
+          "Lifecycle simulation is restricted to designated test workspaces and QA accounts only. Real customer workspaces cannot be simulated.",
+        );
+      }
+
+      const socketServer = (
+        fastify as FastifyInstance & { io?: RealtimeEmitter }
+      ).io;
+      const invalidateAll = (): void => {
+        clearWorkspaceCache(id);
+        for (const m of workspace.members) {
+          deleteMeCacheForUser(m.userId);
+        }
+        meCache.clear();
+      };
+
+      if (action === "SET_CUSTOM") {
+        const targetPlan = requestedPlan ?? workspace.plan;
+        let parsedExpiry: Date | null = null;
+        if (targetPlan !== "FREE") {
+          if (customExpiresIso) {
+            const candidate = new Date(customExpiresIso);
+            if (Number.isNaN(candidate.getTime())) {
+              throw new ValidationError("Invalid custom expiry date");
+            }
+            parsedExpiry = candidate;
+          } else {
+            parsedExpiry = addMonthsClamped(new Date(), 12);
+          }
+        }
+
+        const updated = await prisma.workspace.update({
+          where: { id },
+          data: {
+            plan: targetPlan,
+            subscriptionExpiresAt: parsedExpiry,
+            status: "ACTIVE",
+          },
+        });
+        invalidateAll();
+        emitWorkspaceRealtimeSync(id);
+
+        if (request.userId) {
+          await logAction({
+            userId: request.userId,
+            action: "SET_CUSTOM_SUBSCRIPTION",
+            entityType: "WORKSPACE",
+            entityId: id,
+            workspaceId: id,
+            details: `Set custom subscription for "${workspace.name}" to ${targetPlan} (expires=${parsedExpiry?.toISOString() ?? "none"}).`,
+            req: request,
+          });
+        }
+
+        return {
+          success: true,
+          action,
+          effectivePlan: updated.plan,
+          workspace: updated,
+        };
+      }
+
+      const now = Date.now();
+      const paidTier: "PRO" | "ENTERPRISE" =
+        requestedPlan === "ENTERPRISE"
+          ? "ENTERPRISE"
+          : requestedPlan === "PRO"
+            ? "PRO"
+            : workspace.plan === "ENTERPRISE"
+              ? "ENTERPRISE"
+              : "PRO";
+
+      let simulatedExpiry: Date;
+      let notifTypeToReset:
+        | "SUBSCRIPTION_EXPIRING_7D"
+        | "SUBSCRIPTION_EXPIRING_1D"
+        | "SUBSCRIPTION_EXPIRED";
+
+      if (action === "WARN_7D") {
+        simulatedExpiry = new Date(now + 5 * 24 * 60 * 60 * 1000);
+        notifTypeToReset = "SUBSCRIPTION_EXPIRING_7D";
+      } else if (action === "WARN_1D") {
+        simulatedExpiry = new Date(now + 6 * 60 * 60 * 1000);
+        notifTypeToReset = "SUBSCRIPTION_EXPIRING_1D";
+      } else {
+        // EXPIRE_NOW — if workspace has a PENDING upgrade receipt, offset -49h so explicit admin expiry test bypasses 48h grace
+        simulatedExpiry =
+          workspace.upgradeRequests.length > 0
+            ? new Date(now - 49 * 60 * 60 * 1000)
+            : new Date(now - 2 * 60 * 1000);
+        notifTypeToReset = "SUBSCRIPTION_EXPIRED";
+      }
+
+      const cycleAnchor = simulatedExpiry.toISOString().slice(0, 10);
+      const cycleTag = `[Cycle ${cycleAnchor} · ${id.slice(0, 8)}]`;
+
+      for (const m of workspace.members) {
+        await prisma.notification.deleteMany({
+          where: {
+            userId: m.userId,
+            type: notifTypeToReset,
+            message: { contains: cycleTag },
+          },
+        });
+      }
+
+      await prisma.workspace.update({
+        where: { id },
+        data: {
+          plan: paidTier,
+          subscriptionExpiresAt: simulatedExpiry,
+          status: "ACTIVE",
+        },
+      });
+      invalidateAll();
+
+      const effectivePlan = await reconcileSingleWorkspaceSubscription(id, {
+        io: socketServer,
+      });
+      invalidateAll();
+      emitWorkspaceRealtimeSync(id);
+
+      const refreshedWorkspace = await prisma.workspace.findUnique({
+        where: { id },
+      });
+
+      if (request.userId) {
+        await logAction({
+          userId: request.userId,
+          action: `SIMULATE_SUBSCRIPTION_${action}`,
+          entityType: "WORKSPACE",
+          entityId: id,
+          workspaceId: id,
+          details: `Simulated ${action} on "${workspace.name}" (startingTier=${paidTier}, effectivePlan=${effectivePlan}).`,
+          req: request,
+        });
+      }
+
+      return {
+        success: true,
+        action,
+        effectivePlan,
+        workspace: refreshedWorkspace,
+      };
+    },
+  );
+
+  // =====================================================================
+  // POST /subscriptions/run-check — Manually trigger global expiry sweep
+  // =====================================================================
+  server.post(
+    "/subscriptions/run-check",
+    { schema: {} },
+    async (request) => {
+      const socketServer = (
+        fastify as FastifyInstance & { io?: RealtimeEmitter }
+      ).io;
+      const summary = await reconcileWorkspaceSubscriptions({
+        io: socketServer,
+      });
+
+      if (request.userId) {
+        await logAction({
+          userId: request.userId,
+          action: "RUN_SUBSCRIPTION_EXPIRY_SWEEP",
+          entityType: "SYSTEM",
+          details: `Manually executed global subscription sweep: checked=${summary.checkedCount}, warned7d=${summary.warned7dCount}, warned1d=${summary.warned1dCount}, graceHeld=${summary.graceHeldCount}, downgraded=${summary.downgradedCount}.`,
+          req: request,
+        });
+      }
+
+      return { success: true, summary };
     },
   );
 
@@ -604,6 +945,8 @@ export default async function superAdminRoutes(
         where: { id },
         data: { status: "INACTIVE" },
       });
+      clearWorkspaceCache(id);
+      emitWorkspaceRealtimeSync(id);
 
       return { success: true, workspace: updated };
     },
@@ -627,6 +970,8 @@ export default async function superAdminRoutes(
         where: { id },
         data: { status: "REJECTED" },
       });
+      clearWorkspaceCache(id);
+      emitWorkspaceRealtimeSync(id);
 
       return { success: true, workspace: updated };
     },
@@ -802,9 +1147,9 @@ export default async function superAdminRoutes(
 
       const requesterRecord = request.userId
         ? await prisma.user.findUnique({
-            where: { id: request.userId },
-            select: { email: true },
-          })
+          where: { id: request.userId },
+          select: { email: true },
+        })
         : null;
       const requesterEmail = requesterRecord?.email;
       const notFilters: Prisma.UserWhereInput[] = [
@@ -1047,61 +1392,61 @@ export default async function superAdminRoutes(
       return {
         user: user
           ? {
-              id: user.id,
-              name: user.name,
-              email: user.email,
-              role: user.role,
-              isActive: user.isActive,
-              createdAt: user.createdAt,
-              updatedAt: user.updatedAt,
-            }
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            isActive: user.isActive,
+            createdAt: user.createdAt,
+            updatedAt: user.updatedAt,
+          }
           : {
-              id: tenantRecord!.id,
-              name: tenantRecord!.name,
-              email: tenantRecord!.email || "No email",
-              role: "TENANT",
-              isActive: true,
-              createdAt: tenantRecord!.createdAt,
-              updatedAt: tenantRecord!.updatedAt,
-            },
+            id: tenantRecord!.id,
+            name: tenantRecord!.name,
+            email: tenantRecord!.email || "No email",
+            role: "TENANT",
+            isActive: true,
+            createdAt: tenantRecord!.createdAt,
+            updatedAt: tenantRecord!.updatedAt,
+          },
         workspaces: user
           ? user.workspaces.map((w) => ({
-              workspaceId: w.workspaceId,
-              name: w.workspace.name,
-              role: w.role,
-              plan: w.workspace.plan,
-            }))
+            workspaceId: w.workspaceId,
+            name: w.workspace.name,
+            role: w.role,
+            plan: w.workspace.plan,
+          }))
           : [
-              {
-                workspaceId: tenantRecord!.workspaceId,
-                name: tenantRecord!.workspace?.name || "Unknown Workspace",
-                role: "TENANT",
-                plan: tenantRecord!.workspace?.plan || "FREE",
-              },
-            ],
+            {
+              workspaceId: tenantRecord!.workspaceId,
+              name: tenantRecord!.workspace?.name || "Unknown Workspace",
+              role: "TENANT",
+              plan: tenantRecord!.workspace?.plan || "FREE",
+            },
+          ],
         propertiesOwned: user
           ? user.propertiesOwned.map((p) => ({
-              id: p.id,
-              name: p.name,
-              address: p.address,
-            }))
+            id: p.id,
+            name: p.name,
+            address: p.address,
+          }))
           : [],
         tenantDetails: tenantRecord
           ? {
-              id: tenantRecord.id,
-              workspace: tenantRecord.workspace,
-              leases: tenantRecord.leases.map((l) => ({
-                id: l.id,
-                property: l.property.name,
-                unit: l.unit?.unitNumber || "None",
-                startDate: l.startDate,
-                endDate: l.endDate,
-                yearlyRent: l.yearlyRent,
-                status: l.status,
-                payments: l.payments,
-              })),
-              maintenanceRequests: tenantRecord.maintenanceRequests,
-            }
+            id: tenantRecord.id,
+            workspace: tenantRecord.workspace,
+            leases: tenantRecord.leases.map((l) => ({
+              id: l.id,
+              property: l.property.name,
+              unit: l.unit?.unitNumber || "None",
+              startDate: l.startDate,
+              endDate: l.endDate,
+              yearlyRent: l.yearlyRent,
+              status: l.status,
+              payments: l.payments,
+            })),
+            maintenanceRequests: tenantRecord.maintenanceRequests,
+          }
           : null,
       };
     },
@@ -1269,6 +1614,7 @@ export default async function superAdminRoutes(
       schema: { querystring: PaymentsQuery },
     },
     async (request) => {
+      await ensureUpgradeRequestBillingColumns();
       const { page = 1, limit = 20, status } = request.query;
       const skip = (page - 1) * limit;
 
@@ -1313,6 +1659,7 @@ export default async function superAdminRoutes(
       schema: { querystring: UpgradeRequestsQuery },
     },
     async (request) => {
+      await ensureUpgradeRequestBillingColumns();
       const { page = 1, limit = 20, status } = request.query;
       const skip = (page - 1) * limit;
 
@@ -1355,6 +1702,57 @@ export default async function superAdminRoutes(
     },
   );
 
+  async function notifyManagersOfUpgradeDecision(params: {
+    workspaceId: string;
+    requesterUserId: string;
+    title: string;
+    message: string;
+    type: "UPGRADE_APPROVED" | "UPGRADE_REJECTED" | "SUBSCRIPTION_EXPIRED";
+  }): Promise<void> {
+    const managers = await prisma.workspaceMember.findMany({
+      where: {
+        workspaceId: params.workspaceId,
+        role: "PROPERTY_MANAGER",
+      },
+      select: { userId: true },
+    });
+    const recipientIds = Array.from(
+      new Set([params.requesterUserId, ...managers.map((m) => m.userId)]),
+    );
+    const socketServer = (
+      fastify as FastifyInstance & {
+        io?: {
+          to: (room: string) => {
+            emit: (event: string, payload: unknown) => void;
+          };
+        };
+      }
+    ).io;
+
+    await Promise.all(
+      recipientIds.map(async (recipientId) => {
+        try {
+          const notification = await prisma.notification.create({
+            data: {
+              userId: recipientId,
+              title: params.title,
+              message: params.message,
+              type: params.type,
+            },
+          });
+          socketServer
+            ?.to(`user:${recipientId}`)
+            .emit("NOTIFICATION_CREATED", notification);
+        } catch (notifErr: unknown) {
+          fastify.log.warn(
+            { err: notifErr, recipientId },
+            "[UpgradeDecisionNotification] Failed to dispatch in-app notification",
+          );
+        }
+      }),
+    );
+  }
+
   // =====================================================================
   // POST /upgrade-requests/:id/approve — Approve manual upgrade request
   // =====================================================================
@@ -1367,11 +1765,21 @@ export default async function superAdminRoutes(
       schema: { body: ApproveUpgradeBody },
     },
     async (request) => {
+      await ensureUpgradeRequestBillingColumns();
       const { id } = request.params;
-      const { durationMonths = 12 } = request.body;
+      const { durationMonths } = request.body;
 
       const upgradeRequest = await prisma.upgradeRequest.findUnique({
         where: { id },
+        include: {
+          workspace: {
+            select: {
+              name: true,
+              plan: true,
+              subscriptionExpiresAt: true,
+            },
+          },
+        },
       });
 
       if (!upgradeRequest) throw new NotFoundError("Upgrade request not found");
@@ -1379,8 +1787,17 @@ export default async function superAdminRoutes(
         throw new ValidationError("Upgrade request is already processed");
       }
 
-      const expiresAt = new Date();
-      expiresAt.setMonth(expiresAt.getMonth() + durationMonths);
+      const defaultDurationMonths =
+        upgradeRequest.billingCycle === "MONTHLY" ? 1 : 12;
+      const effectiveDurationMonths = durationMonths ?? defaultDurationMonths;
+
+      const expiresAt = calculateApprovedSubscriptionExpiry({
+        currentPlan: upgradeRequest.workspace?.plan ?? "FREE",
+        requestedPlan: upgradeRequest.requestedPlan as "PRO" | "ENTERPRISE",
+        currentExpiresAt:
+          upgradeRequest.workspace?.subscriptionExpiresAt ?? null,
+        durationMonths: effectiveDurationMonths,
+      });
 
       // Upgrade the workspace and request status in a transaction
       const [updatedRequest, updatedWorkspace] = await prisma.$transaction([
@@ -1397,6 +1814,23 @@ export default async function superAdminRoutes(
           },
         }),
       ]);
+
+      clearWorkspaceCache(upgradeRequest.workspaceId);
+      deleteMeCacheForUser(upgradeRequest.userId);
+      emitWorkspaceRealtimeSync(upgradeRequest.workspaceId, [
+        "UPGRADE_REQUEST_UPDATED",
+      ]);
+
+      const workspaceLabel = upgradeRequest.workspace?.name
+        ? ` for ${upgradeRequest.workspace.name}`
+        : "";
+      await notifyManagersOfUpgradeDecision({
+        workspaceId: upgradeRequest.workspaceId,
+        requesterUserId: upgradeRequest.userId,
+        title: "Upgrade Request Approved",
+        message: `Your ${upgradeRequest.requestedPlan} (${effectiveDurationMonths} ${effectiveDurationMonths === 1 ? "month" : "months"}) subscription${workspaceLabel} is now active.`,
+        type: "UPGRADE_APPROVED",
+      });
 
       return {
         success: true,
@@ -1418,11 +1852,13 @@ export default async function superAdminRoutes(
       schema: { body: RejectUpgradeBody },
     },
     async (request) => {
+      await ensureUpgradeRequestBillingColumns();
       const { id } = request.params;
       const { reason } = request.body;
 
       const upgradeRequest = await prisma.upgradeRequest.findUnique({
         where: { id },
+        include: { workspace: { select: { name: true } } },
       });
 
       if (!upgradeRequest) throw new NotFoundError("Upgrade request not found");
@@ -1437,6 +1873,34 @@ export default async function superAdminRoutes(
           rejectionReason: reason,
         },
       });
+      await clearUpgradeRequestDismissed(id);
+
+      const cycleLabel =
+        upgradeRequest.billingCycle === "MONTHLY" ? "Monthly" : "Yearly";
+      const workspaceLabel = upgradeRequest.workspace?.name
+        ? ` for ${upgradeRequest.workspace.name}`
+        : "";
+      await notifyManagersOfUpgradeDecision({
+        workspaceId: upgradeRequest.workspaceId,
+        requesterUserId: upgradeRequest.userId,
+        title: "Upgrade Request Declined",
+        message: `Your ${upgradeRequest.requestedPlan} (${cycleLabel}) upgrade request${workspaceLabel} was declined. Reason: ${reason}`,
+        type: "UPGRADE_REJECTED",
+      });
+
+      // If workspace was held in a 48h pending-receipt grace window past expiry,
+      // rejecting the receipt immediately enforces downgrade to FREE.
+      const socketServer = (
+        fastify as FastifyInstance & { io?: RealtimeEmitter }
+      ).io;
+      await reconcileSingleWorkspaceSubscription(upgradeRequest.workspaceId, {
+        io: socketServer,
+      });
+      clearWorkspaceCache(upgradeRequest.workspaceId);
+      deleteMeCacheForUser(upgradeRequest.userId);
+      emitWorkspaceRealtimeSync(upgradeRequest.workspaceId, [
+        "UPGRADE_REQUEST_UPDATED",
+      ]);
 
       return {
         success: true,
@@ -1452,6 +1916,7 @@ export default async function superAdminRoutes(
       schema: { querystring: LegalLeaseRequestsQuery },
     },
     async (request) => {
+      await ensureUpgradeRequestBillingColumns();
       const { page = 1, limit = 20, status } = request.query;
       const skip = (page - 1) * limit;
 
@@ -1606,20 +2071,20 @@ export default async function superAdminRoutes(
               recipient.email,
               "Legal Lease Payment Verified - Drafting in Progress",
               `Hello ${recipient.name || "Manager"},\n\n` +
-                `Your payment for the legal lease agreement of tenant "${legalRequest.tenantName}" has been verified.\n\n` +
-                `Our legal team is now drafting the official tenancy agreement and will upload it directly to PropertyStack within 48 hours.\n` +
-                `Once uploaded, the agreement will automatically be sent to the tenant for review and digital signature.\n\n` +
-                `Best regards,\nPropertyStack Support Team`,
+              `Your payment for the legal lease agreement of tenant "${legalRequest.tenantName}" has been verified.\n\n` +
+              `Our legal team is now drafting the official tenancy agreement and will upload it directly to PropertyStack within 48 hours.\n` +
+              `Once uploaded, the agreement will automatically be sent to the tenant for review and digital signature.\n\n` +
+              `Best regards,\nPropertyStack Support Team`,
             );
           } else {
             await sendEmail(
               recipient.email,
               "Legal Lease Payment Verification Rejected",
               `Hello ${recipient.name || "Manager"},\n\n` +
-                `Your request for a legal lease agreement of tenant "${legalRequest.tenantName}" was rejected.\n` +
-                (trimmedReason ? `Reason provided: "${trimmedReason}"\n\n` : "") +
-                `Please check that your uploaded proof of payment image matches the transaction or contact support for help.\n\n` +
-                `Best regards,\nPropertyStack Support Team`,
+              `Your request for a legal lease agreement of tenant "${legalRequest.tenantName}" was rejected.\n` +
+              (trimmedReason ? `Reason provided: "${trimmedReason}"\n\n` : "") +
+              `Please check that your uploaded proof of payment image matches the transaction or contact support for help.\n\n` +
+              `Best regards,\nPropertyStack Support Team`,
             );
           }
         } catch (emailErr) {
@@ -1821,10 +2286,9 @@ export default async function superAdminRoutes(
               <p>Hello ${managerDisplay},</p>
               <p>Our legal team has uploaded the drafted lease agreement for <strong>${tenantDisplay}</strong> (${propertyDisplay}).</p>
               <p>The agreement document is <strong>attached to this email</strong> and is also available in the PropertyStack app for you to review and download before clicking <strong>&ldquo;Send to Tenant&rdquo;</strong>.</p>
-              ${
-                /^https?:\/\//i.test(trimmedDocUrl)
-                  ? `<div style="margin:20px 0;"><a href="${escapeHtml(trimmedDocUrl)}" style="display:inline-block;padding:12px 24px;background-color:#2563EB;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:14px;">Download Drafted Agreement</a></div>`
-                  : ""
+              ${/^https?:\/\//i.test(trimmedDocUrl)
+                ? `<div style="margin:20px 0;"><a href="${escapeHtml(trimmedDocUrl)}" style="display:inline-block;padding:12px 24px;background-color:#2563EB;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:14px;">Download Drafted Agreement</a></div>`
+                : ""
               }
               <p>Please log in to PropertyStack to review the document and send it to the tenant when ready.</p>
             `,
@@ -1834,9 +2298,9 @@ export default async function superAdminRoutes(
             recipient.email,
             "Drafted Lease Agreement Ready for Review - Action Required",
             `Hello ${recipient.name || "Manager"},\n\n` +
-              `Our legal team has uploaded the drafted lease agreement for tenant "${legalRequest.tenantName}" (${legalRequest.lease.property.name}).\n\n` +
-              `The document is attached to this email and is also available in PropertyStack to review and download before you click "Send to Tenant".\n\n` +
-              `Best regards,\nPropertyStack Legal & Support Team`,
+            `Our legal team has uploaded the drafted lease agreement for tenant "${legalRequest.tenantName}" (${legalRequest.lease.property.name}).\n\n` +
+            `The document is attached to this email and is also available in PropertyStack to review and download before you click "Send to Tenant".\n\n` +
+            `Best regards,\nPropertyStack Legal & Support Team`,
             html,
             attachments,
           );
@@ -1882,19 +2346,19 @@ export default async function superAdminRoutes(
         ...(action ? { action } : {}),
         ...(search
           ? {
-              OR: [
-                {
-                  actorName: { contains: search, mode: "insensitive" as const },
+            OR: [
+              {
+                actorName: { contains: search, mode: "insensitive" as const },
+              },
+              {
+                actorEmail: {
+                  contains: search,
+                  mode: "insensitive" as const,
                 },
-                {
-                  actorEmail: {
-                    contains: search,
-                    mode: "insensitive" as const,
-                  },
-                },
-                { details: { contains: search, mode: "insensitive" as const } },
-              ],
-            }
+              },
+              { details: { contains: search, mode: "insensitive" as const } },
+            ],
+          }
           : {}),
       };
 

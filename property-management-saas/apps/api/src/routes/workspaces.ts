@@ -4,6 +4,17 @@ import { authenticate } from "../lib/middleware";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { statsCache, clearWorkspaceCache, meCache, CACHE_TTL } from "../lib/cache";
+import {
+  ensureUpgradeRequestBillingColumns,
+  getDismissedUpgradeRequestMap,
+  markUpgradeRequestDismissed,
+  resolveSubscriptionAmountNgn,
+  type BillingCycle,
+} from "../lib/upgrade-schema";
+import {
+  resolveEffectiveWorkspacePlan,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 import { WelcomeService } from "../services/welcome-service";
 
 const CreateWorkspaceBody = Type.Object({ name: Type.String() });
@@ -16,8 +27,15 @@ const UpdateWorkspaceBody = Type.Object({
   allowPartialPayments: Type.Optional(Type.Boolean()),
 });
 const WorkspaceIdParams = Type.Object({ workspaceId: Type.String() });
+const DismissUpgradeRequestParams = Type.Object({
+  workspaceId: Type.String(),
+  requestId: Type.String(),
+});
 const UpgradeRequestBody = Type.Object({
   requestedPlan: Type.Union([Type.Literal("PRO"), Type.Literal("ENTERPRISE")]),
+  billingCycle: Type.Optional(
+    Type.Union([Type.Literal("MONTHLY"), Type.Literal("YEARLY")]),
+  ),
   proofUrl: Type.String(),
 });
 
@@ -28,10 +46,35 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
   // Get all workspaces for the current user
   server.get("/", async (request, reply) => {
     const userId = request.userId!;
-    const workspaces = await prisma.workspaceMember.findMany({
+    const rawWorkspaces = await prisma.workspaceMember.findMany({
       where: { userId },
       include: { workspace: true },
     });
+    const socketServer = (
+      fastify as FastifyInstance & { io?: RealtimeEmitter }
+    ).io;
+    const workspaces = await Promise.all(
+      rawWorkspaces.map(async (wm) => {
+        const effectivePlan = await resolveEffectiveWorkspacePlan(
+          wm.workspace,
+          { io: socketServer },
+        );
+        if (effectivePlan !== wm.workspace.plan) {
+          return {
+            ...wm,
+            workspace: {
+              ...wm.workspace,
+              plan: effectivePlan,
+              subscriptionExpiresAt:
+                effectivePlan === "FREE"
+                  ? null
+                  : wm.workspace.subscriptionExpiresAt,
+            },
+          };
+        }
+        return wm;
+      }),
+    );
     return reply.send({ workspaces });
   });
 
@@ -126,13 +169,21 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
           .status(403)
           .send({ error: "Only owners can update workspace settings" });
 
+      if (
+        bankCode !== undefined ||
+        accountNumber !== undefined ||
+        accountName !== undefined
+      ) {
+        return reply.status(403).send({
+          error:
+            "Rent collection bank accounts are managed per-Landlord only. Workspace bank accounts are not allowed.",
+        });
+      }
+
       const workspace = await prisma.workspace.update({
         where: { id },
         data: {
           name,
-          bankCode,
-          accountNumber,
-          accountName,
           allowPartialPayments,
         },
       });
@@ -148,6 +199,17 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
 
       clearWorkspaceCache(id);
       meCache.clear();
+      const socketServer = (
+        fastify as FastifyInstance & { io?: RealtimeEmitter }
+      ).io;
+      socketServer?.to(`workspace:${id}`).emit("WORKSPACE_UPDATED", {
+        workspaceId: id,
+        name: workspace.name,
+      });
+      socketServer?.to("super-admin").emit("WORKSPACE_UPDATED", {
+        workspaceId: id,
+        name: workspace.name,
+      });
 
       return reply.send({ workspace });
     },
@@ -261,11 +323,11 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
       thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
 
       let expiringLeaseWhere: import("@prisma/client").Prisma.LeaseWhereInput =
-        {
-          status: "ACTIVE",
-          endDate: { gte: now, lte: thirtyDaysFromNow },
-          tenant: { workspaceId },
-        };
+      {
+        status: "ACTIVE",
+        endDate: { gte: now, lte: thirtyDaysFromNow },
+        tenant: { workspaceId },
+      };
       if (member.role === "LANDLORD") {
         expiringLeaseWhere.property = { ownerId: userId };
       }
@@ -358,7 +420,11 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const userId = request.userId!;
       const { workspaceId } = request.params;
-      const { requestedPlan, proofUrl } = request.body;
+      const { requestedPlan, billingCycle, proofUrl } = request.body;
+      const cycle: BillingCycle = billingCycle === "MONTHLY" ? "MONTHLY" : "YEARLY";
+      const expectedAmount = resolveSubscriptionAmountNgn(requestedPlan, cycle);
+
+      await ensureUpgradeRequestBillingColumns();
 
       // Security: Check workspace membership + role = PROPERTY_MANAGER
       const membership = await prisma.workspaceMember.findFirst({
@@ -401,9 +467,25 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
           workspaceId,
           userId,
           requestedPlan,
+          billingCycle: cycle,
+          amount: expectedAmount,
           proofUrl,
           status: "PENDING",
         },
+      });
+
+      const socketServer = (
+        fastify as FastifyInstance & { io?: RealtimeEmitter }
+      ).io;
+      socketServer
+        ?.to(`workspace:${workspaceId}`)
+        .emit("UPGRADE_REQUEST_UPDATED", {
+          workspaceId,
+          requestId: upgradeRequest.id,
+        });
+      socketServer?.to("super-admin").emit("UPGRADE_REQUEST_UPDATED", {
+        workspaceId,
+        requestId: upgradeRequest.id,
       });
 
       return reply.status(201).send({ upgradeRequest });
@@ -439,12 +521,81 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
         });
       }
 
-      const upgradeRequests = await prisma.upgradeRequest.findMany({
-        where: { workspaceId },
-        orderBy: { createdAt: "desc" },
-      });
+      await ensureUpgradeRequestBillingColumns();
+
+      const [rawRequests, dismissedMap] = await Promise.all([
+        prisma.upgradeRequest.findMany({
+          where: { workspaceId },
+          orderBy: { createdAt: "desc" },
+        }),
+        getDismissedUpgradeRequestMap(workspaceId),
+      ]);
+
+      const upgradeRequests = rawRequests.map((req) => ({
+        ...req,
+        dismissedAt: dismissedMap.get(req.id) ?? null,
+      }));
 
       return reply.send({ upgradeRequests });
+    },
+  );
+
+  // Dismiss a declined upgrade request banner across Web & Mobile
+  server.patch<{
+    Params: Static<typeof DismissUpgradeRequestParams>;
+  }>(
+    "/:workspaceId/upgrade-requests/:requestId/dismiss",
+    {
+      schema: {
+        params: DismissUpgradeRequestParams,
+      },
+    },
+    async (request, reply) => {
+      const userId = request.userId!;
+      const { workspaceId, requestId } = request.params;
+
+      const membership = await prisma.workspaceMember.findFirst({
+        where: {
+          workspaceId,
+          userId,
+          role: "PROPERTY_MANAGER",
+        },
+      });
+
+      if (!membership) {
+        return reply.status(403).send({
+          error: "Only workspace managers can dismiss upgrade notices.",
+        });
+      }
+
+      await ensureUpgradeRequestBillingColumns();
+
+      const target = await prisma.upgradeRequest.findFirst({
+        where: { id: requestId, workspaceId },
+      });
+
+      if (!target) {
+        return reply.status(404).send({
+          error: "Upgrade request not found.",
+        });
+      }
+
+      const dismissedAt = await markUpgradeRequestDismissed(requestId);
+      const socketServer = (
+        fastify as FastifyInstance & { io?: RealtimeEmitter }
+      ).io;
+      socketServer
+        ?.to(`workspace:${workspaceId}`)
+        .emit("UPGRADE_REQUEST_UPDATED", {
+          workspaceId,
+          requestId,
+          dismissedAt,
+        });
+
+      return reply.send({
+        success: true,
+        upgradeRequest: { ...target, dismissedAt },
+      });
     },
   );
 }

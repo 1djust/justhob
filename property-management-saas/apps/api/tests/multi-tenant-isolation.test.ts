@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import dns from "dns/promises";
 import crypto from "crypto";
 
@@ -43,7 +43,7 @@ describe("Priority 8: Multi-Tenant Workspace & RLS Boundary Isolation", () => {
   beforeAll(async () => {
     // 1. Create Workspace A & User 1 (Manager)
     const ws1 = await prisma.workspace.create({
-      data: { name: "Workspace Alpha Security", plan: "PRO" },
+      data: { name: "[TEST] Workspace Alpha Security", plan: "PRO" },
     });
     ws1Id = ws1.id;
 
@@ -74,7 +74,7 @@ describe("Priority 8: Multi-Tenant Workspace & RLS Boundary Isolation", () => {
 
     // 2. Create Workspace B & User 2 (Manager)
     const ws2 = await prisma.workspace.create({
-      data: { name: "Workspace Beta Security", plan: "PRO" },
+      data: { name: "[TEST] Workspace Beta Security", plan: "PRO" },
     });
     ws2Id = ws2.id;
 
@@ -187,4 +187,20 @@ describe("Priority 8: Multi-Tenant Workspace & RLS Boundary Isolation", () => {
       expect(res.statusCode).toBe(403);
     });
   });
+
+  afterAll(async () => {
+    authCache.delete(hash(user1Token));
+    authCache.delete(hash(user2Token));
+    const wsIds = [ws1Id, ws2Id].filter((id): id is string => Boolean(id));
+    const uIds = [user1Id, user2Id].filter((id): id is string => Boolean(id));
+    if (wsIds.length > 0) {
+      await prisma.unit.deleteMany({ where: { workspaceId: { in: wsIds } } });
+      await prisma.property.deleteMany({ where: { workspaceId: { in: wsIds } } });
+      await prisma.workspaceMember.deleteMany({ where: { workspaceId: { in: wsIds } } });
+      await prisma.workspace.deleteMany({ where: { id: { in: wsIds } } });
+    }
+    if (uIds.length > 0) {
+      await prisma.user.deleteMany({ where: { id: { in: uIds } } });
+    }
+  }, 30_000);
 });

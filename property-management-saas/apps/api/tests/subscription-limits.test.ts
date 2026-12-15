@@ -1,29 +1,27 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import dns from "dns/promises";
 
-// Resolve DB hostname to IPv4 BEFORE importing app/prisma (mirrors index.ts logic)
+// Resolve DB hostname to IPv4 BEFORE importing app/prisma (with OS dns.lookup fallback)
 const DB_HOST = "aws-1-eu-north-1.pooler.supabase.com";
 try {
-  const ips = await dns.resolve4(DB_HOST);
-  const isPoolerPort = process.env.DATABASE_URL?.includes(":6543");
-  const dbIp = isPoolerPort
-    ? (ips?.includes("51.21.18.29") ? "51.21.18.29" : ips?.[0] || "51.21.18.29")
-    : (ips?.includes("51.21.189.77") ? "51.21.189.77" : (ips && ips.length > 1 ? ips[1] : "51.21.189.77"));
-  const directIp = ips?.includes("51.21.189.77") ? "51.21.189.77" : ips?.[0] || "51.21.189.77";
-
-  if (process.env.DATABASE_URL) {
-    process.env.DATABASE_URL = process.env.DATABASE_URL.replace(DB_HOST, dbIp);
-    if (!isPoolerPort && process.env.DATABASE_URL.includes("51.21.18.29")) {
-      process.env.DATABASE_URL = process.env.DATABASE_URL.replace("51.21.18.29", "51.21.189.77");
+  let ips: string[] = [];
+  try {
+    ips = await dns.resolve4(DB_HOST);
+  } catch {
+    const lookedUp = await dns.lookup(DB_HOST, { family: 4, all: true });
+    ips = lookedUp.map((r) => r.address);
+  }
+  if (ips.length > 0) {
+    const preferredIp = ips.includes("51.21.189.77") ? "51.21.189.77" : ips[0];
+    if (process.env.DATABASE_URL) {
+      process.env.DATABASE_URL = process.env.DATABASE_URL.replace(DB_HOST, preferredIp);
+    }
+    if (process.env.DIRECT_URL) {
+      process.env.DIRECT_URL = process.env.DIRECT_URL.replace(DB_HOST, preferredIp);
     }
   }
-  if (process.env.DIRECT_URL) {
-    process.env.DIRECT_URL = process.env.DIRECT_URL.replace(DB_HOST, directIp);
-  }
 } catch {
-  if (process.env.DATABASE_URL?.includes(":5432") && process.env.DATABASE_URL.includes("51.21.18.29")) {
-    process.env.DATABASE_URL = process.env.DATABASE_URL.replace("51.21.18.29", "51.21.189.77");
-  }
+  // Ignore DNS fallback error and preserve existing DATABASE_URL
 }
 
 const { app } = await import("../src/app");

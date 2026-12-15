@@ -14,6 +14,10 @@ import { propertiesCache, clearWorkspaceCache, CACHE_TTL } from "../lib/cache";
 import { logAction } from "../lib/audit";
 import { sendEmail } from "../lib/mailer";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
+import {
+  reconcileWorkspaceIfPastDue,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
 const PropertyIdParams = Type.Object({
@@ -319,6 +323,10 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
         }
       }
 
+      await reconcileWorkspaceIfPastDue(workspaceId, {
+        io: (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+      });
+
       // Atomic subscription limit check and creation with row-level locking
       const property = await prisma
         .$transaction(
@@ -513,6 +521,10 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
         });
 
         clearWorkspaceCache(workspaceId);
+        fastify.io?.to(`workspace:${workspaceId}`).emit("PROPERTY_UPDATED", {
+          propertyId: property.id,
+          workspaceId,
+        });
 
         const frontendUrl =
           process.env.FRONTEND_URL &&
@@ -600,6 +612,10 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
       }
 
       try {
+        await reconcileWorkspaceIfPastDue(workspaceId, {
+          io: (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+        });
+
         await prisma.$transaction(async (tx) => {
           const workspace = await tx.workspace.findUnique({
             where: { id: workspaceId },

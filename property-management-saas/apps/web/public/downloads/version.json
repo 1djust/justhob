@@ -1,13 +1,13 @@
 {
-  "latestVersion": "0.3.9",
-  "latestBuildNumber": 2027,
+  "latestVersion": "0.3.10",
+  "latestBuildNumber": 2028,
   "isMandatory": true,
   "downloadUrl": "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
-  "releaseNotes": "A new update is available with security improvements, bug fixes, and new features. Please update now to continue using PropertyStack.",
+  "releaseNotes": "A new update is available with 4-digit PIN quick unlock, subscription & billing management, real-time workspace sync, and security improvements. Please update now to continue using PropertyStack.",
   "highlights": [
-    "✨ Improved Security & Stability: Under-the-hood improvements to keep your account safe and running smoothly.",
-    "✍️ In-App Lease Signing: Review and sign tenancy agreements directly from your phone.",
-    "🏦 Bank Account Approvals: Landlords can easily review and approve payout account updates.",
-    "⚡ Better Performance: Faster loading and smoother experience across the app."
+    "🔢 4-Digit PIN Quick Unlock: Returning users can unlock their account in seconds with a secure 4-digit PIN or biometrics.",
+    "💳 Billing & Subscription Center: Manage monthly or yearly plans, track renewal timelines, and view upgrade status directly in-app.",
+    "⚡ Real-Time Workspace Sync: Instant live updates across tenants, payments, maintenance, and settings.",
+    "🔒 Security & Stability Enhancements: Hardened session lifecycle and faster performance across all screens."
   ]
 }

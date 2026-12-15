@@ -7,6 +7,10 @@ import {
 } from "../lib/middleware";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
+import {
+  resolveEffectiveWorkspacePlan,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 
 const ExportParams = Type.Object({ workspaceId: Type.String() });
 const ExportQuery = Type.Object({ format: Type.Optional(Type.String()) });
@@ -134,7 +138,10 @@ export default async function exportRoutes(fastify: FastifyInstance) {
     const workspace = await prisma.workspace.findUnique({
       where: { id: workspaceId },
     });
-    if (!workspace || workspace.plan !== "ENTERPRISE") {
+    const effectivePlan = await resolveEffectiveWorkspacePlan(workspace, {
+      io: (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+    });
+    if (!workspace || effectivePlan !== "ENTERPRISE") {
       return reply.status(402).send({
         error:
           "Data Export is an Enterprise-only feature. Please upgrade your plan.",

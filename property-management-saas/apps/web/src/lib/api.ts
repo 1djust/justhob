@@ -129,13 +129,27 @@ export async function apiFetch(url: string, options: ApiOptions = {}) {
     finalBody = JSON.stringify({});
   }
 
-  const response = await fetch(targetUrl, {
+  let response: Response;
+  try {
+    response = await fetch(targetUrl, {
       ...options,
       credentials: options.credentials || "include",
       body: finalBody,
       headers,
-    },
-  );
+    });
+  } catch (networkErr: unknown) {
+    const unreachableMessage =
+      "Unable to reach the PropertyStack API server. Please ensure the backend server is running and check your network connection.";
+    if (!options.silent && options.method && options.method !== "GET") {
+      toast.error(unreachableMessage);
+    }
+    throw new ApiError(
+      unreachableMessage,
+      0,
+      "NETWORK_UNREACHABLE",
+      networkErr instanceof Error ? networkErr.message : String(networkErr),
+    );
+  }
 
   if (!response.ok) {
     let errorMessage = "API request failed";

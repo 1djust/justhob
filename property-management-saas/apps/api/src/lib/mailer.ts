@@ -13,7 +13,7 @@ const createTransporter = () => {
   const user = SMTP_USER;
   const pass = SMTP_PASS;
 
-  if (host && user && pass) {
+  if (process.env.NODE_ENV !== "test" && host && user && pass) {
     return nodemailer.createTransport({
       host: host.includes("gmail") ? "smtp.gmail.com" : host,
       port: 465,

@@ -264,7 +264,7 @@ export function LoginForm() {
       const errorObj = err as Error & {
         details?: string | Record<string, unknown>;
       };
-      console.error("Login error:", errorObj);
+      console.warn("Login failed:", errorObj.message);
 
       // Make sure we are signed out of Supabase local session on failure
       try {

@@ -29,7 +29,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install pnpm
         uses: pnpm/action-setup@v3
@@ -44,7 +44,7 @@ jobs:
       - name: Generate Prisma Database Client
         run: |
           cd property-management-saas
-          pnpm --filter @property-stack/database db:generate
+          pnpm --filter @property-management/database generate
 
       - name: Execute Registration Follow-up Job
         env:
@@ -52,7 +52,7 @@ jobs:
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          FRONTEND_URL: ${{ secrets.FRONTEND_URL || 'https://justhob.vercel.app' }}
+          FRONTEND_URL: ${{ secrets.FRONTEND_URL || 'https://propertystack.vercel.app' }}
           SMTP_HOST: ${{ secrets.SMTP_HOST || 'smtp.gmail.com' }}
           SMTP_PORT: ${{ secrets.SMTP_PORT || '465' }}
           SMTP_USER: ${{ secrets.SMTP_USER || 'propertystackapp@gmail.com' }}

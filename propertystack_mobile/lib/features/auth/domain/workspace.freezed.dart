@@ -22,6 +22,8 @@ Workspace _$WorkspaceFromJson(Map<String, dynamic> json) {
 mixin _$Workspace {
   String get id => throw _privateConstructorUsedError;
   String get name => throw _privateConstructorUsedError;
+  String get plan => throw _privateConstructorUsedError;
+  String? get subscriptionExpiresAt => throw _privateConstructorUsedError;
 
   /// Serializes this Workspace to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -38,7 +40,8 @@ abstract class $WorkspaceCopyWith<$Res> {
   factory $WorkspaceCopyWith(Workspace value, $Res Function(Workspace) then) =
       _$WorkspaceCopyWithImpl<$Res, Workspace>;
   @useResult
-  $Res call({String id, String name});
+  $Res call(
+      {String id, String name, String plan, String? subscriptionExpiresAt});
 }
 
 /// @nodoc
@@ -58,6 +61,8 @@ class _$WorkspaceCopyWithImpl<$Res, $Val extends Workspace>
   $Res call({
     Object? id = null,
     Object? name = null,
+    Object? plan = null,
+    Object? subscriptionExpiresAt = freezed,
   }) {
     return _then(_value.copyWith(
       id: null == id
@@ -68,6 +73,14 @@ class _$WorkspaceCopyWithImpl<$Res, $Val extends Workspace>
           ? _value.name
           : name // ignore: cast_nullable_to_non_nullable
               as String,
+      plan: null == plan
+          ? _value.plan
+          : plan // ignore: cast_nullable_to_non_nullable
+              as String,
+      subscriptionExpiresAt: freezed == subscriptionExpiresAt
+          ? _value.subscriptionExpiresAt
+          : subscriptionExpiresAt // ignore: cast_nullable_to_non_nullable
+              as String?,
     ) as $Val);
   }
 }
@@ -80,7 +93,8 @@ abstract class _$$WorkspaceImplCopyWith<$Res>
       __$$WorkspaceImplCopyWithImpl<$Res>;
   @override
   @useResult
-  $Res call({String id, String name});
+  $Res call(
+      {String id, String name, String plan, String? subscriptionExpiresAt});
 }
 
 /// @nodoc
@@ -98,6 +112,8 @@ class __$$WorkspaceImplCopyWithImpl<$Res>
   $Res call({
     Object? id = null,
     Object? name = null,
+    Object? plan = null,
+    Object? subscriptionExpiresAt = freezed,
   }) {
     return _then(_$WorkspaceImpl(
       id: null == id
@@ -108,6 +124,14 @@ class __$$WorkspaceImplCopyWithImpl<$Res>
           ? _value.name
           : name // ignore: cast_nullable_to_non_nullable
               as String,
+      plan: null == plan
+          ? _value.plan
+          : plan // ignore: cast_nullable_to_non_nullable
+              as String,
+      subscriptionExpiresAt: freezed == subscriptionExpiresAt
+          ? _value.subscriptionExpiresAt
+          : subscriptionExpiresAt // ignore: cast_nullable_to_non_nullable
+              as String?,
     ));
   }
 }
@@ -115,7 +139,11 @@ class __$$WorkspaceImplCopyWithImpl<$Res>
 /// @nodoc
 @JsonSerializable()
 class _$WorkspaceImpl implements _Workspace {
-  const _$WorkspaceImpl({required this.id, required this.name});
+  const _$WorkspaceImpl(
+      {required this.id,
+      required this.name,
+      this.plan = 'FREE',
+      this.subscriptionExpiresAt});
 
   factory _$WorkspaceImpl.fromJson(Map<String, dynamic> json) =>
       _$$WorkspaceImplFromJson(json);
@@ -124,10 +152,15 @@ class _$WorkspaceImpl implements _Workspace {
   final String id;
   @override
   final String name;
+  @override
+  @JsonKey()
+  final String plan;
+  @override
+  final String? subscriptionExpiresAt;
 
   @override
   String toString() {
-    return 'Workspace(id: $id, name: $name)';
+    return 'Workspace(id: $id, name: $name, plan: $plan, subscriptionExpiresAt: $subscriptionExpiresAt)';
   }
 
   @override
@@ -136,12 +169,16 @@ class _$WorkspaceImpl implements _Workspace {
         (other.runtimeType == runtimeType &&
             other is _$WorkspaceImpl &&
             (identical(other.id, id) || other.id == id) &&
-            (identical(other.name, name) || other.name == name));
+            (identical(other.name, name) || other.name == name) &&
+            (identical(other.plan, plan) || other.plan == plan) &&
+            (identical(other.subscriptionExpiresAt, subscriptionExpiresAt) ||
+                other.subscriptionExpiresAt == subscriptionExpiresAt));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
-  int get hashCode => Object.hash(runtimeType, id, name);
+  int get hashCode =>
+      Object.hash(runtimeType, id, name, plan, subscriptionExpiresAt);
 
   /// Create a copy of Workspace
   /// with the given fields replaced by the non-null parameter values.
@@ -161,7 +198,10 @@ class _$WorkspaceImpl implements _Workspace {
 
 abstract class _Workspace implements Workspace {
   const factory _Workspace(
-      {required final String id, required final String name}) = _$WorkspaceImpl;
+      {required final String id,
+      required final String name,
+      final String plan,
+      final String? subscriptionExpiresAt}) = _$WorkspaceImpl;
 
   factory _Workspace.fromJson(Map<String, dynamic> json) =
       _$WorkspaceImpl.fromJson;
@@ -170,6 +210,10 @@ abstract class _Workspace implements Workspace {
   String get id;
   @override
   String get name;
+  @override
+  String get plan;
+  @override
+  String? get subscriptionExpiresAt;
 
   /// Create a copy of Workspace
   /// with the given fields replaced by the non-null parameter values.

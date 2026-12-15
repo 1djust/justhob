@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/services/quick_unlock_service.dart';
 import 'auth_notifier.dart';
+import 'widgets/pin_setup_sheet.dart';
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -73,6 +75,29 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         ),
       );
 
+      final updatedUser = ref.read(authStateProvider).valueOrNull;
+      final quickUnlock = QuickUnlockService();
+      if (updatedUser != null &&
+          !(await quickUnlock.hasPinForEmail(updatedUser.email)) &&
+          mounted) {
+        final pin = await showPinSetupSheet(
+          context,
+          firstName: ReturningUserProfile.deriveFirstName(
+            fullName: updatedUser.name,
+            email: updatedUser.email,
+          ),
+        );
+        if (pin != null) {
+          await quickUnlock.savePinAndUser(
+            email: updatedUser.email,
+            password: _passwordController.text,
+            pin: pin,
+            fullName: updatedUser.name,
+          );
+        }
+      }
+
+      if (!mounted) return;
       if (context.canPop()) {
         context.pop();
       } else {

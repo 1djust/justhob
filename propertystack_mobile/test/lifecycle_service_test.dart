@@ -14,6 +14,9 @@ class _MockAuthNotifier extends StateNotifier<AsyncValue<User?>> implements Auth
   Future<void> checkAuth() async {}
 
   @override
+  Future<void> refreshUserSilently() async {}
+
+  @override
   Future<void> login(String email, String password) async {}
 
   @override

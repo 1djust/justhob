@@ -1750,6 +1750,34 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
     final bankName = NigerianBanks.getBankName(user?.bankCode);
     final accName = user?.accountName;
 
+    if (isManager) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppTheme.brandSkyTint,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppTheme.brandSkyBorder),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.account_balance_rounded, color: AppTheme.brandCobalt, size: 18),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Receiving rent account is configured on this property\'s assigned Landlord (Owners → Landlord Settings).',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.brandNavy,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     if (!hasAccount) {
       return Container(
         width: double.infinity,
@@ -1765,7 +1793,7 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
             SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Rent collection bank account not yet configured by Property Manager.',
+                'Your landlord rent collection bank account is not yet configured by your Property Manager.',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,

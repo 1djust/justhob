@@ -2,20 +2,31 @@
 
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
   useState,
 } from "react";
 import { io, Socket } from "socket.io-client";
-import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { API_BASE_URL } from "@/lib/api";
 
-interface RealtimeEventData {
+export const REALTIME_DOM_EVENT = "propertystack:realtime";
+
+export interface RealtimeEventData {
+  type?: string;
+  title?: string;
   message?: string;
+  workspaceId?: string;
   [key: string]: unknown;
+}
+
+export interface RealtimeDomEventDetail {
+  type: string;
+  data?: RealtimeEventData;
 }
 
 interface RealtimeContextType {
@@ -32,146 +43,425 @@ const RealtimeContext = createContext<RealtimeContextType>({
   leaveWorkspace: () => {},
 });
 
-export const useRealtime = () => useContext(RealtimeContext);
+export const useRealtime = (): RealtimeContextType =>
+  useContext(RealtimeContext);
+
+const EVENT_QUERY_KEY_MAP: Record<string, ReadonlyArray<string>> = {
+  WORKSPACE_UPDATED: [
+    "workspaces",
+    "upgrade-requests",
+    "workspace-stats",
+    "dashboard-stats",
+    "properties",
+    "tenants",
+    "owners",
+    "super-admin-workspaces",
+    "super-admin-stats",
+    "super-admin-users",
+  ],
+  UPGRADE_REQUEST_UPDATED: [
+    "workspaces",
+    "upgrade-requests",
+    "workspace-stats",
+    "dashboard-stats",
+    "notifications",
+    "super-admin-upgrade-requests",
+    "super-admin-workspaces",
+    "super-admin-stats",
+  ],
+  NOTIFICATION_CREATED: [
+    "notifications",
+    "workspace-stats",
+    "dashboard-stats",
+  ],
+  PROPERTY_CREATED: [
+    "properties",
+    "timeline",
+    "owners",
+    "dashboard-stats",
+    "workspace-stats",
+    "super-admin-stats",
+    "super-admin-workspaces",
+  ],
+  PROPERTY_UPDATED: [
+    "properties",
+    "timeline",
+    "owners",
+    "dashboard-stats",
+    "workspace-stats",
+  ],
+  PROPERTY_DELETED: [
+    "properties",
+    "timeline",
+    "owners",
+    "dashboard-stats",
+    "workspace-stats",
+    "super-admin-stats",
+    "super-admin-workspaces",
+  ],
+  TENANT_CREATED: [
+    "tenants",
+    "tenant",
+    "properties",
+    "timeline",
+    "payments",
+    "overdue-payments",
+    "dashboard-stats",
+    "workspace-stats",
+    "super-admin-stats",
+    "super-admin-workspaces",
+  ],
+  TENANT_UPDATED: [
+    "tenants",
+    "tenant",
+    "properties",
+    "timeline",
+    "dashboard-stats",
+  ],
+  TENANT_DELETED: [
+    "tenants",
+    "tenant",
+    "properties",
+    "timeline",
+    "payments",
+    "overdue-payments",
+    "dashboard-stats",
+    "workspace-stats",
+    "super-admin-stats",
+    "super-admin-workspaces",
+  ],
+  LEASE_UPDATED: [
+    "tenants",
+    "tenant",
+    "renewals",
+    "properties",
+    "timeline",
+    "payments",
+    "overdue-payments",
+    "dashboard-stats",
+    "workspace-stats",
+    "super-admin-legal-lease-requests",
+    "super-admin-stats",
+  ],
+  LEASE_RENEWED: [
+    "tenants",
+    "tenant",
+    "renewals",
+    "properties",
+    "timeline",
+    "payments",
+    "dashboard-stats",
+    "workspace-stats",
+  ],
+  LEASE_RENEWAL_OFFER: ["tenants", "tenant", "renewals"],
+  LEASE_RENEWAL_REJECTED: ["tenants", "tenant", "renewals", "dashboard-stats"],
+  LEGAL_LEASE_UPDATED: [
+    "tenants",
+    "tenant",
+    "super-admin-legal-lease-requests",
+    "super-admin-stats",
+  ],
+  OWNER_UPDATED: [
+    "owners",
+    "bank-change-requests",
+    "workspace-bank",
+    "properties",
+    "payments",
+    "super-admin-manager-hierarchy",
+  ],
+  OWNER_DELETED: [
+    "owners",
+    "properties",
+    "workspace-bank",
+    "super-admin-manager-hierarchy",
+  ],
+  BANK_CHANGE_REQUESTED: [
+    "bank-change-requests",
+    "owners",
+    "workspace-bank",
+    "notifications",
+  ],
+  BANK_CHANGE_RESOLVED: [
+    "bank-change-requests",
+    "owners",
+    "workspace-bank",
+    "payments",
+    "notifications",
+  ],
+  PAYMENT_SUBMITTED: [
+    "payments",
+    "overdue-payments",
+    "dashboard-stats",
+    "workspace-stats",
+    "tenants",
+    "tenant",
+    "notifications",
+    "super-admin-payments",
+    "super-admin-stats",
+  ],
+  PAYMENT_UPDATED: [
+    "payments",
+    "overdue-payments",
+    "dashboard-stats",
+    "workspace-stats",
+    "tenants",
+    "tenant",
+    "super-admin-payments",
+    "super-admin-stats",
+  ],
+  TENANT_OVERDUE: [
+    "overdue-payments",
+    "payments",
+    "dashboard-stats",
+    "workspace-stats",
+    "notifications",
+  ],
+  MAINTENANCE_CREATED: [
+    "maintenance",
+    "dashboard-stats",
+    "workspace-stats",
+    "notifications",
+  ],
+  MAINTENANCE_UPDATED: [
+    "maintenance",
+    "maintenance-messages",
+    "dashboard-stats",
+    "workspace-stats",
+  ],
+  "maintenance-notification": [
+    "maintenance",
+    "maintenance-messages",
+    "notifications",
+  ],
+  "maintenance-message": ["maintenance-messages", "maintenance"],
+  USER_REGISTERED: [
+    "super-admin-users",
+    "super-admin-stats",
+  ],
+  USER_UPDATED: [
+    "super-admin-users",
+    "super-admin-user-profile",
+    "super-admin-stats",
+  ],
+};
+
+function dispatchDomRealtimeEvent(type: string, data?: RealtimeEventData): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent<RealtimeDomEventDetail>(REALTIME_DOM_EVENT, {
+      detail: { type, data },
+    }),
+  );
+}
 
 export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
+  const socketRef = useRef<Socket | null>(null);
+  const tokenRef = useRef<string | null>(null);
   const workspaceRef = useRef<string | null>(null);
-  const router = useRouter();
+  const hasConnectedOnceRef = useRef(false);
+  const lastHiddenAtRef = useRef<number>(0);
+  const queryClient = useQueryClient();
+
+  const invalidateKeys = useCallback(
+    (keys: ReadonlyArray<string>) => {
+      for (const key of keys) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+    },
+    [queryClient],
+  );
 
   useEffect(() => {
-    let s: Socket | null = null;
+    let isDisposed = false;
 
-    const initSocket = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
+    const teardownSocket = () => {
+      if (socketRef.current) {
+        socketRef.current.removeAllListeners();
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+      tokenRef.current = null;
+      hasConnectedOnceRef.current = false;
+      if (!isDisposed) {
+        setIsConnected(false);
+        setSocket(null);
+      }
+    };
 
-      if (!token) return;
+    const connectWithToken = (accessToken: string) => {
+      if (isDisposed || !accessToken) return;
 
-      // Initialize socket with auth token
-      s = io(API_BASE_URL, {
-        auth: { token },
+      // If an active socket already exists, simply refresh its token in-place
+      if (socketRef.current) {
+        tokenRef.current = accessToken;
+        socketRef.current.auth = { token: accessToken };
+        if (!socketRef.current.connected) {
+          socketRef.current.connect();
+        }
+        return;
+      }
+
+      tokenRef.current = accessToken;
+      const s = io(API_BASE_URL, {
+        auth: { token: accessToken },
         transports: ["websocket", "polling"],
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 8000,
       });
 
       s.on("connect", () => {
+        if (isDisposed) return;
         setIsConnected(true);
-        console.log("[Realtime] Connected to socket server");
 
-        // Re-join workspace if we were in one before disconnect
         if (workspaceRef.current) {
-          s?.emit("join-workspace", workspaceRef.current);
+          s.emit("join-workspace", workspaceRef.current);
         }
+
+        // If recovering from a network disconnect, silently catch up all active queries & local state
+        if (hasConnectedOnceRef.current) {
+          void queryClient.invalidateQueries();
+          dispatchDomRealtimeEvent("RECONNECTED");
+        }
+        hasConnectedOnceRef.current = true;
       });
 
       s.on("disconnect", () => {
+        if (isDisposed) return;
         setIsConnected(false);
-        console.log("[Realtime] Disconnected from socket server");
       });
 
       s.on("connect_error", (err) => {
         console.warn("[Realtime] Connection error:", err.message);
       });
 
-      // Global event listeners for auto-refresh
-      s.on("PAYMENT_UPDATED", (data: RealtimeEventData) => {
-        console.log("[Realtime] Payment updated:", data);
-        toast.info("Payment updated in real-time");
-        router.refresh();
-      });
+      // Attach listeners for every mapped domain event
+      for (const [eventName, keysToInvalidate] of Object.entries(
+        EVENT_QUERY_KEY_MAP,
+      )) {
+        s.on(eventName, (payload?: RealtimeEventData) => {
+          invalidateKeys(keysToInvalidate);
+          dispatchDomRealtimeEvent(eventName, payload);
 
-      s.on("MAINTENANCE_UPDATED", (data: RealtimeEventData) => {
-        console.log("[Realtime] Maintenance updated:", data);
-        toast.info("Maintenance request updated");
-        router.refresh();
-      });
+          if (eventName === "NOTIFICATION_CREATED" && payload) {
+            const notifType = String(payload.type ?? "");
+            if (
+              notifType.startsWith("UPGRADE_") ||
+              notifType.startsWith("SUBSCRIPTION_")
+            ) {
+              invalidateKeys([
+                "workspaces",
+                "upgrade-requests",
+                "properties",
+                "tenants",
+                "owners",
+                "super-admin-workspaces",
+                "super-admin-upgrade-requests",
+              ]);
+              if (notifType === "UPGRADE_APPROVED" && payload.title) {
+                toast.success(payload.title, {
+                  description: payload.message,
+                });
+              } else if (notifType === "UPGRADE_REJECTED" && payload.title) {
+                toast.error(payload.title, {
+                  description: payload.message,
+                });
+              } else if (payload.title) {
+                toast.warning(payload.title, {
+                  description: payload.message,
+                });
+              }
+            }
+          }
+        });
+      }
 
-      s.on("LEASE_UPDATED", (data: RealtimeEventData) => {
-        console.log("[Realtime] Lease updated:", data);
-        router.refresh();
-      });
-
-      s.on("PROPERTY_CREATED", (data: RealtimeEventData) => {
-        console.log("[Realtime] Property created:", data);
-        toast.success(data.message || "New property added to workspace");
-        router.refresh();
-      });
-
-      s.on("PROPERTY_DELETED", (data: RealtimeEventData) => {
-        console.log("[Realtime] Property deleted:", data);
-        toast.warning(data.message || "Property removed from workspace");
-        router.refresh();
-      });
-
-      s.on("TENANT_CREATED", (data: RealtimeEventData) => {
-        console.log("[Realtime] Tenant created:", data);
-        toast.success(data.message || "New tenant registered");
-        router.refresh();
-      });
-
-      s.on("TENANT_DELETED", (data: RealtimeEventData) => {
-        console.log("[Realtime] Tenant deleted:", data);
-        toast.warning(data.message || "Tenant removed from workspace");
-        router.refresh();
-      });
-
-      s.on("LEASE_RENEWED", (data: RealtimeEventData) => {
-        console.log("[Realtime] Lease renewed:", data);
-        toast.success(data.message || "Lease renewal accepted");
-        router.refresh();
-      });
-
-      s.on("LEASE_RENEWAL_REJECTED", (data: RealtimeEventData) => {
-        console.log("[Realtime] Lease renewal rejected:", data);
-        toast.error(data.message || "Lease renewal rejected");
-        router.refresh();
-      });
-
-      s.on("WORKSPACE_MEMBER_REMOVED", (data: RealtimeEventData) => {
-        console.log("[Realtime] Workspace member removed:", data);
-        toast.warning(data.message || "Your workspace membership was updated.");
+      s.on("WORKSPACE_MEMBER_REMOVED", (data?: RealtimeEventData) => {
+        toast.warning(
+          data?.message || "Your workspace membership was updated.",
+        );
         setTimeout(() => {
           window.location.reload();
         }, 1500);
       });
 
+      socketRef.current = s;
       setSocket(s);
     };
 
-    initSocket();
+    // 1. Check initial session immediately
+    void supabase.auth.getSession().then(({ data }) => {
+      const token = data.session?.access_token;
+      if (token) {
+        connectWithToken(token);
+      }
+    });
+
+    // 2. React to client-side logins, token refreshes, and logouts without requiring page refresh
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT" || !session?.access_token) {
+        teardownSocket();
+        return;
+      }
+      connectWithToken(session.access_token);
+    });
+
+    // 3. Catch up automatically when returning to a backgrounded browser tab (>15s hidden)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        lastHiddenAtRef.current = Date.now();
+        return;
+      }
+      if (
+        document.visibilityState === "visible" &&
+        socketRef.current &&
+        lastHiddenAtRef.current > 0 &&
+        Date.now() - lastHiddenAtRef.current > 15_000
+      ) {
+        if (!socketRef.current.connected) {
+          socketRef.current.connect();
+        }
+        void queryClient.invalidateQueries();
+        dispatchDomRealtimeEvent("TAB_VISIBLE");
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
-      if (s) s.disconnect();
+      isDisposed = true;
+      subscription.unsubscribe();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      teardownSocket();
     };
+  }, [invalidateKeys, queryClient]);
+
+  const joinWorkspace = useCallback((workspaceId: string) => {
+    workspaceRef.current = workspaceId;
+    if (socketRef.current?.connected) {
+      socketRef.current.emit("join-workspace", workspaceId);
+    }
   }, []);
 
-  const joinWorkspace = (workspaceId: string) => {
-    if (socket && isConnected) {
-      socket.emit("join-workspace", workspaceId);
-      workspaceRef.current = workspaceId;
-    } else {
-      // If not connected yet, store it to join on connect
-      workspaceRef.current = workspaceId;
+  const leaveWorkspace = useCallback((workspaceId: string) => {
+    if (socketRef.current?.connected) {
+      socketRef.current.emit("leave-workspace", workspaceId);
     }
-  };
-
-  const leaveWorkspace = (workspaceId: string) => {
-    if (socket && isConnected) {
-      socket.emit("leave-workspace", workspaceId);
+    if (workspaceRef.current === workspaceId) {
       workspaceRef.current = null;
     }
-  };
+  }, []);
 
   return (
     <RealtimeContext.Provider
       value={{ socket, isConnected, joinWorkspace, leaveWorkspace }}
     >
-      {/* aria-label not needed here, provider only */}
       {children}
     </RealtimeContext.Provider>
   );

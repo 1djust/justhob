@@ -5,8 +5,8 @@ import { supabaseAdmin } from "../lib/supabase";
 import { prisma } from "../lib/database";
 
 const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
+  const isProd = process.env.NODE_ENV === "production";
   const allowedOrigins = [
-    ...(process.env.NODE_ENV !== "production" ? ["http://localhost:3000"] : []),
     "https://justhob.vercel.app",
     "https://propertystack.vercel.app",
     process.env.FRONTEND_URL,
@@ -14,7 +14,26 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
 
   const io = new Server(fastify.server, {
     cors: {
-      origin: allowedOrigins, // Restricted to known frontend domains
+      origin: (origin, cb) => {
+        if (!origin) return cb(null, true);
+        if (!isProd) {
+          const lower = origin.toLowerCase();
+          if (
+            lower.startsWith("http://localhost:") ||
+            lower === "http://localhost" ||
+            lower.startsWith("http://127.0.0.1:") ||
+            lower === "http://127.0.0.1" ||
+            lower.startsWith("http://192.168.") ||
+            lower.startsWith("http://10.")
+          ) {
+            return cb(null, true);
+          }
+        }
+        if (allowedOrigins.includes(origin)) {
+          return cb(null, true);
+        }
+        return cb(new Error("Origin not allowed by Socket.IO CORS"), false);
+      },
       methods: ["GET", "POST"],
       credentials: true,
     },
@@ -49,7 +68,18 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
       // Security: Reject deactivated/banned accounts on WebSocket handshake
       const dbUser = await prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true, isActive: true, email: true },
+        select: {
+          id: true,
+          isActive: true,
+          email: true,
+          role: true,
+          workspaces: {
+            select: {
+              workspaceId: true,
+              role: true,
+            },
+          },
+        },
       });
       if (!dbUser || dbUser.isActive === false) {
         console.warn(`[Socket] Disconnected deactivated or missing user: ${userId}`);
@@ -66,6 +96,15 @@ const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
       if (userEmail) {
         socket.join(`user:${userEmail}`);
         console.log(`[Socket] ${userId} joined email-based room`);
+      }
+      if (dbUser.role === "SUPER_ADMIN") {
+        socket.join("super-admin");
+      }
+      for (const wm of dbUser.workspaces) {
+        socket.join(`workspace:${wm.workspaceId}`);
+        if (wm.role === "PROPERTY_MANAGER" || wm.role === "LANDLORD") {
+          socket.join(`workspace-mgmt:${wm.workspaceId}`);
+        }
       }
       console.log(`[Socket] ${userId} joined personal room user:${userId}`);
 

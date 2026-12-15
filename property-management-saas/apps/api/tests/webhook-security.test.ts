@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import dns from "dns/promises";
 import crypto from "crypto";
 
@@ -38,7 +38,7 @@ describe("Priority 9: Webhook Cryptographic Security & Idempotency", () => {
 
     // Create workspace, property, tenant, lease, and pending payment
     const ws = await prisma.workspace.create({
-      data: { name: "Webhook Security Workspace", plan: "PRO" },
+      data: { name: "[TEST] Webhook Security Workspace", plan: "PRO" },
     });
     workspaceId = ws.id;
 
@@ -203,4 +203,21 @@ describe("Priority 9: Webhook Cryptographic Security & Idempotency", () => {
       expect(txCount).toBe(1);
     });
   });
+
+  afterAll(async () => {
+    await prisma.webhookEvent.deleteMany({ where: { eventId: { contains: testRef } } });
+    if (paymentId) {
+      await prisma.paymentTransaction.deleteMany({ where: { paymentId } });
+      await prisma.payment.deleteMany({ where: { id: paymentId } });
+    }
+    if (leaseId) {
+      await prisma.lease.deleteMany({ where: { id: leaseId } });
+    }
+    if (workspaceId) {
+      await prisma.unit.deleteMany({ where: { workspaceId } });
+      await prisma.property.deleteMany({ where: { workspaceId } });
+      await prisma.tenant.deleteMany({ where: { workspaceId } });
+      await prisma.workspace.deleteMany({ where: { id: workspaceId } });
+    }
+  }, 30_000);
 });

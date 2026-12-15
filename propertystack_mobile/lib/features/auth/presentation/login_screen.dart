@@ -4,6 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'auth_notifier.dart';
+import '../domain/user.dart';
+import 'widgets/pin_setup_sheet.dart';
+import 'widgets/returning_user_pin_view.dart';
+import 'widgets/verify_password_sheet.dart';
+import '../../../core/services/quick_unlock_service.dart';
 import '../../../core/services/update_service.dart';
 import '../../../core/services/biometric_service.dart';
 import '../../../core/utils/legal_url_launcher.dart';
@@ -42,6 +47,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
   bool _biometricEnabled = false;
   bool _isPromptingBiometric = false;
   bool _hasCancelledBiometric = false;
+  ReturningUserProfile? _returningUser;
 
   /// Global flag to ensure biometric auto-prompt executes strictly ONCE per app launch.
   static bool _hasAutoPrompted = false;
@@ -60,6 +66,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
       _dismissInAppBrowserIfOpen();
     }
     WidgetsBinding.instance.addObserver(this);
+    final isDeepLinkEntry = widget.onboarded ||
+        (widget.initialEmail?.trim().isNotEmpty ?? false);
+    if (!isDeepLinkEntry) {
+      _returningUser = QuickUnlockService().cachedReturningUser;
+      _loadReturningUser();
+    }
     _checkForUpdates();
     _checkBiometric();
   }
@@ -96,6 +108,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
 
   Future<void> _checkBiometricOnResume() async {
     if (_isPromptingBiometric || _isSubmitting) return;
+    if (await QuickUnlockService().isManuallyLoggedOut()) return;
     final bio = BiometricService();
     final enabled = await bio.isBiometricEnabled();
     if (!mounted) return;
@@ -103,6 +116,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
     if (enabled && !_hasAutoPrompted && !BiometricService.isAuthenticated) {
       _hasAutoPrompted = true;
       _handleBiometricLogin();
+    }
+  }
+
+  Future<void> _loadReturningUser() async {
+    final isDeepLinkEntry = widget.onboarded ||
+        (widget.initialEmail?.trim().isNotEmpty ?? false);
+    if (isDeepLinkEntry) {
+      if (_returningUser != null && mounted) {
+        setState(() => _returningUser = null);
+      }
+      return;
+    }
+    final profile = await QuickUnlockService().getReturningUser();
+    if (!mounted) return;
+    if (_returningUser?.email != profile?.email ||
+        _returningUser?.firstName != profile?.firstName ||
+        _returningUser?.failedPinAttempts != profile?.failedPinAttempts) {
+      setState(() {
+        _returningUser = profile;
+      });
     }
   }
 
@@ -117,7 +150,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
   Future<void> _checkBiometric() async {
     final bio = BiometricService();
     final supported = await bio.isDeviceSupported();
-    final enabled = await bio.isBiometricEnabled();
+    final manuallyLoggedOut = await QuickUnlockService().isManuallyLoggedOut();
+    final enabled = !manuallyLoggedOut && await bio.isBiometricEnabled();
     if (mounted) {
       setState(() {
         _biometricAvailable = supported;
@@ -141,6 +175,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
     if (manualTrigger) {
       _hasCancelledBiometric = false;
       BiometricService.resetSession();
+      final readiness = await BiometricService().checkBiometricReadiness();
+      if (!mounted) return;
+      if (!readiness.hasEnrolledBiometrics) {
+        final guidance = readiness.hasHardware
+            ? 'No fingerprint enrolled on this device yet. Add one in your device Security Settings, or enter your 4-digit PIN.'
+            : 'Fingerprint sensor is not available on this device. Please enter your 4-digit PIN.';
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(guidance),
+              backgroundColor: AppTheme.brandNavy,
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 4),
+            ),
+          );
+        return;
+      }
     } else if (_hasCancelledBiometric) {
       return;
     }
@@ -154,15 +206,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
 
       if (success) {
         setState(() => _isSubmitting = true);
-        final credentials = await bio.getStoredCredentials();
+        final bioCreds = await bio.getStoredCredentials();
+        final credentials =
+            bioCreds ?? await QuickUnlockService().getStoredCredentials();
         if (credentials != null && mounted) {
+          if (bioCreds == null) {
+            await bio.enableBiometric(
+              credentials['email']!,
+              credentials['password']!,
+            );
+          }
           await ref.read(authStateProvider.notifier).login(
                 credentials['email']!,
                 credentials['password']!,
               );
           final authState = ref.read(authStateProvider);
           if (authState.hasValue && authState.value != null && mounted) {
-            context.go('/');
+            setState(() => _isSubmitting = false);
+            GoRouter.maybeOf(context)?.go('/');
             return;
           } else if (mounted) {
             setState(() {
@@ -220,6 +281,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
         );
 
         // Login succeeded, valid credentials!
+        await _ensureQuickUnlockPin(
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+          user: user,
+        );
+
         // Show dialog BEFORE updating the global auth provider
         if (_biometricAvailable && !_biometricEnabled && mounted) {
           setState(() => _isSubmitting = false);
@@ -229,6 +296,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
         // NOW update the global auth provider.
         // This will instantly trigger the app_router to redirect to '/'
         if (mounted) {
+          setState(() => _isSubmitting = false);
           ref.read(authStateProvider.notifier).setUser(user);
         }
       } catch (e) {
@@ -286,6 +354,187 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
           });
         }
       }
+    }
+  }
+
+  Future<void> _ensureQuickUnlockPin({
+    required String email,
+    required String password,
+    User? user,
+  }) async {
+    // Invited tenants/landlords with a temporary password set their permanent
+    // password on ChangePasswordScreen first before configuring a PIN.
+    if (user?.mustChangePassword == true) {
+      return;
+    }
+
+    final quickUnlock = QuickUnlockService();
+    if (await quickUnlock.hasStoredPinForEmail(email)) {
+      await quickUnlock.reactivateAfterPasswordLogin(
+        email: email,
+        password: password,
+        fullName: user?.name,
+      );
+      final isBioEnabled =
+          await quickUnlock.isBiometricEnabledForCurrentStorage();
+      if (mounted) setState(() => _biometricEnabled = isBioEnabled);
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    final pin = await showPinSetupSheet(
+      context,
+      firstName: ReturningUserProfile.deriveFirstName(
+        fullName: user?.name,
+        email: email,
+      ),
+    );
+    if (pin == null) return;
+
+    await quickUnlock.savePinAndUser(
+      email: email,
+      password: password,
+      pin: pin,
+      fullName: user?.name,
+    );
+    final isBioEnabled = await quickUnlock.isBiometricEnabledForCurrentStorage();
+    if (mounted) setState(() => _biometricEnabled = isBioEnabled);
+  }
+
+  Future<String?> _submitPin(String pin) async {
+    final profile = _returningUser;
+    if (profile == null) return null;
+    setState(() {
+      _errorMessage = null;
+      _isSubmitting = true;
+    });
+
+    final quickUnlock = QuickUnlockService();
+    final result = await quickUnlock.verifyPin(pin);
+    if (!mounted) return null;
+
+    if (!result.isSuccess) {
+      final refreshed = await quickUnlock.getReturningUser();
+      if (!mounted) return null;
+      setState(() {
+        _isSubmitting = false;
+        _returningUser = refreshed ?? profile;
+      });
+      if (result.isLockedOut) {
+        return 'Too many incorrect attempts. Verify your password to continue.';
+      }
+      final left = result.remainingAttempts;
+      return 'Incorrect PIN. $left ${left == 1 ? 'attempt' : 'attempts'} remaining.';
+    }
+
+    final email = result.credentials?['email'];
+    final password = result.credentials?['password'];
+    if (email == null || password == null) {
+      setState(() => _isSubmitting = false);
+      return 'Saved sign-in details are missing. Tap "Forgot PIN?" to continue.';
+    }
+    return _signInWithSavedCredentials(email, password);
+  }
+
+  Future<String?> _signInWithSavedCredentials(String email, String password) async {
+    await ref.read(authStateProvider.notifier).login(email, password);
+    if (!mounted) return null;
+    final authState = ref.read(authStateProvider);
+    if (authState.hasValue && authState.value != null) {
+      setState(() => _isSubmitting = false);
+      return null;
+    }
+
+    setState(() => _isSubmitting = false);
+    final error = authState.error;
+    return error == null
+        ? 'Sign-in failed. Please try again.'
+        : error.toString().replaceFirst('Exception: ', '');
+  }
+
+  Future<void> _handleForgotPin() async {
+    final profile = _returningUser;
+    if (profile == null) return;
+
+    final verified = await showVerifyPasswordSheet(
+      context,
+      email: profile.email,
+      onVerify: (password) =>
+          ref.read(authRepositoryProvider).login(profile.email, password),
+    );
+    if (verified == null || !mounted) return;
+
+    final quickUnlock = QuickUnlockService();
+    await quickUnlock.syncUpdatedPassword(
+      email: profile.email,
+      newPassword: verified.password,
+    );
+    await quickUnlock.resetFailedAttempts();
+    if (!mounted) return;
+
+    final pin = await showPinSetupSheet(
+      context,
+      firstName: profile.firstName,
+      title: 'Set a new 4-digit PIN',
+      isDismissible: true,
+    );
+    if (pin != null) {
+      await quickUnlock.savePinAndUser(
+        email: profile.email,
+        password: verified.password,
+        pin: pin,
+        fullName: verified.user.name ?? profile.fullName,
+      );
+    }
+    if (!mounted) return;
+    ref.read(authStateProvider.notifier).setUser(verified.user);
+  }
+
+  Future<void> _handleSwitchAccount() async {
+    final profile = _returningUser;
+    if (profile == null) return;
+
+    final isConfirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Switch account?'),
+        content: Text(
+          'This removes ${profile.firstName}\'s saved PIN and fingerprint sign-in from this device. '
+          'You\'ll need an email and password to sign in again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.dangerColor,
+            ),
+            child: const Text('Switch account'),
+          ),
+        ],
+      ),
+    );
+    if (isConfirmed != true) return;
+
+    await QuickUnlockService().clearReturningUser();
+    if (!mounted) return;
+    _emailController.clear();
+    _passwordController.clear();
+    setState(() {
+      _returningUser = null;
+      _biometricEnabled = false;
+      _errorMessage = null;
+      _isSubmitting = false;
+    });
+    try {
+      await BiometricService().disableBiometric();
+    } catch (e) {
+      debugPrint('[LoginScreen] Failed to clear biometric data: $e');
     }
   }
 
@@ -425,6 +674,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
     ref.watch(authStateProvider);
     final isLoading = _isSubmitting;
     final theme = Theme.of(context);
+
+    final returningUser = _returningUser;
+    if (returningUser != null) {
+      return ReturningUserPinView(
+        profile: returningUser,
+        isBiometricAvailable: true,
+        isBusy: _isSubmitting,
+        isLocked: returningUser.isPinLocked,
+        externalError: _errorMessage,
+        onSubmitPin: _submitPin,
+        onBiometricTap: () => _handleBiometricLogin(manualTrigger: true),
+        onForgotPin: _handleForgotPin,
+        onSwitchAccount: _handleSwitchAccount,
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,

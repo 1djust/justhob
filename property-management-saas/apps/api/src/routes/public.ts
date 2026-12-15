@@ -5,6 +5,10 @@ import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { authenticate } from "../lib/middleware";
 import { isSafeAssetUri } from "../lib/url-security";
+import {
+  reconcileWorkspaceIfPastDue,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 
 const TenantParams = Type.Object({ tenantId: Type.String() });
 const MaintenanceBody = Type.Object({
@@ -182,6 +186,10 @@ export default async function publicRoutes(fastify: FastifyInstance) {
 
       // Determine the workspace
       const workspaceId = tenant.workspaceId;
+
+      await reconcileWorkspaceIfPastDue(workspaceId, {
+        io: (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+      });
 
       const maintenanceRequest = await prisma
         .$transaction(async (tx: Prisma.TransactionClient) => {

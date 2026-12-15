@@ -1,10 +1,10 @@
-name: Build Tenant APK
+name: Build Mobile Release APK
 on:
   workflow_dispatch:  # Manual trigger from GitHub
   push:
     branches: [main]
     paths:
-      - 'tenant_app/**'
+      - 'propertystack_mobile/**'
 permissions:
   contents: read
 
@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        working-directory: tenant_app
+        working-directory: propertystack_mobile
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -23,11 +23,11 @@ jobs:
           cache: true
       - name: Get dependencies
         run: flutter pub get
-      - name: Build APK
-        run: flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols
-      - name: Upload APK
+      - name: Build Split-Per-ABI Release APK
+        run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols
+      - name: Upload Arm64 Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: tenant-app-release
-          path: tenant_app/build/app/outputs/flutter-apk/app-release.apk
+          name: propertystack-mobile-arm64-release
+          path: propertystack_mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           retention-days: 90

@@ -77,17 +77,25 @@ export function MaintenanceList({
   React.useEffect(() => {
     if (!socket) return;
 
-    const handleNotification = ({ requestId }: { requestId: string }) => {
-      if (selectedRequestId !== requestId) {
-        setUnreadRequests((prev) => new Set([...Array.from(prev), requestId]));
+    const handleNotification = (payload?: {
+      requestId?: string;
+      id?: string;
+    }) => {
+      const targetId = payload?.requestId || payload?.id;
+      if (targetId && selectedRequestId !== targetId) {
+        setUnreadRequests((prev) => new Set([...Array.from(prev), targetId]));
       }
       queryClient.invalidateQueries({ queryKey: ["maintenance", workspaceId] });
     };
 
     socket.on("maintenance-notification", handleNotification);
+    socket.on("MAINTENANCE_CREATED", handleNotification);
+    socket.on("MAINTENANCE_UPDATED", handleNotification);
 
     return () => {
       socket.off("maintenance-notification", handleNotification);
+      socket.off("MAINTENANCE_CREATED", handleNotification);
+      socket.off("MAINTENANCE_UPDATED", handleNotification);
     };
   }, [socket, selectedRequestId, workspaceId, queryClient]);
 

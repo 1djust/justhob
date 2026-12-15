@@ -114,6 +114,7 @@ interface WorkspaceAudit {
   plan: string;
   subscriptionExpiresAt: string | null;
   createdAt: string;
+  isTestWorkspace?: boolean;
   members: Array<{ role: string; user: WorkspaceMemberUser }>;
   _count: {
     properties: number;
@@ -233,7 +234,7 @@ function StatusBadge({ status }: { status: string }) {
       className={cn(
         "px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-tight border",
         styles[status] ||
-          "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-700/60",
+        "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-700/60",
       )}
     >
       {status.replace(/_/g, " ")}
@@ -990,11 +991,11 @@ function OverviewTab() {
               const avatarColor = avatarColors[idx % avatarColors.length];
               const initials = u.name
                 ? u.name
-                    .split(" ")
-                    .map((n) => n[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase()
+                  .split(" ")
+                  .map((n) => n[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase()
                 : u.email[0].toUpperCase();
 
               return (
@@ -1057,6 +1058,7 @@ function WorkspacesTab() {
   const [page, setPage] = React.useState(1);
   const [statusFilter, setStatusFilter] = React.useState("");
   const [planFilter, setPlanFilter] = React.useState("");
+  const [showTestWorkspaces, setShowTestWorkspaces] = React.useState(false);
   const [confirmAction, setConfirmAction] = React.useState<{
     type: "deactivate" | "ban";
     targetId: string;
@@ -1071,6 +1073,39 @@ function WorkspacesTab() {
     "FREE" | "PRO" | "ENTERPRISE"
   >("PRO");
   const [selectedDuration, setSelectedDuration] = React.useState<number>(12);
+  const [simulatorWorkspace, setSimulatorWorkspace] =
+    React.useState<WorkspaceAudit | null>(null);
+  const [simPaidTier, setSimPaidTier] = React.useState<"PRO" | "ENTERPRISE">(
+    "PRO",
+  );
+  const [customPlan, setCustomPlan] = React.useState<
+    "FREE" | "PRO" | "ENTERPRISE"
+  >("PRO");
+  const [customExpiryDate, setCustomExpiryDate] = React.useState<string>("");
+
+  const handleOpenSimulatorModal = (ws: WorkspaceAudit) => {
+    if (!ws.isTestWorkspace) {
+      toast.error(
+        "Lifecycle simulation is restricted to designated test/QA workspaces only.",
+      );
+      return;
+    }
+    setSimulatorWorkspace(ws);
+    const initialPaid = ws.plan === "ENTERPRISE" ? "ENTERPRISE" : "PRO";
+    setSimPaidTier(initialPaid);
+    setCustomPlan(
+      (ws.plan === "FREE" || ws.plan === "PRO" || ws.plan === "ENTERPRISE"
+        ? ws.plan
+        : "PRO") as "FREE" | "PRO" | "ENTERPRISE",
+    );
+    if (ws.subscriptionExpiresAt) {
+      setCustomExpiryDate(ws.subscriptionExpiresAt.slice(0, 10));
+    } else {
+      const nextYear = new Date();
+      nextYear.setFullYear(nextYear.getFullYear() + 1);
+      setCustomExpiryDate(nextYear.toISOString().slice(0, 10));
+    }
+  };
 
   const handleOpenUpgradeModal = (ws: WorkspaceAudit) => {
     setUpgradePlanWorkspace(ws);
@@ -1086,6 +1121,7 @@ function WorkspacesTab() {
       searchTerm,
       statusFilter,
       planFilter,
+      showTestWorkspaces,
     ],
     queryFn: () => {
       const params = new URLSearchParams();
@@ -1094,6 +1130,7 @@ function WorkspacesTab() {
       if (searchTerm) params.set("search", searchTerm);
       if (statusFilter) params.set("status", statusFilter);
       if (planFilter) params.set("plan", planFilter);
+      if (showTestWorkspaces) params.set("showTestWorkspaces", "true");
       return apiFetch(
         `${API_BASE_URL}/api/super-admin/workspaces?${params.toString()}`,
       );
@@ -1108,13 +1145,15 @@ function WorkspacesTab() {
     }: {
       id: string;
       plan: string;
-      durationMonths: number;
+      durationMonths?: number;
     }) => {
       return apiFetch(
         `${API_BASE_URL}/api/super-admin/workspaces/${id}/approve`,
         {
           method: "POST",
-          body: JSON.stringify({ plan, durationMonths }),
+          body: JSON.stringify(
+            durationMonths !== undefined ? { plan, durationMonths } : { plan },
+          ),
         },
       );
     },
@@ -1178,6 +1217,81 @@ function WorkspacesTab() {
     },
   });
 
+  const simulateSubscriptionMutation = useMutation({
+    mutationFn: async (payload: {
+      id: string;
+      action: "WARN_7D" | "WARN_1D" | "EXPIRE_NOW" | "SET_CUSTOM";
+      plan?: "FREE" | "PRO" | "ENTERPRISE";
+      expiresAt?: string;
+    }) => {
+      return apiFetch(
+        `${API_BASE_URL}/api/super-admin/workspaces/${payload.id}/simulate-subscription`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            action: payload.action,
+            plan: payload.plan,
+            expiresAt: payload.expiresAt,
+          }),
+        },
+      );
+    },
+    onSuccess: (res, vars) => {
+      const labels: Record<typeof vars.action, string> = {
+        WARN_7D:
+          "7-Day Warning triggered — live In-App notification & email sent",
+        WARN_1D:
+          "1-Day Final Warning triggered — live In-App notification & email sent",
+        EXPIRE_NOW: `Subscription expired — workspace moved to ${res?.effectivePlan || "FREE"} & alerts sent`,
+        SET_CUSTOM: `Custom plan (${res?.effectivePlan || vars.plan}) & expiry saved`,
+      };
+      toast.success(labels[vars.action]);
+      queryClient.invalidateQueries({ queryKey: ["super-admin-workspaces"] });
+      if (res?.workspace) {
+        setSimulatorWorkspace((prev) =>
+          prev && prev.id === vars.id
+            ? {
+              ...prev,
+              plan: res.workspace.plan,
+              subscriptionExpiresAt: res.workspace.subscriptionExpiresAt,
+            }
+            : prev,
+        );
+      }
+    },
+    onError: (err: unknown) => {
+      toast.error(
+        (err as Error).message || "Failed to execute subscription simulation",
+      );
+    },
+  });
+
+  const runGlobalExpirySweepMutation = useMutation({
+    mutationFn: async () => {
+      return apiFetch(
+        `${API_BASE_URL}/api/super-admin/subscriptions/run-check`,
+        {
+          method: "POST",
+          body: JSON.stringify({}),
+        },
+      );
+    },
+    onSuccess: (res) => {
+      const s = res?.summary;
+      if (s) {
+        toast.success(
+          `Expiry sweep complete — Checked ${s.checkedCount} · 7d: ${s.warned7dCount} · 1d: ${s.warned1dCount} · Grace: ${s.graceHeldCount} · Downgraded: ${s.downgradedCount}`,
+        );
+      } else {
+        toast.success("Global subscription expiry sweep completed");
+      }
+      queryClient.invalidateQueries({ queryKey: ["super-admin-workspaces"] });
+    },
+    onError: (err: unknown) => {
+      toast.error((err as Error).message || "Failed to run global expiry check");
+    },
+  });
+
   const workspaces: WorkspaceAudit[] = data?.workspaces || [];
   const totalPages = data?.totalPages || 1;
 
@@ -1225,6 +1339,30 @@ function WorkspacesTab() {
           <option value="PRO">Pro</option>
           <option value="ENTERPRISE">Enterprise</option>
         </select>
+        <select
+          value={showTestWorkspaces ? "all" : "real"}
+          onChange={(e) => {
+            setShowTestWorkspaces(e.target.value === "all");
+            setPage(1);
+          }}
+          aria-label="Workspace scope filter"
+          className="px-4 py-3 rounded-xl bg-card border border-border text-sm text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary shadow-sm cursor-pointer"
+        >
+          <option value="real">Customer Workspaces</option>
+          <option value="all">Include Test Workspaces</option>
+        </select>
+        <button
+          type="button"
+          onClick={() => runGlobalExpirySweepMutation.mutate()}
+          disabled={runGlobalExpirySweepMutation.isPending}
+          className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-card border border-border hover:bg-muted text-foreground text-xs font-bold shadow-sm disabled:opacity-50 transition-all cursor-pointer whitespace-nowrap"
+          title="Run subscription expiry & warning sweep across all workspaces now"
+        >
+          <Activity className="w-4 h-4 text-[#0066FF]" />
+          {runGlobalExpirySweepMutation.isPending
+            ? "Running Sweep..."
+            : "Run Expiry Check"}
+        </button>
       </div>
 
       {isLoading ? (
@@ -1250,6 +1388,11 @@ function WorkspacesTab() {
                       </h4>
                       <StatusBadge status={ws.status} />
                       <StatusBadge status={ws.plan} />
+                      {ws.isTestWorkspace && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#0066FF]/10 text-[#0066FF] dark:text-[#60A5FA] border border-[#0066FF]/25">
+                          QA / Test
+                        </span>
+                      )}
                       {isExpired && (
                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-400 border border-rose-200/40">
                           Expired
@@ -1315,6 +1458,7 @@ function WorkspacesTab() {
                     {ws.status === "ACTIVE" && (
                       <>
                         <button
+                          type="button"
                           onClick={() => handleOpenUpgradeModal(ws)}
                           className="flex items-center gap-1.5 px-4 py-2 bg-card border border-border hover:bg-muted text-foreground text-xs font-bold rounded-xl shadow-sm active:scale-[0.98] transition-all cursor-pointer"
                           title="Change / Manage Plan"
@@ -1322,6 +1466,17 @@ function WorkspacesTab() {
                           <CreditCard className="w-3.5 h-3.5 text-muted-foreground" />{" "}
                           Manage Plan
                         </button>
+                        {ws.isTestWorkspace && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenSimulatorModal(ws)}
+                            className="flex items-center gap-1.5 px-4 py-2 bg-[#0066FF]/10 border border-[#0066FF]/25 hover:bg-[#0066FF]/15 text-[#0066FF] dark:text-[#60A5FA] text-xs font-bold rounded-xl shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+                            title="QA/Test Workspace Only — Simulate 7-Day Warning, 1-Day Warning, Expire Now, or Set Custom Expiry Date"
+                          >
+                            <FlaskConical className="w-3.5 h-3.5" />{" "}
+                            Test Lifecycle
+                          </button>
+                        )}
                         <button
                           onClick={() =>
                             setConfirmAction({
@@ -1460,6 +1615,236 @@ function WorkspacesTab() {
         </div>
       )}
 
+      {/* Subscription Lifecycle Simulator & Custom Expiry Modal */}
+      {simulatorWorkspace && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-card border border-border rounded-3xl shadow-2xl p-6 max-w-lg w-full animate-in zoom-in-95 duration-200 space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <FlaskConical className="w-4 h-4 text-[#0066FF]" />
+                  <h3 className="text-lg font-bold text-foreground">
+                    Subscription Lifecycle Simulator
+                  </h3>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Trigger live warnings, test immediate expiration, or set an
+                  exact expiry date for{" "}
+                  <strong className="text-foreground">
+                    {simulatorWorkspace.name}
+                  </strong>
+                  .
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSimulatorWorkspace(null)}
+                aria-label="Close lifecycle simulator"
+                className="p-1.5 rounded-xl hover:bg-muted text-muted-foreground transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Live Workspace Snapshot */}
+            <div className="p-3.5 rounded-2xl bg-muted/50 border border-border/70 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-muted-foreground">
+                  Current Tier:
+                </span>
+                <StatusBadge status={simulatorWorkspace.plan} />
+              </div>
+              <div className="font-semibold text-muted-foreground">
+                Expires:{" "}
+                <strong className="text-foreground">
+                  {simulatorWorkspace.subscriptionExpiresAt
+                    ? new Date(
+                      simulatorWorkspace.subscriptionExpiresAt,
+                    ).toLocaleString()
+                    : "None"}
+                </strong>
+              </div>
+            </div>
+
+            {/* Simulation Tier Selector + 3 One-Click Triggers */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                  1. One-Click Live Lifecycle Triggers (In-App + Email)
+                </label>
+                <select
+                  value={simPaidTier}
+                  onChange={(e) =>
+                    setSimPaidTier(e.target.value as "PRO" | "ENTERPRISE")
+                  }
+                  className="px-2.5 py-1 rounded-lg border border-border bg-card text-xs font-bold text-foreground cursor-pointer"
+                  title="Paid tier to simulate"
+                >
+                  <option value="PRO">Simulate as PRO</option>
+                  <option value="ENTERPRISE">Simulate as ENTERPRISE</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5">
+                <button
+                  type="button"
+                  disabled={simulateSubscriptionMutation.isPending}
+                  onClick={() =>
+                    simulateSubscriptionMutation.mutate({
+                      id: simulatorWorkspace.id,
+                      action: "WARN_7D",
+                      plan: simPaidTier,
+                    })
+                  }
+                  className="p-3.5 rounded-2xl border border-amber-300/70 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 hover:bg-amber-100/70 dark:hover:bg-amber-950/45 text-left transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-amber-900 dark:text-amber-200">
+                      Simulate 7-Day Warning ({simPaidTier})
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300">
+                      +5 Days
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 mt-1">
+                    Sets expiry to 5 days from now and sends the live
+                    &ldquo;Expiring Soon&rdquo; In-App notification + branded
+                    email.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={simulateSubscriptionMutation.isPending}
+                  onClick={() =>
+                    simulateSubscriptionMutation.mutate({
+                      id: simulatorWorkspace.id,
+                      action: "WARN_1D",
+                      plan: simPaidTier,
+                    })
+                  }
+                  className="p-3.5 rounded-2xl border border-amber-400/70 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/30 hover:bg-amber-100/80 dark:hover:bg-amber-950/50 text-left transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-amber-950 dark:text-amber-100">
+                      Simulate 1-Day Final Warning ({simPaidTier})
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-900 dark:text-amber-200">
+                      +6 Hours
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80 mt-1">
+                    Sets expiry to 6 hours from now and sends the live
+                    &ldquo;Expires Within 24 Hours&rdquo; In-App notification +
+                    branded email.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={simulateSubscriptionMutation.isPending}
+                  onClick={() =>
+                    simulateSubscriptionMutation.mutate({
+                      id: simulatorWorkspace.id,
+                      action: "EXPIRE_NOW",
+                      plan: simPaidTier,
+                    })
+                  }
+                  className="p-3.5 rounded-2xl border border-rose-300/70 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/25 hover:bg-rose-100/70 dark:hover:bg-rose-950/45 text-left transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-rose-800 dark:text-rose-300">
+                      Simulate Immediate Expiration ({simPaidTier} &rarr; FREE)
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300">
+                      Expire Now
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-rose-700/85 dark:text-rose-300/80 mt-1">
+                    Safely downgrades workspace to FREE (all properties &amp;
+                    tenants stay intact) and sends the live &ldquo;Subscription
+                    Expired&rdquo; In-App notification + email.
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {/* Custom Plan & Date Override / Restore */}
+            <div className="pt-4 border-t border-border/60 space-y-3">
+              <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
+                2. Set or Restore Custom Plan &amp; Expiry Date
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <span className="text-[10px] font-bold text-muted-foreground block mb-1">
+                    Plan Tier
+                  </span>
+                  <select
+                    value={customPlan}
+                    onChange={(e) =>
+                      setCustomPlan(
+                        e.target.value as "FREE" | "PRO" | "ENTERPRISE",
+                      )
+                    }
+                    className="w-full px-3 py-2 border border-border rounded-xl bg-card font-semibold text-xs text-foreground cursor-pointer"
+                  >
+                    <option value="FREE">Free Tier</option>
+                    <option value="PRO">Pro Tier</option>
+                    <option value="ENTERPRISE">Enterprise Tier</option>
+                  </select>
+                </div>
+                {customPlan !== "FREE" && (
+                  <div>
+                    <span className="text-[10px] font-bold text-muted-foreground block mb-1">
+                      Valid Until Date
+                    </span>
+                    <input
+                      type="date"
+                      value={customExpiryDate}
+                      onChange={(e) => setCustomExpiryDate(e.target.value)}
+                      className="w-full px-3 py-2 border border-border rounded-xl bg-card font-semibold text-xs text-foreground"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSimulatorWorkspace(null)}
+                  className="px-4 py-2 border border-border hover:bg-muted text-foreground rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    simulateSubscriptionMutation.isPending ||
+                    (customPlan !== "FREE" && !customExpiryDate)
+                  }
+                  onClick={() =>
+                    simulateSubscriptionMutation.mutate({
+                      id: simulatorWorkspace.id,
+                      action: "SET_CUSTOM",
+                      plan: customPlan,
+                      expiresAt:
+                        customPlan === "FREE"
+                          ? undefined
+                          : `${customExpiryDate}T23:59:59.000Z`,
+                    })
+                  }
+                  className="px-4 py-2 bg-[#0066FF] hover:bg-[#0052CC] text-white font-bold rounded-xl text-xs shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {simulateSubscriptionMutation.isPending
+                    ? "Applying..."
+                    : "Save Custom Plan & Date"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Plan Management Modal */}
       {upgradePlanWorkspace && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
@@ -1497,23 +1882,28 @@ function WorkspacesTab() {
                 </select>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                  Subscription Validity
-                </label>
-                <select
-                  value={selectedDuration}
-                  onChange={(e) => setSelectedDuration(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 border border-border rounded-xl bg-card font-semibold text-xs text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary cursor-pointer shadow-sm"
-                >
-                  <option value={1}>1 Month Extension</option>
-                  <option value={3}>3 Months Extension</option>
-                  <option value={6}>6 Months Extension</option>
-                  <option value={12}>12 Months (Recommended)</option>
-                  <option value={24}>24 Months Extension</option>
-                  <option value={36}>36 Months Extension</option>
-                </select>
-              </div>
+              {selectedPlan === "FREE" ? (
+                <div className="p-3.5 rounded-xl bg-muted/50 border border-border/70 text-xs text-muted-foreground font-medium">
+                  Free Tier has no expiration date — standard Free Plan quotas
+                  apply immediately.
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                    Billing Cycle &amp; Validity
+                  </label>
+                  <select
+                    value={selectedDuration}
+                    onChange={(e) => setSelectedDuration(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 border border-border rounded-xl bg-card font-semibold text-xs text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary cursor-pointer shadow-sm"
+                  >
+                    <option value={1}>Monthly Billing (1 Month)</option>
+                    <option value={12}>
+                      Yearly Billing (12 Months · Save 10%)
+                    </option>
+                  </select>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-border/50">
@@ -1528,7 +1918,8 @@ function WorkspacesTab() {
                   approveMutation.mutate({
                     id: upgradePlanWorkspace.id,
                     plan: selectedPlan,
-                    durationMonths: selectedDuration,
+                    durationMonths:
+                      selectedPlan === "FREE" ? undefined : selectedDuration,
                   })
                 }
                 disabled={approveMutation.isPending}
@@ -1662,7 +2053,7 @@ function ErrorsTab() {
                       className={cn(
                         "px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border",
                         levelColors[err.level] ||
-                          "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 border-zinc-200/80",
+                        "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 border-zinc-200/80",
                       )}
                     >
                       {err.level}
@@ -2293,6 +2684,8 @@ interface UpgradeRequestAudit {
   userId: string;
   proofUrl: string;
   requestedPlan: string;
+  billingCycle?: "MONTHLY" | "YEARLY" | string | null;
+  amount?: number | null;
   status: "PENDING" | "APPROVED" | "REJECTED";
   rejectionReason: string | null;
   createdAt: string;
@@ -2401,7 +2794,7 @@ function UpgradeRequestsTab() {
     setSelectedRequest(req);
     setActionType(type);
     if (type === "approve") {
-      setDurationMonths(12);
+      setDurationMonths(req.billingCycle === "MONTHLY" ? 1 : 12);
     } else {
       setRejectionReason("");
     }
@@ -2487,9 +2880,19 @@ function UpgradeRequestsTab() {
                         </div>
                       </td>
                       <td className="p-4.5 px-6">
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-primary/20 text-primary bg-primary/5 dark:bg-primary/25">
-                          {req.requestedPlan}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-primary/20 text-primary bg-primary/5 dark:bg-primary/25">
+                            {req.requestedPlan}
+                          </span>
+                          <span className="text-[11px] font-semibold text-muted-foreground">
+                            {req.billingCycle === "MONTHLY"
+                              ? "Monthly Billing"
+                              : "Yearly Billing"}
+                            {typeof req.amount === "number"
+                              ? ` · ₦${req.amount.toLocaleString("en-NG")}`
+                              : ""}
+                          </span>
+                        </div>
                       </td>
                       <td className="p-4.5 px-6">
                         <button
@@ -2632,26 +3035,31 @@ function UpgradeRequestsTab() {
                 to{" "}
                 <strong className="text-primary font-bold">
                   {selectedRequest.requestedPlan}
-                </strong>
-                .
+                </strong>{" "}
+                (
+                {selectedRequest.billingCycle === "MONTHLY"
+                  ? "Monthly Billing — 1 Month"
+                  : "Yearly Billing — 12 Months"}
+                {typeof selectedRequest.amount === "number"
+                  ? ` · ₦${selectedRequest.amount.toLocaleString("en-NG")}`
+                  : ""}
+                ).
               </p>
             </div>
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                Plan Validity Duration
+                Billing Cycle &amp; Validity
               </label>
               <select
                 value={durationMonths}
                 onChange={(e) => setDurationMonths(Number(e.target.value))}
                 className="w-full px-3.5 py-2.5 border border-border rounded-xl bg-card font-semibold text-xs text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary cursor-pointer shadow-sm"
               >
-                <option value={1}>1 Month Validity</option>
-                <option value={3}>3 Months Validity</option>
-                <option value={6}>6 Months Validity</option>
-                <option value={12}>12 Months (Recommended)</option>
-                <option value={24}>24 Months Validity</option>
-                <option value={36}>36 Months Validity</option>
+                <option value={1}>Monthly Billing (1 Month)</option>
+                <option value={12}>
+                  Yearly Billing (12 Months · Save 10%)
+                </option>
               </select>
             </div>
 
@@ -3936,10 +4344,10 @@ function LegalLeaseDetailsSummary({
   const formatLeaseDate = (iso?: string | null) =>
     iso
       ? new Date(iso).toLocaleDateString("en-GB", {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        })
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
       : "—";
 
   return (
@@ -4238,7 +4646,7 @@ function LegalLeaseRequestsTab() {
     onSuccess: (res: { notifiedCount?: number; totalFound?: number; message?: string }) => {
       toast.success(
         res.message ||
-          `Notified ${res.notifiedCount ?? 0} of ${res.totalFound ?? 0} incomplete profiles.`,
+        `Notified ${res.notifiedCount ?? 0} of ${res.totalFound ?? 0} incomplete profiles.`,
       );
     },
     onError: (err: Error) => {
@@ -4327,13 +4735,13 @@ function LegalLeaseRequestsTab() {
             }}
             className="px-3 py-2 text-xs font-bold rounded-xl border border-border bg-card text-foreground focus:outline-none focus:border-primary cursor-pointer"
           >
-          <option value="ALL">All Statuses</option>
-          <option value="PENDING">Pending Verification</option>
-          <option value="VERIFIED">Verified (Awaiting Draft)</option>
-          <option value="DELIVERED">Delivered</option>
-          <option value="REJECTED">Rejected</option>
-          <option value="CANCELLED">Cancelled</option>
-        </select>
+            <option value="ALL">All Statuses</option>
+            <option value="PENDING">Pending Verification</option>
+            <option value="VERIFIED">Verified (Awaiting Draft)</option>
+            <option value="DELIVERED">Delivered</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
         </div>
       </div>
 
@@ -4356,308 +4764,308 @@ function LegalLeaseRequestsTab() {
         <>
           {/* Requests Registry Table */}
           <div className="border border-border/80 rounded-3xl bg-card overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-border bg-muted/30">
-                <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground">
-                  Submitted
-                </th>
-                <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground">
-                  Workspace
-                </th>
-                <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground">
-                  Landlord
-                </th>
-                <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground">
-                  Tenant
-                </th>
-                <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground text-right">
-                  Fee
-                </th>
-                <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground">
-                  Status
-                </th>
-                <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground text-center">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {requests.map((req) => (
-                <tr
-                  key={req.id}
-                  className="hover:bg-muted/10 transition-colors"
-                >
-                  <td className="p-4 text-muted-foreground">
-                    {new Date(req.createdAt).toLocaleDateString()}
-                  </td>
-                  <td className="p-4">
-                    <div className="space-y-0.5">
-                      <span className="font-bold text-foreground block">
-                        {req.workspace?.name}
-                      </span>
-                      {req.lease?.property?.name && (
-                        <p className="text-[10px] text-muted-foreground">
-                          {req.lease.property.name}
-                          {req.lease.unit?.unitNumber
-                            ? ` • Unit ${req.lease.unit.unitNumber}`
-                            : ""}
-                          {` • ₦${req.lease.yearlyRent.toLocaleString()}/yr`}
-                        </p>
-                      )}
-                      <p className="text-[10px] text-muted-foreground">
-                        Term:{" "}
-                        {new Date(req.lease.startDate).toLocaleDateString(
-                          "en-GB",
-                          { day: "numeric", month: "short", year: "numeric" },
-                        )}{" "}
-                        →{" "}
-                        {req.lease.endDate
-                          ? new Date(req.lease.endDate).toLocaleDateString(
-                              "en-GB",
-                              { day: "numeric", month: "short", year: "numeric" },
-                            )
-                          : "Open-ended"}
-                      </p>
-                      {req.lease?.executedDocUrl && (
-        <div className="pt-2.5 border-t border-border/60 flex items-center justify-between gap-3 bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3">
-          <div>
-            <p className="text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300">
-              Final Executed Agreement (Signed by Landlord &amp; Tenant)
-            </p>
-            <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80">
-              Includes Landlord, Tenant, and Witness signatures.
-            </p>
-          </div>
-          <a
-            href={sanitizeUrl(req.lease.executedDocUrl)}
-            target="_blank"
-            rel="noopener noreferrer"
-            download
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0 transition-colors"
-          >
-            <ExternalLink className="w-3 h-3" />
-            Download Executed PDF
-          </a>
-        </div>
-      )}
-
-      {req.peculiarClauses && (
-                        <p
-                          className="text-[10px] text-amber-700 dark:text-amber-400 font-medium line-clamp-2"
-                          title={req.peculiarClauses}
-                        >
-                          Clauses: {req.peculiarClauses}
-                        </p>
-                      )}
-                    </div>
-                  </td>
-                  <td className="p-4">
-                    <div className="space-y-0.5">
-                      <p className="font-bold">{req.landlordName}</p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {req.landlordAddress}
-                        {req.landlordOccupation ? ` • ${req.landlordOccupation}` : ""}
-                      </p>
-                      {(req.managerAddress || req.managerOccupation || req.managerSignatureUrl) && (
-                        <div className="pt-1 mt-1 border-t border-border/50 space-y-0.5">
-                          <p className="text-[10px] font-semibold text-foreground/80">
-                            Witness:{" "}
-                            {req.lease?.managerSignature ||
-                              req.requestedBy?.name ||
-                              "Manager"}
-                            {req.managerOccupation ? ` (${req.managerOccupation})` : ""}
-                          </p>
-                          {req.managerAddress && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-border bg-muted/30">
+                    <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground">
+                      Submitted
+                    </th>
+                    <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground">
+                      Workspace
+                    </th>
+                    <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground">
+                      Landlord
+                    </th>
+                    <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground">
+                      Tenant
+                    </th>
+                    <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground text-right">
+                      Fee
+                    </th>
+                    <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground">
+                      Status
+                    </th>
+                    <th className="p-4 font-bold uppercase tracking-wider text-muted-foreground text-center">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {requests.map((req) => (
+                    <tr
+                      key={req.id}
+                      className="hover:bg-muted/10 transition-colors"
+                    >
+                      <td className="p-4 text-muted-foreground">
+                        {new Date(req.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="p-4">
+                        <div className="space-y-0.5">
+                          <span className="font-bold text-foreground block">
+                            {req.workspace?.name}
+                          </span>
+                          {req.lease?.property?.name && (
                             <p className="text-[10px] text-muted-foreground">
-                              {req.managerAddress}
+                              {req.lease.property.name}
+                              {req.lease.unit?.unitNumber
+                                ? ` • Unit ${req.lease.unit.unitNumber}`
+                                : ""}
+                              {` • ₦${req.lease.yearlyRent.toLocaleString()}/yr`}
                             </p>
                           )}
-                          {req.managerSignatureUrl && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPreviewDoc({
-                                  title: "Witness (Manager) Signature",
-                                  url: req.managerSignatureUrl!,
-                                })
-                              }
-                              className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                          <p className="text-[10px] text-muted-foreground">
+                            Term:{" "}
+                            {new Date(req.lease.startDate).toLocaleDateString(
+                              "en-GB",
+                              { day: "numeric", month: "short", year: "numeric" },
+                            )}{" "}
+                            →{" "}
+                            {req.lease.endDate
+                              ? new Date(req.lease.endDate).toLocaleDateString(
+                                "en-GB",
+                                { day: "numeric", month: "short", year: "numeric" },
+                              )
+                              : "Open-ended"}
+                          </p>
+                          {req.lease?.executedDocUrl && (
+                            <div className="pt-2.5 border-t border-border/60 flex items-center justify-between gap-3 bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3">
+                              <div>
+                                <p className="text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300">
+                                  Final Executed Agreement (Signed by Landlord &amp; Tenant)
+                                </p>
+                                <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80">
+                                  Includes Landlord, Tenant, and Witness signatures.
+                                </p>
+                              </div>
+                              <a
+                                href={sanitizeUrl(req.lease.executedDocUrl)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                download
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0 transition-colors"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                Download Executed PDF
+                              </a>
+                            </div>
+                          )}
+
+                          {req.peculiarClauses && (
+                            <p
+                              className="text-[10px] text-amber-700 dark:text-amber-400 font-medium line-clamp-2"
+                              title={req.peculiarClauses}
                             >
-                              View Witness Signature
-                            </button>
+                              Clauses: {req.peculiarClauses}
+                            </p>
                           )}
                         </div>
-                      )}
-                    </div>
-                  </td>
-                  <td className="p-4">
-                    <div className="space-y-0.5">
-                      <p className="font-bold">{req.tenantName}</p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {req.tenantAddress}
-                      </p>
-                    </div>
-                  </td>
-                  <td className="p-4 font-bold text-right">
-                    <div>
-                      ₦
-                      {req.feeAmount.toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                      })}
-                    </div>
-                    {req.paymentReference && (
-                      <p className="text-[10px] font-mono font-normal text-muted-foreground mt-0.5">
-                        Ref: {req.paymentReference}
-                      </p>
-                    )}
-                  </td>
-                  <td className="p-4">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={cn(
-                          "px-2 py-1 rounded-full text-[10px] font-bold",
-                          req.status === "PENDING"
-                            ? "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400"
-                            : req.status === "VERIFIED"
-                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400"
-                              : req.status === "DELIVERED"
-                                ? "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-400"
-                                : req.status === "CANCELLED"
-                                  ? "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-                                  : "bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-400",
-                        )}
-                      >
-                        {req.status}
-                      </span>
-                      {req.status === "REJECTED" && req.rejectionReason && (
-                        <div className="group relative">
-                          <Info className="w-3.5 h-3.5 text-rose-500 cursor-pointer" />
-                          <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block w-48 bg-zinc-900 text-white dark:bg-card dark:text-foreground text-[10px] p-2.5 rounded-xl shadow-xl border border-zinc-800 dark:border-border z-[100] text-left leading-relaxed font-semibold">
-                            Reason: {req.rejectionReason}
-                          </div>
+                      </td>
+                      <td className="p-4">
+                        <div className="space-y-0.5">
+                          <p className="font-bold">{req.landlordName}</p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {req.landlordAddress}
+                            {req.landlordOccupation ? ` • ${req.landlordOccupation}` : ""}
+                          </p>
+                          {(req.managerAddress || req.managerOccupation || req.managerSignatureUrl) && (
+                            <div className="pt-1 mt-1 border-t border-border/50 space-y-0.5">
+                              <p className="text-[10px] font-semibold text-foreground/80">
+                                Witness:{" "}
+                                {req.lease?.managerSignature ||
+                                  req.requestedBy?.name ||
+                                  "Manager"}
+                                {req.managerOccupation ? ` (${req.managerOccupation})` : ""}
+                              </p>
+                              {req.managerAddress && (
+                                <p className="text-[10px] text-muted-foreground">
+                                  {req.managerAddress}
+                                </p>
+                              )}
+                              {req.managerSignatureUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPreviewDoc({
+                                      title: "Witness (Manager) Signature",
+                                      url: req.managerSignatureUrl!,
+                                    })
+                                  }
+                                  className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                                >
+                                  View Witness Signature
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  </td>
-                  <td className="p-4 text-center">
-                    <div className="flex items-center justify-center gap-2">
-                      <button
-                        onClick={() => setDetailsRequest(req)}
-                        className="p-1.5 hover:bg-muted rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/20 transition-colors cursor-pointer"
-                        title="View Full Agreement Details"
-                      >
-                        <FileText className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() =>
-                          setPreviewDoc({
-                            title: "Proof of Payment",
-                            url: req.proofUrl,
-                          })
-                        }
-                        className="p-1.5 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                        title="View Payment Proof"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      {req.status === "PENDING" && (
-                        <>
-                          <button
-                            onClick={() => {
-                              setSelectedRequest(req);
-                              setActionType("verify");
-                            }}
-                            className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg text-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors cursor-pointer"
-                            title="Verify Payment"
+                      </td>
+                      <td className="p-4">
+                        <div className="space-y-0.5">
+                          <p className="font-bold">{req.tenantName}</p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {req.tenantAddress}
+                          </p>
+                        </div>
+                      </td>
+                      <td className="p-4 font-bold text-right">
+                        <div>
+                          ₦
+                          {req.feeAmount.toLocaleString(undefined, {
+                            minimumFractionDigits: 2,
+                          })}
+                        </div>
+                        {req.paymentReference && (
+                          <p className="text-[10px] font-mono font-normal text-muted-foreground mt-0.5">
+                            Ref: {req.paymentReference}
+                          </p>
+                        )}
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={cn(
+                              "px-2 py-1 rounded-full text-[10px] font-bold",
+                              req.status === "PENDING"
+                                ? "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400"
+                                : req.status === "VERIFIED"
+                                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400"
+                                  : req.status === "DELIVERED"
+                                    ? "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-400"
+                                    : req.status === "CANCELLED"
+                                      ? "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                                      : "bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-400",
+                            )}
                           >
-                            <CheckCircle2 className="w-4 h-4" />
+                            {req.status}
+                          </span>
+                          {req.status === "REJECTED" && req.rejectionReason && (
+                            <div className="group relative">
+                              <Info className="w-3.5 h-3.5 text-rose-500 cursor-pointer" />
+                              <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block w-48 bg-zinc-900 text-white dark:bg-card dark:text-foreground text-[10px] p-2.5 rounded-xl shadow-xl border border-zinc-800 dark:border-border z-[100] text-left leading-relaxed font-semibold">
+                                Reason: {req.rejectionReason}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td className="p-4 text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            onClick={() => setDetailsRequest(req)}
+                            className="p-1.5 hover:bg-muted rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/20 transition-colors cursor-pointer"
+                            title="View Full Agreement Details"
+                          >
+                            <FileText className="w-4 h-4" />
                           </button>
                           <button
-                            onClick={() => {
-                              setSelectedRequest(req);
-                              setActionType("reject");
-                            }}
-                            className="p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/20 rounded-lg text-rose-600 hover:text-rose-700 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                            title="Reject Request"
+                            onClick={() =>
+                              setPreviewDoc({
+                                title: "Proof of Payment",
+                                url: req.proofUrl,
+                              })
+                            }
+                            className="p-1.5 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                            title="View Payment Proof"
                           >
-                            <Ban className="w-4 h-4" />
+                            <Eye className="w-4 h-4" />
                           </button>
-                        </>
-                      )}
-                      {req.status === "VERIFIED" && (
-                        <button
-                          onClick={() => {
-                            setUploadTargetRequest(req);
-                            setDraftDocUrl("");
-                            setDraftFileName("");
-                          }}
-                          className="p-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-lg text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors cursor-pointer"
-                          title="Upload Drafted Legal Agreement"
-                        >
-                          <Upload className="w-4 h-4" />
-                        </button>
-                      )}
-                      {req.lease?.executedDocUrl && (
-                        <a
-                          href={sanitizeUrl(req.lease.executedDocUrl)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          download
-                          className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg text-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
-                          title="Download Final Executed Agreement (Signed by Landlord & Tenant)"
-                        >
-                          <ExternalLink className="w-4 h-4" />
-                        </a>
-                      )}
-                      {req.status === "DELIVERED" &&
-                        req.lease?.legalDocUrl &&
-                        !req.lease?.executedDocUrl && (
-                        <a
-                          href={sanitizeUrl(req.lease.legalDocUrl)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1.5 hover:bg-muted rounded-lg text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
-                          title="View Delivered Legal Agreement"
-                        >
-                          <ExternalLink className="w-4 h-4" />
-                        </a>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between text-xs pt-2">
-          <span className="text-muted-foreground font-medium">
-            Page {page} of {totalPages}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-3.5 py-2 rounded-xl border border-border bg-card font-bold hover:bg-muted disabled:opacity-40 cursor-pointer transition-colors"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="px-3.5 py-2 rounded-xl border border-border bg-card font-bold hover:bg-muted disabled:opacity-40 cursor-pointer transition-colors"
-            >
-              Next
-            </button>
+                          {req.status === "PENDING" && (
+                            <>
+                              <button
+                                onClick={() => {
+                                  setSelectedRequest(req);
+                                  setActionType("verify");
+                                }}
+                                className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg text-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                                title="Verify Payment"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setSelectedRequest(req);
+                                  setActionType("reject");
+                                }}
+                                className="p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/20 rounded-lg text-rose-600 hover:text-rose-700 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                                title="Reject Request"
+                              >
+                                <Ban className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
+                          {req.status === "VERIFIED" && (
+                            <button
+                              onClick={() => {
+                                setUploadTargetRequest(req);
+                                setDraftDocUrl("");
+                                setDraftFileName("");
+                              }}
+                              className="p-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-lg text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                              title="Upload Drafted Legal Agreement"
+                            >
+                              <Upload className="w-4 h-4" />
+                            </button>
+                          )}
+                          {req.lease?.executedDocUrl && (
+                            <a
+                              href={sanitizeUrl(req.lease.executedDocUrl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              download
+                              className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg text-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
+                              title="Download Final Executed Agreement (Signed by Landlord & Tenant)"
+                            >
+                              <ExternalLink className="w-4 h-4" />
+                            </a>
+                          )}
+                          {req.status === "DELIVERED" &&
+                            req.lease?.legalDocUrl &&
+                            !req.lease?.executedDocUrl && (
+                              <a
+                                href={sanitizeUrl(req.lease.legalDocUrl)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1.5 hover:bg-muted rounded-lg text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
+                                title="View Delivered Legal Agreement"
+                              >
+                                <ExternalLink className="w-4 h-4" />
+                              </a>
+                            )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between text-xs pt-2">
+              <span className="text-muted-foreground font-medium">
+                Page {page} of {totalPages}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3.5 py-2 rounded-xl border border-border bg-card font-bold hover:bg-muted disabled:opacity-40 cursor-pointer transition-colors"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-3.5 py-2 rounded-xl border border-border bg-card font-bold hover:bg-muted disabled:opacity-40 cursor-pointer transition-colors"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
 

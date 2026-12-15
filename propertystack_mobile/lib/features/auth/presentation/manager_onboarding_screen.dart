@@ -19,9 +19,6 @@ class _ManagerOnboardingScreenState
   final _addressController = TextEditingController();
   final _occupationController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _bankCodeController = TextEditingController();
-  final _accountNumberController = TextEditingController();
-  final _accountNameController = TextEditingController();
 
   bool _isSubmitting = false;
   String? _errorMessage;
@@ -32,9 +29,6 @@ class _ManagerOnboardingScreenState
     _addressController.dispose();
     _occupationController.dispose();
     _phoneController.dispose();
-    _bankCodeController.dispose();
-    _accountNumberController.dispose();
-    _accountNameController.dispose();
     super.dispose();
   }
 
@@ -53,9 +47,6 @@ class _ManagerOnboardingScreenState
         address: _addressController.text.trim(),
         occupation: _occupationController.text.trim(),
         phone: _phoneController.text.trim(),
-        bankCode: _bankCodeController.text.trim(),
-        accountNumber: _accountNumberController.text.trim(),
-        accountName: _accountNameController.text.trim(),
       );
 
       if (updatedUser != null && mounted) {
@@ -73,9 +64,8 @@ class _ManagerOnboardingScreenState
   }
 
   Future<void> _handleSignOut() async {
-    await ref.read(authRepositoryProvider).logout();
+    await ref.read(authStateProvider.notifier).logout();
     if (mounted) {
-      ref.read(authStateProvider.notifier).setUser(null);
       context.go('/login');
     }
   }
@@ -347,124 +337,6 @@ class _ManagerOnboardingScreenState
                         decoration: const InputDecoration(
                           hintText: 'e.g. +234 801 234 5678',
                           prefixIcon: Icon(Icons.phone_outlined, size: 20),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // Bank Payout Details Card (Optional)
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppTheme.borderColor),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981).withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.account_balance_rounded,
-                              color: Color(0xFF10B981),
-                              size: 22,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Rent Payout Account',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  'Where tenant payments are deposited (can be edited later)',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-
-                      Text(
-                        'Bank Name (Optional)',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: _bankCodeController,
-                        decoration: const InputDecoration(
-                          hintText: 'e.g. Access Bank, GTBank, Zenith',
-                          prefixIcon: Icon(Icons.account_balance_outlined, size: 20),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      Text(
-                        'Account Number (Optional)',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: _accountNumberController,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          hintText: '10-digit NUBAN account number',
-                          prefixIcon: Icon(Icons.credit_card_outlined, size: 20),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      Text(
-                        'Account Name (Optional)',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: _accountNameController,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          hintText: 'Name registered on bank account',
-                          prefixIcon: Icon(Icons.person_outline, size: 20),
                         ),
                       ),
                     ],

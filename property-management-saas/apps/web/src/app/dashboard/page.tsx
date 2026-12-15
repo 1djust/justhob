@@ -9,6 +9,7 @@ import { TenantsList } from "@/components/tenants/TenantsList";
 import { PaymentsList } from "@/components/payments/PaymentsList";
 import { MaintenanceList } from "@/components/maintenance/MaintenanceList";
 import { DashboardStats } from "@/components/dashboard/DashboardStats";
+import { SubscriptionExpiryBanner } from "@/components/dashboard/SubscriptionExpiryBanner";
 import { OverdueTenantsWidget } from "@/components/dashboard/OverdueTenantsWidget";
 import { WorkspaceSettings } from "@/components/settings/WorkspaceSettings";
 import { OwnerManagement } from "@/components/owners/OwnerManagement";
@@ -24,11 +25,17 @@ import { resolveBankName } from "@/lib/nigerian-banks";
 import { BankChangeRequestBanner } from "@/components/payments/BankChangeRequestBanner";
 import { ManagerOnboardingWizard } from "@/components/onboarding/ManagerOnboardingWizard";
 import { isMobileOnboardingSource } from "@/lib/register-draft-store";
+import {
+  useRealtime,
+  REALTIME_DOM_EVENT,
+  type RealtimeDomEventDetail,
+} from "@/components/providers/RealtimeProvider";
 
 interface Workspace {
   id: string;
   name: string;
   plan: string;
+  subscriptionExpiresAt?: string | null;
   bankCode?: string | null;
   accountNumber?: string | null;
   accountName?: string | null;
@@ -85,7 +92,7 @@ export default function DashboardPage() {
   const [activeView, setActiveView] =
     React.useState<DashboardView>("dashboard");
   const [settingsInitialTab, setSettingsInitialTab] = React.useState<
-    "general" | "payout" | "billing"
+    "general" | "profile" | "security" | "billing"
   >("general");
   const [copiedDashboardAccount, setCopiedDashboardAccount] =
     React.useState(false);
@@ -95,11 +102,7 @@ export default function DashboardPage() {
     () => false,
   );
   const router = useRouter();
-
-  const openPayoutSettings = React.useCallback(() => {
-    setSettingsInitialTab("payout");
-    setActiveView("settings");
-  }, []);
+  const { joinWorkspace, isConnected } = useRealtime();
 
   const refreshUser = React.useCallback(async () => {
     try {
@@ -183,21 +186,80 @@ export default function DashboardPage() {
       });
   }, [router]);
 
+  const reloadWorkspaceEntities = React.useCallback(
+    (wsId: string, scope: "all" | "properties" | "leases" = "all") => {
+      if (scope === "all" || scope === "properties") {
+        apiFetch(`${API_BASE_URL}/api/workspaces/${wsId}/properties`)
+          .then((data) => setProperties(data.properties || []))
+          .catch((e) => console.error("Failed to preload properties:", e));
+      }
+      if (scope === "all" || scope === "leases") {
+        apiFetch(`${API_BASE_URL}/api/workspaces/${wsId}/leases`)
+          .then((data) => setLeases(data.leases || []))
+          .catch((e) => console.error("Failed to preload leases:", e));
+      }
+    },
+    [],
+  );
+
   React.useEffect(() => {
     if (selectedWorkspaceId) {
-      // Preload properties
-      apiFetch(
-        `${API_BASE_URL}/api/workspaces/${selectedWorkspaceId}/properties`,
-      )
-        .then((data) => setProperties(data.properties || []))
-        .catch((e) => console.error("Failed to preload properties:", e));
-
-      // Preload leases
-      apiFetch(`${API_BASE_URL}/api/workspaces/${selectedWorkspaceId}/leases`)
-        .then((data) => setLeases(data.leases || []))
-        .catch((e) => console.error("Failed to preload leases:", e));
+      joinWorkspace(selectedWorkspaceId);
+      reloadWorkspaceEntities(selectedWorkspaceId, "all");
     }
-  }, [selectedWorkspaceId]);
+  }, [selectedWorkspaceId, isConnected, joinWorkspace, reloadWorkspaceEntities]);
+
+  React.useEffect(() => {
+    const handleRealtimeEvent = (evt: Event) => {
+      const detail = (evt as CustomEvent<RealtimeDomEventDetail>).detail;
+      if (!detail) return;
+
+      const notifType = String(detail.data?.type ?? "");
+      const isPlanOrAccountEvent =
+        detail.type === "WORKSPACE_UPDATED" ||
+        detail.type === "UPGRADE_REQUEST_UPDATED" ||
+        detail.type === "OWNER_UPDATED" ||
+        detail.type === "BANK_CHANGE_RESOLVED" ||
+        detail.type === "RECONNECTED" ||
+        detail.type === "TAB_VISIBLE" ||
+        (detail.type === "NOTIFICATION_CREATED" &&
+          (notifType.startsWith("UPGRADE_") ||
+            notifType.startsWith("SUBSCRIPTION_")));
+
+      if (isPlanOrAccountEvent) {
+        void refreshUser();
+      }
+
+      if (!selectedWorkspaceId) return;
+
+      if (
+        detail.type === "PROPERTY_CREATED" ||
+        detail.type === "PROPERTY_UPDATED" ||
+        detail.type === "PROPERTY_DELETED" ||
+        detail.type === "RECONNECTED" ||
+        detail.type === "TAB_VISIBLE"
+      ) {
+        reloadWorkspaceEntities(selectedWorkspaceId, "properties");
+      }
+
+      if (
+        detail.type === "LEASE_UPDATED" ||
+        detail.type === "LEASE_RENEWED" ||
+        detail.type === "LEASE_RENEWAL_REJECTED" ||
+        detail.type === "TENANT_CREATED" ||
+        detail.type === "TENANT_DELETED" ||
+        detail.type === "RECONNECTED" ||
+        detail.type === "TAB_VISIBLE"
+      ) {
+        reloadWorkspaceEntities(selectedWorkspaceId, "leases");
+      }
+    };
+
+    window.addEventListener(REALTIME_DOM_EVENT, handleRealtimeEvent);
+    return () => {
+      window.removeEventListener(REALTIME_DOM_EVENT, handleRealtimeEvent);
+    };
+  }, [selectedWorkspaceId, refreshUser, reloadWorkspaceEntities]);
 
   const handleLogout = async () => {
     await apiFetch(`${API_BASE_URL}/api/auth/logout`, { method: "POST" });
@@ -254,7 +316,7 @@ export default function DashboardPage() {
           activeMember?.bankCode &&
           activeMember?.accountNumber
             ? activeMember
-            : activeWorkspace;
+            : null;
 
         return (
           <div className="space-y-8 animate-in fade-in slide-in-from-bottom-6 duration-700">
@@ -263,6 +325,20 @@ export default function DashboardPage() {
                 Dashboard
               </h2>
             </div>
+
+            {canManageBilling && (
+              <SubscriptionExpiryBanner
+                workspaceId={selectedWorkspaceId}
+                workspaceName={activeWorkspace?.name}
+                plan={activeWorkspace?.plan}
+                subscriptionExpiresAt={activeWorkspace?.subscriptionExpiresAt}
+                canManageBilling={canManageBilling}
+                onOpenBilling={() => {
+                  setSettingsInitialTab("billing");
+                  setActiveView("settings");
+                }}
+              />
+            )}
 
             <DashboardStats
               workspaceId={selectedWorkspaceId}
@@ -494,9 +570,6 @@ export default function DashboardPage() {
               )?.workspace?.plan
             }
             canManageBilling={canManageBilling}
-            onConfigureBank={
-              activeRole === "PROPERTY_MANAGER" ? openPayoutSettings : undefined
-            }
             onManageOwners={
               activeRole === "PROPERTY_MANAGER"
                 ? () => setActiveView("owners")
@@ -523,6 +596,13 @@ export default function DashboardPage() {
             key={`${selectedWorkspaceId}-${settingsInitialTab}`}
             workspaceId={selectedWorkspaceId}
             initialTab={settingsInitialTab}
+            expectedPlan={
+              user?.workspaces?.find(
+                (w) => w?.workspace?.id === selectedWorkspaceId,
+              )?.workspace?.plan
+            }
+            user={user}
+            onUserUpdated={refreshUser}
           />
         ) : null;
       case "admin-overview":
@@ -574,6 +654,11 @@ export default function DashboardPage() {
             }
             setActiveView(view);
           }}
+          onOpenBilling={() => {
+            setSettingsInitialTab("billing");
+            setActiveView("settings");
+          }}
+          onSubscriptionEvent={refreshUser}
           isPropertyManager={isPropertyManager}
           userEmail={user?.email}
           plan={

@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ShieldCheck, Lock, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { apiFetch, API_BASE_URL } from "@/lib/api";
+import { apiFetch, ApiError, API_BASE_URL, type ApiOptions } from "@/lib/api";
 
 export function AdminLoginForm() {
   const [email, setEmail] = React.useState("");
@@ -23,15 +23,20 @@ export function AdminLoginForm() {
   // Retry wrapper for cold-start resilience
   const fetchWithRetry = async (
     url: string,
-    options: RequestInit,
+    options: ApiOptions,
     maxRetries = 2,
   ): Promise<ReturnType<typeof apiFetch>> => {
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
-        return await apiFetch(url, options);
+        return await apiFetch(url, {
+          ...options,
+          silent: attempt < maxRetries ? true : options.silent,
+        });
       } catch (err: unknown) {
         const isNetworkError =
-          err instanceof TypeError && err.message === "Failed to fetch";
+          (err instanceof ApiError && err.code === "NETWORK_UNREACHABLE") ||
+          (err instanceof TypeError &&
+            err.message.toLowerCase().includes("fetch"));
         const isLastAttempt = attempt === maxRetries;
 
         if (!isNetworkError || isLastAttempt) throw err;
@@ -49,7 +54,8 @@ export function AdminLoginForm() {
             signal: AbortSignal.timeout(55_000),
           });
         } catch {
-          // Health ping failed too, but the server may still be starting
+          // Wait briefly before next retry when local/remote listener is restarting
+          await new Promise((resolve) => setTimeout(resolve, 1500));
         }
       }
     }
@@ -148,7 +154,7 @@ export function AdminLoginForm() {
       }
     } catch (err: unknown) {
       const errorObj = err as Error;
-      console.error("Admin login error:", errorObj);
+      console.warn("Admin login failed:", errorObj.message);
       setError(errorObj.message || "An unexpected error occurred");
 
       // If verification failed in step 2 or 3, sign out and reset

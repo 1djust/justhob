@@ -58,6 +58,8 @@ type DashboardView =
 interface SidebarProps {
   activeView: string;
   onViewChange: (view: DashboardView) => void;
+  onOpenBilling?: () => void;
+  onSubscriptionEvent?: () => void;
   isPropertyManager: boolean;
   userEmail?: string;
   plan?: string;
@@ -79,6 +81,8 @@ interface Notification {
 export function Sidebar({
   activeView,
   onViewChange,
+  onOpenBilling,
+  onSubscriptionEvent,
   isPropertyManager,
   userEmail,
   plan,
@@ -135,6 +139,17 @@ export function Sidebar({
         });
       };
 
+      const handleNotificationCreated = (payload?: { type?: string }) => {
+        handleRealtimeNotif();
+        const notifType = payload?.type ?? "";
+        if (
+          notifType.startsWith("UPGRADE_") ||
+          notifType.startsWith("SUBSCRIPTION_")
+        ) {
+          onSubscriptionEvent?.();
+        }
+      };
+
       socket.on("PAYMENT_SUBMITTED", handleRealtimeNotif);
       socket.on("PAYMENT_UPDATED", handleRealtimeNotif);
       socket.on("MAINTENANCE_CREATED", handleRealtimeNotif);
@@ -142,7 +157,7 @@ export function Sidebar({
       socket.on("PROPERTY_DELETED", handleRealtimeNotif);
       socket.on("TENANT_CREATED", handleRealtimeNotif);
       socket.on("TENANT_DELETED", handleRealtimeNotif);
-      socket.on("NOTIFICATION_CREATED", handleRealtimeNotif);
+      socket.on("NOTIFICATION_CREATED", handleNotificationCreated);
       socket.on("TENANT_OVERDUE", handleRealtimeNotif);
       socket.on("BANK_CHANGE_REQUESTED", handleRealtimeNotif);
       socket.on("BANK_CHANGE_RESOLVED", handleRealtimeNotif);
@@ -155,13 +170,13 @@ export function Sidebar({
         socket.off("PROPERTY_DELETED", handleRealtimeNotif);
         socket.off("TENANT_CREATED", handleRealtimeNotif);
         socket.off("TENANT_DELETED", handleRealtimeNotif);
-        socket.off("NOTIFICATION_CREATED", handleRealtimeNotif);
+        socket.off("NOTIFICATION_CREATED", handleNotificationCreated);
         socket.off("TENANT_OVERDUE", handleRealtimeNotif);
         socket.off("BANK_CHANGE_REQUESTED", handleRealtimeNotif);
         socket.off("BANK_CHANGE_RESOLVED", handleRealtimeNotif);
       };
     }
-  }, [socket, queryClient, workspaceId]);
+  }, [socket, queryClient, workspaceId, onSubscriptionEvent]);
 
   React.useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -235,14 +250,19 @@ export function Sidebar({
       case "MAINTENANCE_CREATED":
         return <Wrench className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "TENANT_LEASE_EXPIRING":
+      case "SUBSCRIPTION_EXPIRING_7D":
+      case "SUBSCRIPTION_EXPIRING_1D":
         return <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "PAYMENT_OVERDUE":
+      case "SUBSCRIPTION_EXPIRED":
         return <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
       case "BANK_CHANGE_REQUEST":
         return <FileCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "BANK_CHANGE_APPROVED":
+      case "UPGRADE_APPROVED":
         return <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case "BANK_CHANGE_REJECTED":
+      case "UPGRADE_REJECTED":
         return <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
       default:
         return <Bell className="w-4 h-4 text-slate-500 dark:text-slate-400" />;
@@ -663,17 +683,17 @@ export function Sidebar({
               {(selectedNotification.type === "PAYMENT_SUBMITTED" ||
                 selectedNotification.type === "PAYMENT_APPROVED" ||
                 selectedNotification.type === "PAYMENT_REJECTED") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onViewChange("payments");
-                    setSelectedNotification(null);
-                  }}
-                  className="h-9 px-3.5 rounded-lg bg-[#0A192F] hover:bg-[#112240] dark:bg-[#0066FF] dark:hover:bg-[#1A75FF] text-white font-medium text-sm transition-colors cursor-pointer"
-                >
-                  Go to Payments
-                </button>
-              )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onViewChange("payments");
+                      setSelectedNotification(null);
+                    }}
+                    className="h-9 px-3.5 rounded-lg bg-[#0A192F] hover:bg-[#112240] dark:bg-[#0066FF] dark:hover:bg-[#1A75FF] text-white font-medium text-sm transition-colors cursor-pointer"
+                  >
+                    Go to Payments
+                  </button>
+                )}
               {selectedNotification.type === "MAINTENANCE_CREATED" && (
                 <button
                   type="button"
@@ -686,6 +706,26 @@ export function Sidebar({
                   View Maintenance
                 </button>
               )}
+              {(selectedNotification.type === "UPGRADE_REJECTED" ||
+                selectedNotification.type === "UPGRADE_APPROVED" ||
+                selectedNotification.type === "SUBSCRIPTION_EXPIRING_7D" ||
+                selectedNotification.type === "SUBSCRIPTION_EXPIRING_1D" ||
+                selectedNotification.type === "SUBSCRIPTION_EXPIRED") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenBilling) {
+                        onOpenBilling();
+                      } else {
+                        onViewChange("settings");
+                      }
+                      setSelectedNotification(null);
+                    }}
+                    className="h-9 px-3.5 rounded-lg bg-[#0A192F] hover:bg-[#112240] dark:bg-[#0066FF] dark:hover:bg-[#1A75FF] text-white font-medium text-sm transition-colors cursor-pointer"
+                  >
+                    View Billing & Subscriptions
+                  </button>
+                )}
             </div>
           </div>
         </div>

@@ -27,6 +27,12 @@ class LifecycleService extends WidgetsBindingObserver {
   /// When active, temporary OS backgrounding (paused state) will not trigger auto-logout.
   static bool _isSystemPickerActive = false;
 
+  /// True only while [LifecycleService] is locking the session due to background timeout
+  /// (so quick-unlock PIN stays active, unlike an explicit manual Log Out).
+  static bool _isBackgroundAutoLockActive = false;
+
+  static bool get isBackgroundAutoLockActive => _isBackgroundAutoLockActive;
+
   static bool get isSystemPickerActive => _isSystemPickerActive;
 
   static void setSystemPickerActive(bool active) {
@@ -99,15 +105,18 @@ class LifecycleService extends WidgetsBindingObserver {
   }
 
   Future<void> _performAutoLogout() async {
+    _isBackgroundAutoLockActive = true;
     try {
       // Reset biometric session & login auto prompt so user is cleanly prompted on return
       BiometricService.resetSession();
       LoginScreen.resetAutoPrompt();
 
-      // Invalidate session locally and on the server
+      // Invalidate session locally and on the server while keeping quick-unlock PIN active
       await _ref.read(authStateProvider.notifier).logout();
     } catch (e) {
       debugPrint('[LifecycleService] Error during auto-logout: $e');
+    } finally {
+      _isBackgroundAutoLockActive = false;
     }
   }
 }

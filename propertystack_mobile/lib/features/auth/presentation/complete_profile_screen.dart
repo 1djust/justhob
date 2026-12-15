@@ -85,9 +85,8 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
             onPressed: _isSubmitting
                 ? null
                 : () async {
-                    await ref.read(authRepositoryProvider).logout();
+                    await ref.read(authStateProvider.notifier).logout();
                     if (context.mounted) {
-                      ref.read(authStateProvider.notifier).setUser(null);
                       context.go('/login');
                     }
                   },

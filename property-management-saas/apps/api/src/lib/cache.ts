@@ -67,6 +67,28 @@ export const CACHE_TTL = 120 * 1000; // 2 minutes
 export const clearWorkspaceCache = (workspaceId: string) => {
   console.log(`[CACHE] Invalidating cache for workspace: ${workspaceId}`);
 
+  // Me Cache Invalidation for any user belonging to this workspace
+  for (const [key, entry] of meCache.entries()) {
+    const userWorkspaces = (
+      entry.response as {
+        user?: {
+          workspaces?: Array<{
+            workspaceId?: string;
+            workspace?: { id?: string };
+          }>;
+        };
+      }
+    )?.user?.workspaces;
+    if (
+      Array.isArray(userWorkspaces) &&
+      userWorkspaces.some(
+        (m) => m.workspaceId === workspaceId || m.workspace?.id === workspaceId,
+      )
+    ) {
+      meCache.delete(key);
+    }
+  }
+
   // Stats Cache Invalidation
   for (const key of statsCache.keys()) {
     if (key.includes(workspaceId)) statsCache.delete(key);

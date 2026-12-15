@@ -26,20 +26,30 @@ const start = async () => {
       }
 
       if (ips && ips.length > 0) {
-        const isPoolerPort = process.env.DATABASE_URL?.includes(":6543");
-        // DATABASE_URL uses port 6543 (pooler) which listens on 51.21.18.29, or port 5432 (direct) which listens on 51.21.189.77
-        const dbIp = isPoolerPort
-          ? (ips.includes("51.21.18.29") ? "51.21.18.29" : ips[0])
-          : (ips.includes("51.21.189.77") ? "51.21.189.77" : ips[0]);
-        // DIRECT_URL uses port 5432 (direct) which listens on 51.21.189.77
-        const directIp = ips.includes("51.21.189.77") ? "51.21.189.77" : ips[0];
+        const preferredIp = ips.includes("51.21.189.77") ? "51.21.189.77" : ips[0];
 
-        console.log(`[DNS] Success: mapped DATABASE_URL to ${dbIp}, DIRECT_URL to ${directIp}`);
+        console.log(`[DNS] Success: mapped DATABASE_URL and DIRECT_URL to ${preferredIp}`);
         if (process.env.DATABASE_URL) {
-          process.env.DATABASE_URL = process.env.DATABASE_URL.replace(host, dbIp);
+          try {
+            const parsedDbUrl = new URL(
+              process.env.DATABASE_URL.replace(host, preferredIp),
+            );
+            if (!parsedDbUrl.searchParams.has("connect_timeout")) {
+              parsedDbUrl.searchParams.set("connect_timeout", "30");
+            }
+            if (!parsedDbUrl.searchParams.has("pool_timeout")) {
+              parsedDbUrl.searchParams.set("pool_timeout", "30");
+            }
+            process.env.DATABASE_URL = parsedDbUrl.toString();
+          } catch {
+            process.env.DATABASE_URL = process.env.DATABASE_URL.replace(
+              host,
+              preferredIp,
+            );
+          }
         }
         if (process.env.DIRECT_URL) {
-          process.env.DIRECT_URL = process.env.DIRECT_URL.replace(host, directIp);
+          process.env.DIRECT_URL = process.env.DIRECT_URL.replace(host, preferredIp);
         }
       }
     } else {
@@ -59,21 +69,6 @@ const start = async () => {
   const { prisma, Prisma } = await import("./lib/database");
 
   try {
-    // Warm up the database connection pool on startup
-    console.log("Initializing database connection pool...");
-    const startDb = Date.now();
-    await prisma.$connect();
-    console.log(`Database connection pool warmed in ${Date.now() - startDb}ms`);
-
-    // Keep-alive ping to prevent the PgBouncer/Supabase pooled connections from closing
-    setInterval(async () => {
-      try {
-        await prisma.$queryRaw(Prisma.sql`SELECT 1`);
-      } catch (err) {
-        console.error("Database connection keep-alive ping failed:", err);
-      }
-    }, 50 * 1000).unref();
-
     const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 3001;
     const host = process.env.HOST || "0.0.0.0";
     await app.listen({ port, host });
@@ -82,6 +77,40 @@ const start = async () => {
     app.log.error(err);
     process.exit(1);
   }
+
+  // Warm up the database connection pool with bounded retries so transient WAN jitter never kills the HTTP listener
+  console.log("Initializing database connection pool...");
+  const startDb = Date.now();
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await prisma.$connect();
+      console.log(
+        `Database connection pool warmed in ${Date.now() - startDb}ms (attempt ${attempt})`,
+      );
+      break;
+    } catch (dbErr) {
+      console.warn(
+        `[DB] Pool warm-up attempt ${attempt}/3 failed:`,
+        dbErr instanceof Error ? dbErr.message : dbErr,
+      );
+      if (attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      } else {
+        console.warn(
+          "[DB] Proceeding with lazy reconnection; keep-alive loop will establish pool when reachable.",
+        );
+      }
+    }
+  }
+
+  // Keep-alive ping to prevent the PgBouncer/Supabase pooled connections from closing
+  setInterval(async () => {
+    try {
+      await prisma.$queryRaw(Prisma.sql`SELECT 1`);
+    } catch (err) {
+      console.error("Database connection keep-alive ping failed:", err);
+    }
+  }, 50 * 1000).unref();
 };
 
 start();

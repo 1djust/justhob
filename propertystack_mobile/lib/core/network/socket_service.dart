@@ -100,6 +100,16 @@ class SocketService {
       _eventController.add({'type': 'NOTIFICATION_CREATED', 'data': data});
     });
 
+    _socket?.on('WORKSPACE_UPDATED', (data) {
+      debugPrint('[Socket] Event: WORKSPACE_UPDATED');
+      _eventController.add({'type': 'WORKSPACE_UPDATED', 'data': data});
+    });
+
+    _socket?.on('UPGRADE_REQUEST_UPDATED', (data) {
+      debugPrint('[Socket] Event: UPGRADE_REQUEST_UPDATED');
+      _eventController.add({'type': 'UPGRADE_REQUEST_UPDATED', 'data': data});
+    });
+
     _socket?.on('maintenance-message', (data) {
       debugPrint('[Socket] Event: maintenance-message');
       _eventController.add({'type': 'maintenance-message', 'data': data});

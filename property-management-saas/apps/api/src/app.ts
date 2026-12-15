@@ -38,6 +38,7 @@ import { setupLeaseExpiryReminder } from "./cron/lease-expiry-reminder";
 import { setupIntegrityChecker } from "./cron/integrity-checker";
 import { setupDataRetention } from "./cron/data-retention";
 import { setupRegistrationReminder } from "./cron/registration-reminder";
+import { setupSubscriptionExpiryChecker } from "./cron/subscription-expiry-checker";
 
 interface FastifyErrorWithMeta extends Error {
   statusCode?: number;
@@ -187,6 +188,7 @@ export function buildApp() {
   setupRegistrationReminder(
     fastify as unknown as Parameters<typeof setupRegistrationReminder>[0],
   );
+  setupSubscriptionExpiryChecker(fastify);
 
   // Global Security & Cache-Control Hook
   fastify.addHook("onSend", async (request, reply, payload) => {

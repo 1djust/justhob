@@ -4,7 +4,10 @@ import 'core/network/api_client.dart';
 import 'core/network/socket_service.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_mode_provider.dart';
 import 'core/services/lifecycle_service.dart';
+import 'core/services/quick_unlock_service.dart';
+import 'features/auth/presentation/auth_notifier.dart';
 import 'features/home/presentation/notifications_notifier.dart';
 
 void main() async {
@@ -54,6 +57,8 @@ void main() async {
 
   // Initialize nested dependencies
   await ApiClient().init();
+  await ThemeModeService().init();
+  await QuickUnlockService().init();
   await SocketService().init();
 
   runApp(
@@ -73,6 +78,7 @@ class MainApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    final themeMode = ref.watch(themeModeProvider);
 
     // Initialize lifecycle observer for security (logout on background)
     ref.watch(lifecycleServiceProvider);
@@ -87,6 +93,19 @@ class MainApp extends ConsumerWidget {
         if (type == 'NOTIFICATION_CREATED' || type == 'LEASE_RENEWAL_OFFER') {
           ref.read(notificationsProvider.notifier).fetchNotifications();
         }
+        if (type == 'WORKSPACE_UPDATED' || type == 'UPGRADE_REQUEST_UPDATED') {
+          ref.read(authStateProvider.notifier).refreshUserSilently();
+        }
+        if (type == 'NOTIFICATION_CREATED') {
+          final payload = next.value!['data'];
+          final notifType = payload is Map
+              ? (payload['type']?.toString() ?? '')
+              : '';
+          if (notifType.startsWith('UPGRADE_') ||
+              notifType.startsWith('SUBSCRIPTION_')) {
+            ref.read(authStateProvider.notifier).refreshUserSilently();
+          }
+        }
       }
     });
 
@@ -95,7 +114,7 @@ class MainApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       routerConfig: router,
     );
   }

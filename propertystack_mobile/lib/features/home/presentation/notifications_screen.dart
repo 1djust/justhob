@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'notifications_notifier.dart';
 import '../../../shared/domain/notification.dart';
+import '../../auth/presentation/auth_notifier.dart';
+import '../../profile/presentation/billing_subscription_screen.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
@@ -222,11 +224,39 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ref.read(notificationsProvider.notifier).markAsRead(item.id);
     }
     final type = item.type.toUpperCase();
-    if (type.contains('PAYMENT') || type.contains('OVERDUE') || type.contains('RENT')) {
+    if (type.contains('UPGRADE') || type.contains('SUBSCRIPTION')) {
+      final user = ref.read(authStateProvider).valueOrNull;
+      final activeMember = user?.workspaces
+              .where((m) => m.workspaceId == user.workspaceId)
+              .firstOrNull ??
+          user?.workspaces
+              .where((m) => m.role == 'PROPERTY_MANAGER')
+              .firstOrNull ??
+          user?.workspaces.firstOrNull;
+      final wsId = activeMember?.workspaceId ?? user?.workspaceId;
+      final wsName = activeMember?.workspace.name ?? 'Workspace';
+      if (wsId != null && wsId.isNotEmpty) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => BillingSubscriptionScreen(
+              workspaceId: wsId,
+              initialWorkspaceName: wsName,
+            ),
+          ),
+        );
+      }
+    } else if (type.contains('PAYMENT') ||
+        type.contains('OVERDUE') ||
+        type.contains('RENT')) {
       context.push('/landlord/payments');
-    } else if (type.contains('MAINTENANCE') || type.contains('PLUMBING') || type.contains('REPAIR')) {
+    } else if (type.contains('MAINTENANCE') ||
+        type.contains('PLUMBING') ||
+        type.contains('REPAIR')) {
       context.push('/maintenance');
-    } else if (type.contains('TENANT') || type.contains('LEASE') || type.contains('APPLICATION')) {
+    } else if (type.contains('TENANT') ||
+        type.contains('LEASE') ||
+        type.contains('APPLICATION')) {
       context.push('/landlord/tenants');
     }
   }
@@ -375,13 +405,18 @@ class _NotificationCard extends StatelessWidget {
     switch (type.toUpperCase()) {
       case 'PAYMENT_RECEIVED':
       case 'PAYMENT_APPROVED':
+      case 'UPGRADE_APPROVED':
         return _NotifConfig(
           bgColor: const Color(0xFFDCFCE7),
           iconColor: const Color(0xFF16A34A),
-          icon: Icons.payments_rounded,
+          icon: type.toUpperCase() == 'UPGRADE_APPROVED'
+              ? Icons.workspace_premium_rounded
+              : Icons.payments_rounded,
         );
       case 'RENT_OVERDUE':
       case 'OVERDUE':
+      case 'UPGRADE_REJECTED':
+      case 'SUBSCRIPTION_EXPIRED':
         return _NotifConfig(
           bgColor: const Color(0xFFFEE2E2),
           iconColor: const Color(0xFFDC2626),
@@ -389,6 +424,8 @@ class _NotificationCard extends StatelessWidget {
         );
       case 'LEASE_EXPIRING':
       case 'LEASE_EXPIRING_SOON':
+      case 'SUBSCRIPTION_EXPIRING_7D':
+      case 'SUBSCRIPTION_EXPIRING_1D':
         return _NotifConfig(
           bgColor: const Color(0xFFFEF3C7),
           iconColor: const Color(0xFFD97706),

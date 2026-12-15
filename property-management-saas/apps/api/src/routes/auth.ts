@@ -6,7 +6,6 @@ import { AppError, UnauthorizedError } from "../lib/errors";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import {
-  clearWorkspaceCache,
   getMeCache,
   setBoundedMeCache,
   deleteMeCache,
@@ -14,6 +13,10 @@ import {
 import { invalidateAuthCacheForToken } from "../lib/middleware";
 import { SecurityService } from "../services/security";
 import { WelcomeService } from "../services/welcome-service";
+import {
+  resolveEffectiveWorkspacePlan,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 import { checkNameSimilarity, checkEmailSimilarity } from "../lib/string-similarity";
 import {
   SESSION_COOKIE_NAME,
@@ -50,7 +53,9 @@ const ResendOtpBody = Type.Object({
   type: Type.Optional(Type.String()),
 });
 const UpdateProfileBody = Type.Object({
-  name: Type.Optional(Type.String()),
+  name: Type.Optional(Type.String({ maxLength: 120 })),
+  address: Type.Optional(Type.String({ maxLength: 240 })),
+  occupation: Type.Optional(Type.String({ maxLength: 120 })),
   bankCode: Type.Optional(Type.String()),
   accountNumber: Type.Optional(Type.String()),
   accountName: Type.Optional(Type.String()),
@@ -89,32 +94,61 @@ function getPrimaryWorkspace(workspaces?: any[]): any {
 }
 
 function extractBankDetails(primaryWS: any) {
-  if (!primaryWS) {
-    return { bankCode: null, accountNumber: null, accountName: null };
-  }
-  if (primaryWS.role === "LANDLORD") {
-    const hasLandlordBank = Boolean(primaryWS.bankCode && primaryWS.accountNumber);
+  if (
+    primaryWS?.role === "LANDLORD" &&
+    Boolean(primaryWS.bankCode && primaryWS.accountNumber)
+  ) {
     return {
-      bankCode: hasLandlordBank
-        ? primaryWS.bankCode
-        : (primaryWS.workspace?.bankCode || null),
-      accountNumber: hasLandlordBank
-        ? primaryWS.accountNumber
-        : (primaryWS.workspace?.accountNumber || null),
-      accountName: hasLandlordBank
-        ? primaryWS.accountName
-        : (primaryWS.workspace?.accountName || null),
+      bankCode: primaryWS.bankCode,
+      accountNumber: primaryWS.accountNumber,
+      accountName: primaryWS.accountName || null,
     };
   }
-  return {
-    bankCode: primaryWS.workspace?.bankCode || primaryWS.bankCode || null,
-    accountNumber: primaryWS.workspace?.accountNumber || primaryWS.accountNumber || null,
-    accountName: primaryWS.workspace?.accountName || primaryWS.accountName || null,
-  };
+  return { bankCode: null, accountNumber: null, accountName: null };
 }
 
 export default async function authRoutes(fastify: FastifyInstance) {
   const server = fastify.withTypeProvider<TypeBoxTypeProvider>();
+
+  async function reconcileUserWorkspaces<
+    WM extends {
+      workspace: {
+        id: string;
+        plan: "FREE" | "PRO" | "ENTERPRISE";
+        subscriptionExpiresAt: Date | null;
+      };
+    },
+    T extends { workspaces?: WM[] },
+  >(targetUser: T | null): Promise<T | null> {
+    if (!targetUser?.workspaces || targetUser.workspaces.length === 0) {
+      return targetUser;
+    }
+    const socketServer = (
+      fastify as FastifyInstance & { io?: RealtimeEmitter }
+    ).io;
+    targetUser.workspaces = await Promise.all(
+      targetUser.workspaces.map(async (wm): Promise<WM> => {
+        const effectivePlan = await resolveEffectiveWorkspacePlan(wm.workspace, {
+          io: socketServer,
+        });
+        if (effectivePlan !== wm.workspace.plan) {
+          return {
+            ...wm,
+            workspace: {
+              ...wm.workspace,
+              plan: effectivePlan,
+              subscriptionExpiresAt:
+                effectivePlan === "FREE"
+                  ? null
+                  : wm.workspace.subscriptionExpiresAt,
+            },
+          };
+        }
+        return wm;
+      }),
+    );
+    return targetUser;
+  }
 
   // Sync Supabase user to Prisma (called after frontend login/register)
   server.post<{ Body: Static<typeof SyncBody> }>(
@@ -379,6 +413,8 @@ export default async function authRoutes(fastify: FastifyInstance) {
         }
       }
 
+      await reconcileUserWorkspaces(user);
+
       const u = user as unknown as {
         workspaces?: Array<{ role: string; workspaceId: string }>;
         role: string;
@@ -431,6 +467,8 @@ export default async function authRoutes(fastify: FastifyInstance) {
       where: { id: supaUser.id },
       include: { workspaces: { include: { workspace: true } } },
     });
+
+    await reconcileUserWorkspaces(user);
 
     // Security: Reject deactivated/banned users on /me
     if (user && user.isActive === false) {
@@ -988,6 +1026,8 @@ export default async function authRoutes(fastify: FastifyInstance) {
         }
       }
 
+      await reconcileUserWorkspaces(user);
+
       const mustChange = data.user.user_metadata?.mustChangePassword === true;
       const primaryWS = getPrimaryWorkspace(user.workspaces as any);
       const role = primaryWS?.role || user.role || "PROPERTY_MANAGER";
@@ -1135,6 +1175,8 @@ export default async function authRoutes(fastify: FastifyInstance) {
         include: { workspaces: { include: { workspace: true } } },
       });
 
+      await reconcileUserWorkspaces(user);
+
       const primaryWS = getPrimaryWorkspace(user?.workspaces as any);
       let role =
         primaryWS?.role || user?.role || "TENANT";
@@ -1157,12 +1199,16 @@ export default async function authRoutes(fastify: FastifyInstance) {
     },
   );
 
-  // Update User & Workspace Profile details
+  // Update User Profile details (supports both Bearer token & HttpOnly session cookie)
   server.put<{ Body: Static<typeof UpdateProfileBody> }>(
     "/profile",
     { schema: { body: UpdateProfileBody } },
     async (request, reply) => {
-      const token = request.headers.authorization?.replace("Bearer ", "");
+      const bearerToken = request.headers.authorization?.replace("Bearer ", "");
+      const cookieToken = (
+        request.cookies as Record<string, string> | undefined
+      )?.[SESSION_COOKIE_NAME];
+      const token = bearerToken || cookieToken;
       if (!token) throw new UnauthorizedError();
 
       const { data: supaData, error: supaError } =
@@ -1179,31 +1225,8 @@ export default async function authRoutes(fastify: FastifyInstance) {
       if (existingStatus && existingStatus.isActive === false) {
         throw new AppError("Account has been deactivated. Contact support.", 403);
       }
-      const { name, bankCode, accountNumber, accountName } = request.body;
-
-      // Update Prisma User
-      if (name) {
-        await prisma.user.update({
-          where: { id: userId },
-          data: { name },
-        });
-
-        // Also update Supabase metadata
-        await supabaseAdmin.auth.admin.updateUserById(userId, {
-          user_metadata: {
-            ...supaData.user.user_metadata,
-            name,
-          },
-        });
-      }
-
-      // Update primary workspace bank payout details if provided
-      const userWithWorkspaces = await prisma.user.findUnique({
-        where: { id: userId },
-        include: { workspaces: { include: { workspace: true } } },
-      });
-
-      const primaryWS = getPrimaryWorkspace(userWithWorkspaces?.workspaces as any);
+      const { name, address, occupation, bankCode, accountNumber, accountName } =
+        request.body;
 
       const hasBankUpdate =
         bankCode !== undefined ||
@@ -1211,39 +1234,76 @@ export default async function authRoutes(fastify: FastifyInstance) {
         accountName !== undefined;
 
       if (hasBankUpdate) {
-        const isAuthorizedManager =
-          Boolean(primaryWS?.workspaceId) &&
-          (primaryWS.role === "PROPERTY_MANAGER" ||
-            userWithWorkspaces?.role === "SUPER_ADMIN");
-
-        if (!isAuthorizedManager) {
-          throw new AppError(
-            "Only Property Managers can manage rent collection bank details.",
-            403,
-            "FORBIDDEN",
-          );
-        }
-
-        await prisma.workspace.update({
-          where: { id: primaryWS.workspaceId },
-          data: {
-            ...(bankCode !== undefined && { bankCode }),
-            ...(accountNumber !== undefined && { accountNumber }),
-            ...(accountName !== undefined && { accountName }),
-          },
-        });
-
-        clearWorkspaceCache(primaryWS.workspaceId);
+        throw new AppError(
+          "Rent collection bank accounts are managed per-Landlord only. Workspace or Manager bank accounts are not allowed.",
+          403,
+          "FORBIDDEN",
+        );
       }
 
-      // Invalidate cache
+      const trimmedName = name?.trim();
+      const trimmedAddress = address?.trim();
+      const trimmedOccupation = occupation?.trim();
+
+      if (trimmedName !== undefined && trimmedName.length === 0) {
+        throw new AppError("Full name cannot be empty.", 400);
+      }
+      if (trimmedAddress !== undefined && trimmedAddress.length > 0 && trimmedAddress.length < 3) {
+        throw new AppError("Address must be at least 3 characters.", 400);
+      }
+      if (
+        trimmedOccupation !== undefined &&
+        trimmedOccupation.length > 0 &&
+        trimmedOccupation.length < 2
+      ) {
+        throw new AppError("Occupation must be at least 2 characters.", 400);
+      }
+
+      const prismaUpdateData: {
+        name?: string;
+        address?: string;
+        occupation?: string;
+      } = {};
+      if (trimmedName !== undefined) prismaUpdateData.name = trimmedName;
+      if (trimmedAddress !== undefined && trimmedAddress.length >= 3) {
+        prismaUpdateData.address = trimmedAddress;
+      }
+      if (trimmedOccupation !== undefined && trimmedOccupation.length >= 2) {
+        prismaUpdateData.occupation = trimmedOccupation;
+      }
+
+      if (Object.keys(prismaUpdateData).length > 0) {
+        await prisma.user.update({
+          where: { id: userId },
+          data: prismaUpdateData,
+        });
+      }
+
+      if (trimmedName !== undefined) {
+        // Also update Supabase metadata
+        await supabaseAdmin.auth.admin.updateUserById(userId, {
+          user_metadata: {
+            ...supaData.user.user_metadata,
+            name: trimmedName,
+          },
+        });
+      }
+
+      // Invalidate cache across both bearer and cookie tokens
       deleteMeCache(token);
+      invalidateAuthCacheForToken(token);
+      if (cookieToken && cookieToken !== token) {
+        deleteMeCache(cookieToken);
+        invalidateAuthCacheForToken(cookieToken);
+      }
 
       // Re-fetch updated user profile
       const updatedUser = await prisma.user.findUnique({
         where: { id: userId },
         include: { workspaces: { include: { workspace: true } } },
       });
+
+      await reconcileUserWorkspaces(updatedUser);
 
       const updatedPrimaryWS = getPrimaryWorkspace(updatedUser?.workspaces as any);
       const role = updatedPrimaryWS?.role || supaData.user.user_metadata?.role || "TENANT";
@@ -1378,9 +1438,6 @@ export default async function authRoutes(fastify: FastifyInstance) {
         workspaceName,
         address,
         occupation,
-        bankCode,
-        accountNumber,
-        accountName,
         phone,
       } = request.body;
 
@@ -1392,10 +1449,6 @@ export default async function authRoutes(fastify: FastifyInstance) {
       }
       if (!occupation || occupation.trim().length < 2) {
         throw new AppError("Occupation is required.", 400);
-      }
-
-      if (accountNumber && accountNumber.trim().length > 0 && !/^\d{10}$/.test(accountNumber.trim())) {
-        throw new AppError("Account number must be a valid 10-digit NUBAN.", 400);
       }
 
       let user = await prisma.user.findUnique({
@@ -1466,13 +1519,10 @@ export default async function authRoutes(fastify: FastifyInstance) {
           });
       }
 
-      // Create new workspace
+      // Create new workspace (rent collection accounts are configured strictly per Landlord)
       const workspace = await prisma.workspace.create({
         data: {
           name: workspaceName.trim(),
-          bankCode: bankCode?.trim() || null,
-          accountNumber: accountNumber?.trim() || null,
-          accountName: accountName?.trim() || null,
         },
       });
 
@@ -1482,9 +1532,6 @@ export default async function authRoutes(fastify: FastifyInstance) {
           userId: user.id,
           workspaceId: workspace.id,
           role: "PROPERTY_MANAGER",
-          bankCode: bankCode?.trim() || null,
-          accountNumber: accountNumber?.trim() || null,
-          accountName: accountName?.trim() || null,
         },
       });
 
@@ -1572,6 +1619,8 @@ export default async function authRoutes(fastify: FastifyInstance) {
         },
         include: { workspaces: { include: { workspace: true } } },
       });
+
+      await reconcileUserWorkspaces(updatedUser);
 
       deleteMeCache(token);
       invalidateAuthCacheForToken(token);

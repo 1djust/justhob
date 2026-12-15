@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { format, formatDistanceToNow } from "date-fns";
 import { apiFetch } from "@/lib/api";
+import { REALTIME_DOM_EVENT } from "@/components/providers/RealtimeProvider";
 import {
   ShieldAlert,
   AlertTriangle,
@@ -52,8 +53,10 @@ export function SecurityLogs() {
   const [page, setPage] = useState<number>(1);
   const pageSize = 6;
 
-  const fetchLogs = async () => {
-    setIsLoading(true);
+  const fetchLogs = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const data = (await apiFetch("/api/admin/audit-logs")) as {
@@ -64,13 +67,25 @@ export function SecurityLogs() {
       const errorObj = err as Error;
       setError(errorObj.message || "Failed to fetch security logs.");
     } finally {
-      setIsLoading(false);
+      if (!options?.silent) {
+        setIsLoading(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchLogs();
-  }, []);
+    void fetchLogs();
+  }, [fetchLogs]);
+
+  useEffect(() => {
+    const handleRealtime = () => {
+      void fetchLogs({ silent: true });
+    };
+    window.addEventListener(REALTIME_DOM_EVENT, handleRealtime);
+    return () => {
+      window.removeEventListener(REALTIME_DOM_EVENT, handleRealtime);
+    };
+  }, [fetchLogs]);
 
   const getEventConfig = (type: string) => {
     switch (type) {

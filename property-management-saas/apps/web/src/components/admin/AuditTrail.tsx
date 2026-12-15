@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { format } from "date-fns";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
+import { REALTIME_DOM_EVENT } from "@/components/providers/RealtimeProvider";
 import {
   History,
   Search,
@@ -46,33 +47,54 @@ export function AuditTrail() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
-  const fetchLogs = async (currentPage = page, query = searchQuery) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const searchParam = query ? `&search=${encodeURIComponent(query)}` : "";
-      const data = (await apiFetch(
-        `${API_BASE_URL}/api/super-admin/audit-logs?page=${currentPage}&limit=15${searchParam}`,
-      )) as {
-        logs: AuditLogEntry[];
-        pagination: {
-          totalPages: number;
-          page: number;
+  const fetchLogs = useCallback(
+    async (
+      currentPage = page,
+      query = searchQuery,
+      options?: { silent?: boolean },
+    ) => {
+      if (!options?.silent) {
+        setIsLoading(true);
+      }
+      setError(null);
+      try {
+        const searchParam = query ? `&search=${encodeURIComponent(query)}` : "";
+        const data = (await apiFetch(
+          `${API_BASE_URL}/api/super-admin/audit-logs?page=${currentPage}&limit=15${searchParam}`,
+        )) as {
+          logs: AuditLogEntry[];
+          pagination: {
+            totalPages: number;
+            page: number;
+          };
         };
-      };
-      setLogs(data.logs || []);
-      setTotalPages(data.pagination?.totalPages || 1);
-    } catch (err: unknown) {
-      const errorObj = err as Error;
-      setError(errorObj.message || "Failed to fetch manager audit logs.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
+        setLogs(data.logs || []);
+        setTotalPages(data.pagination?.totalPages || 1);
+      } catch (err: unknown) {
+        const errorObj = err as Error;
+        setError(errorObj.message || "Failed to fetch manager audit logs.");
+      } finally {
+        if (!options?.silent) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [page, searchQuery],
+  );
 
   useEffect(() => {
-    fetchLogs(page, searchQuery);
-  }, [page]);
+    void fetchLogs(page, searchQuery);
+  }, [page, fetchLogs, searchQuery]);
+
+  useEffect(() => {
+    const handleRealtime = () => {
+      void fetchLogs(page, searchQuery, { silent: true });
+    };
+    window.addEventListener(REALTIME_DOM_EVENT, handleRealtime);
+    return () => {
+      window.removeEventListener(REALTIME_DOM_EVENT, handleRealtime);
+    };
+  }, [fetchLogs, page, searchQuery]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();

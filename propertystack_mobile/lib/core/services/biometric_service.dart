@@ -1,5 +1,6 @@
 import 'package:local_auth/local_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'lifecycle_service.dart';
 
@@ -40,7 +41,7 @@ class BiometricService {
   static const String _biometricEmailKey = 'biometric_email';
   static const String _biometricPasswordKey = 'biometric_password';
 
-  /// Check if the device supports biometric authentication.
+  /// Check if the device supports and has enrolled biometric authentication.
   Future<bool> isDeviceSupported() async {
     try {
       final isSupported = await _auth.isDeviceSupported();
@@ -52,15 +53,41 @@ class BiometricService {
     }
   }
 
+  /// Inspects hardware support separately from whether a fingerprint/FaceID is enrolled in OS Settings.
+  Future<({bool hasHardware, bool hasEnrolledBiometrics})>
+      checkBiometricReadiness() async {
+    try {
+      final hasHardware = await _auth.isDeviceSupported();
+      final canCheck = await _auth.canCheckBiometrics;
+      if (!canCheck) {
+        return (hasHardware: hasHardware, hasEnrolledBiometrics: false);
+      }
+      final available = await _auth.getAvailableBiometrics();
+      return (
+        hasHardware: hasHardware || available.isNotEmpty,
+        hasEnrolledBiometrics: available.isNotEmpty,
+      );
+    } on MissingPluginException {
+      return (hasHardware: false, hasEnrolledBiometrics: false);
+    } catch (e) {
+      debugPrint('[BiometricService] checkBiometricReadiness error: $e');
+      return (hasHardware: false, hasEnrolledBiometrics: false);
+    }
+  }
+
   /// Check if biometric login has been enabled by the user.
   Future<bool> isBiometricEnabled() async {
     try {
       final value = await _storage.read(key: _biometricEnabledKey);
       return value == 'true';
+    } on MissingPluginException {
+      return false;
     } catch (e) {
       debugPrint('[BiometricService] isBiometricEnabled error: $e');
       // If secure storage is corrupted from switching encryption types, clear it
-      await _storage.deleteAll();
+      try {
+        await _storage.deleteAll();
+      } catch (_) {}
       return false;
     }
   }
@@ -71,6 +98,8 @@ class BiometricService {
       await _storage.write(key: _biometricEnabledKey, value: 'true');
       await _storage.write(key: _biometricEmailKey, value: email);
       await _storage.write(key: _biometricPasswordKey, value: password);
+    } on MissingPluginException {
+      return;
     } catch (e) {
       debugPrint('[BiometricService] enableBiometric error: $e');
     }
@@ -79,17 +108,29 @@ class BiometricService {
   /// Disable biometric login.
   Future<void> disableBiometric() async {
     resetSession();
-    await _storage.delete(key: _biometricEnabledKey);
-    await _storage.delete(key: _biometricEmailKey);
-    await _storage.delete(key: _biometricPasswordKey);
+    try {
+      await _storage.delete(key: _biometricEnabledKey);
+      await _storage.delete(key: _biometricEmailKey);
+      await _storage.delete(key: _biometricPasswordKey);
+    } on MissingPluginException {
+      return;
+    } catch (e) {
+      debugPrint('[BiometricService] disableBiometric error: $e');
+    }
   }
 
   /// Get stored credentials
   Future<Map<String, String>?> getStoredCredentials() async {
-    final email = await _storage.read(key: _biometricEmailKey);
-    final password = await _storage.read(key: _biometricPasswordKey);
-    if (email != null && password != null) {
-      return {'email': email, 'password': password};
+    try {
+      final email = await _storage.read(key: _biometricEmailKey);
+      final password = await _storage.read(key: _biometricPasswordKey);
+      if (email != null && password != null) {
+        return {'email': email, 'password': password};
+      }
+    } on MissingPluginException {
+      return null;
+    } catch (e) {
+      debugPrint('[BiometricService] getStoredCredentials error: $e');
     }
     return null;
   }

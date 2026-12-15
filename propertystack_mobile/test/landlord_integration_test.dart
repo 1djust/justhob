@@ -27,6 +27,9 @@ class _StubAuthNotifier extends StateNotifier<AsyncValue<User?>>
   Future<void> checkAuth() async {} // no-op
 
   @override
+  Future<void> refreshUserSilently() async {}
+
+  @override
   Future<void> login(String email, String password) async {} // no-op
 
   @override

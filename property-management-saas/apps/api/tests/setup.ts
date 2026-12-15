@@ -28,17 +28,23 @@ try {
     ips = res.map((r) => r.address);
   }
   if (ips && ips.length > 0) {
-    const isPoolerPort = process.env.DATABASE_URL?.includes(":6543");
-    const dbIp = isPoolerPort
-      ? (ips.includes("51.21.18.29") ? "51.21.18.29" : ips[0])
-      : (ips.includes("51.21.189.77") ? "51.21.189.77" : (ips.length > 1 ? ips[1] : ips[0]));
-    const directIp = ips.includes("51.21.189.77") ? "51.21.189.77" : ips[0];
+    const preferredIp = ips.includes("51.21.189.77") ? "51.21.189.77" : ips[0];
 
     if (process.env.DATABASE_URL) {
-      process.env.DATABASE_URL = process.env.DATABASE_URL.replace(host, dbIp);
+      const parsed = new URL(process.env.DATABASE_URL.replace(host, preferredIp));
+      if (!parsed.searchParams.has("connection_limit")) {
+        parsed.searchParams.set("connection_limit", "5");
+      }
+      if (!parsed.searchParams.has("pool_timeout")) {
+        parsed.searchParams.set("pool_timeout", "30");
+      }
+      if (!parsed.searchParams.has("connect_timeout")) {
+        parsed.searchParams.set("connect_timeout", "30");
+      }
+      process.env.DATABASE_URL = parsed.toString();
     }
     if (process.env.DIRECT_URL) {
-      process.env.DIRECT_URL = process.env.DIRECT_URL.replace(host, directIp);
+      process.env.DIRECT_URL = process.env.DIRECT_URL.replace(host, preferredIp);
     }
   }
 } catch (err) {

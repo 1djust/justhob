@@ -10,6 +10,10 @@ import { randomInt } from "crypto";
 import { sendEmail } from "../lib/mailer";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
 import { meCache, clearWorkspaceCache } from "../lib/cache";
+import {
+  reconcileWorkspaceIfPastDue,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
 const CreateOwnerBody = Type.Object({
@@ -313,6 +317,10 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
       }
 
       try {
+        await reconcileWorkspaceIfPastDue(workspaceId, {
+          io: (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+        });
+
         // Limit enforcement logic
         const result = await prisma.$transaction(
           async (tx: import("@prisma/client").Prisma.TransactionClient) => {
@@ -518,6 +526,14 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
           workspaceId,
           req: request,
         });
+
+        clearWorkspaceCache(workspaceId);
+        (fastify as FastifyInstance & { io?: RealtimeEmitter }).io
+          ?.to(`workspace:${workspaceId}`)
+          .emit("OWNER_UPDATED", {
+            workspaceId,
+            ownerId: user.id,
+          });
 
         // Security: Never generate or return live Supabase magic login links in HTTP responses
         return reply.status(201).send({

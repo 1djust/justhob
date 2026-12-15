@@ -1,6 +1,10 @@
 import { FastifyInstance } from "fastify";
 import { runAllReminders } from "../cron/registration-reminder";
 import { broadcastMobileUpdate } from "../cron/broadcast-mobile-update";
+import {
+  reconcileWorkspaceSubscriptions,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 import { timingSafeEqual } from "crypto";
 
 function isTimingSafeBearerMatch(authHeader: string, secret: string): boolean {
@@ -202,6 +206,68 @@ export default async function cronRoutes(fastify: FastifyInstance) {
         return reply.status(500).send({
           success: false,
           error: "Failed to broadcast mobile update",
+        });
+      }
+    },
+  });
+
+  // Automated Subscription Expiry & Pre-Expiry Reminder Webhook (fail-closed auth)
+  fastify.route({
+    method: ["GET", "POST"],
+    url: "/subscriptions",
+    schema: {},
+    handler: async (request, reply) => {
+      const cronSecret = (process.env.CRON_SECRET || "").trim();
+      const adminKey = (process.env.ADMIN_SECURITY_KEY || "").trim();
+
+      if (!cronSecret && !adminKey) {
+        fastify.log.error(
+          "[CRON/SUBSCRIPTIONS] Neither CRON_SECRET nor ADMIN_SECURITY_KEY is configured",
+        );
+        return reply
+          .status(503)
+          .send({ error: "Cron authentication is not configured" });
+      }
+
+      const authHeader = String(request.headers["authorization"] || "");
+      const isAuthorized =
+        (Boolean(cronSecret) && isTimingSafeBearerMatch(authHeader, cronSecret)) ||
+        (Boolean(adminKey) && isTimingSafeBearerMatch(authHeader, adminKey));
+
+      if (!isAuthorized) {
+        return reply.status(401).send({ error: "Unauthorized" });
+      }
+
+      const query = (request.query as Record<string, unknown>) || {};
+      const body = (request.body as Record<string, unknown>) || {};
+      const rawDry = body.dryRun ?? query.dryRun;
+      const dryRun =
+        rawDry === true ||
+        (typeof rawDry === "string" &&
+          (rawDry.toLowerCase() === "true" || rawDry === "1"));
+
+      try {
+        const socketServer = (
+          fastify as FastifyInstance & { io?: RealtimeEmitter }
+        ).io;
+        const summary = await reconcileWorkspaceSubscriptions({
+          dryRun,
+          io: socketServer,
+        });
+
+        return reply.send({
+          success: true,
+          dryRun,
+          summary,
+        });
+      } catch (err: unknown) {
+        fastify.log.error(
+          { err },
+          "[CRON/SUBSCRIPTIONS] Failed executing subscription expiry reconciliation",
+        );
+        return reply.status(500).send({
+          success: false,
+          error: "Failed to reconcile subscription expirations",
         });
       }
     },

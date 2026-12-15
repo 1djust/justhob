@@ -5,14 +5,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 import '../../../core/services/lifecycle_service.dart';
+import '../../../core/theme/theme_mode_provider.dart';
+import '../../../core/utils/nigerian_banks.dart';
+import '../../../core/widgets/app_loading_indicator.dart';
 import '../../auth/presentation/auth_notifier.dart';
+import 'billing_subscription_screen.dart';
 import 'notification_settings_screen.dart';
 import 'privacy_security_screen.dart';
-import 'help_support_screen.dart';
-import '../../../core/widgets/app_loading_indicator.dart';
-import '../../../core/utils/nigerian_banks.dart';
-import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -22,9 +23,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  String _selectedLanguage = 'English';
-  String _selectedAppearance = 'Light Mode';
-  String _selectedCurrency = 'NGN ₦';
+  static const String _operatingCurrency = 'NGN ₦';
   String _appVersion = '0.3.9';
   File? _profileImageFile;
   final ImagePicker _picker = ImagePicker();
@@ -83,77 +82,281 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void _showProfileImagePickerModal() {
     showModalBottomSheet(
       context: context,
+      backgroundColor: AppTheme.surfaceColor(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Change Profile Picture',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.brandNavy,
-              ),
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              leading: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFEFF6FF),
-                  shape: BoxShape.circle,
+      builder: (modalContext) {
+        final inkPrimary = AppTheme.inkPrimary(modalContext);
+        final isDark = AppTheme.isDark(modalContext);
+        return Container(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Change Profile Picture',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: inkPrimary,
                 ),
-                child: const Icon(Icons.photo_camera_rounded, color: AppTheme.brandCobalt),
               ),
-              title: const Text('Take Photo', style: TextStyle(fontWeight: FontWeight.w700)),
-              onTap: () {
-                Navigator.pop(context);
-                _pickProfileImage(ImageSource.camera);
-              },
-            ),
-            ListTile(
-              leading: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFEFF6FF),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.photo_library_rounded, color: AppTheme.brandCobalt),
-              ),
-              title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w700)),
-              onTap: () {
-                Navigator.pop(context);
-                _pickProfileImage(ImageSource.gallery);
-              },
-            ),
-            if (_profileImageFile != null)
+              const SizedBox(height: 16),
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFEE2E2),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppTheme.brandCobalt.withValues(alpha: 0.16)
+                        : const Color(0xFFEFF6FF),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444)),
+                  child: const Icon(
+                    Icons.photo_camera_rounded,
+                    color: AppTheme.brandCobalt,
+                  ),
                 ),
-                title: const Text('Remove Photo', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFEF4444))),
+                title: Text(
+                  'Take Photo',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: inkPrimary,
+                  ),
+                ),
                 onTap: () {
-                  Navigator.pop(context);
-                  setState(() {
-                    _profileImageFile = null;
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Profile picture removed.')),
-                  );
+                  Navigator.pop(modalContext);
+                  _pickProfileImage(ImageSource.camera);
                 },
               ),
-          ],
-        ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppTheme.brandCobalt.withValues(alpha: 0.16)
+                        : const Color(0xFFEFF6FF),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.photo_library_rounded,
+                    color: AppTheme.brandCobalt,
+                  ),
+                ),
+                title: Text(
+                  'Choose from Gallery',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: inkPrimary,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(modalContext);
+                  _pickProfileImage(ImageSource.gallery);
+                },
+              ),
+              if (_profileImageFile != null)
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEF4444).withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: Color(0xFFEF4444),
+                    ),
+                  ),
+                  title: const Text(
+                    'Remove Photo',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFEF4444),
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.pop(modalContext);
+                    setState(() {
+                      _profileImageFile = null;
+                    });
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Profile picture removed.')),
+                    );
+                  },
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showEditWorkspaceNameModal({
+    required String workspaceId,
+    required String currentWorkspaceName,
+  }) {
+    final nameController = TextEditingController(text: currentWorkspaceName);
+    bool isSaving = false;
+    String? errorText;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.surfaceColor(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (modalContext) => StatefulBuilder(
+        builder: (modalContext, setModalState) {
+          final inkPrimary = AppTheme.inkPrimary(modalContext);
+          final inkSecondary = AppTheme.inkSecondary(modalContext);
+          return SingleChildScrollView(
+            padding: EdgeInsets.only(
+              left: 24,
+              right: 24,
+              top: 24,
+              bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'General Settings',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: inkPrimary,
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.close_rounded, color: inkSecondary),
+                      onPressed: () => Navigator.pop(modalContext),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Update your management agency or workspace name across web and mobile.',
+                  style: TextStyle(fontSize: 13, color: inkSecondary),
+                ),
+                const SizedBox(height: 18),
+                TextField(
+                  controller: nameController,
+                  textCapitalization: TextCapitalization.words,
+                  style: TextStyle(color: inkPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'Workspace Name',
+                    prefixIcon: const Icon(
+                      Icons.apartment_rounded,
+                      color: AppTheme.brandCobalt,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                  ),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    errorText!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFEF4444),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            final trimmed = nameController.text.trim();
+                            if (trimmed.length < 2) {
+                              setModalState(() {
+                                errorText =
+                                    'Workspace name must be at least 2 characters.';
+                              });
+                              return;
+                            }
+                            final messenger = ScaffoldMessenger.of(context);
+                            final navigator = Navigator.of(modalContext);
+                            setModalState(() {
+                              isSaving = true;
+                              errorText = null;
+                            });
+                            try {
+                              await ref
+                                  .read(authRepositoryProvider)
+                                  .renameWorkspace(
+                                    workspaceId: workspaceId,
+                                    name: trimmed,
+                                  );
+                              await ref
+                                  .read(authStateProvider.notifier)
+                                  .refreshUserSilently();
+                              if (!mounted) return;
+                              navigator.pop();
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Workspace name updated successfully!',
+                                  ),
+                                  backgroundColor: Color(0xFF16A34A),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            } catch (e) {
+                              setModalState(() {
+                                isSaving = false;
+                                errorText = e
+                                    .toString()
+                                    .replaceFirst('Exception: ', '');
+                              });
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.brandCobalt,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: isSaving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text(
+                            'Save Workspace Name',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -163,157 +366,310 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final role = user?.role ?? (user?.workspaces.firstOrNull?.role ?? 'TENANT');
     final isLandlord = role == 'LANDLORD';
     final nameController = TextEditingController(text: currentName);
+    final addressController = TextEditingController(text: user?.address ?? '');
+    final occupationController = TextEditingController(
+      text: user?.occupation ?? '',
+    );
     bool isSaving = false;
+    String? errorText;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: AppTheme.surfaceColor(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 24,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    isLandlord ? 'Edit Landlord Profile' : 'Edit Personal Details',
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.brandNavy,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                isLandlord
-                    ? 'Your legal name recognized on property records & disbursements.'
-                    : 'Manage your verified personal account information.',
-                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 18),
-              TextField(
-                controller: nameController,
-                textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(
-                  labelText: 'Full Name',
-                  prefixIcon: const Icon(Icons.person_outline_rounded, color: AppTheme.brandCobalt),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
+      builder: (modalContext) => StatefulBuilder(
+        builder: (modalContext, setModalState) {
+          final inkPrimary = AppTheme.inkPrimary(modalContext);
+          final inkSecondary = AppTheme.inkSecondary(modalContext);
+          final elevatedBg = AppTheme.elevatedSurfaceColor(modalContext);
+          final borderColor = AppTheme.hairlineBorder(modalContext);
+
+          return SingleChildScrollView(
+            padding: EdgeInsets.only(
+              left: 24,
+              right: 24,
+              top: 24,
+              bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Icon(Icons.email_outlined, color: Color(0xFF94A3B8), size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Email Address',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
-                          ),
-                          Text(
-                            user?.email ?? '',
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
-                          ),
-                        ],
+                    Text(
+                      isLandlord
+                          ? 'Edit Landlord Profile'
+                          : 'Edit Personal Details',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: inkPrimary,
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFECFDF5),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: const Color(0xFFA7F3D0)),
-                      ),
-                      child: const Text(
-                        'Verified',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF047857)),
-                      ),
+                    IconButton(
+                      icon: Icon(Icons.close_rounded, color: inkSecondary),
+                      onPressed: () => Navigator.pop(modalContext),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final newName = nameController.text.trim();
-                          if (newName.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Full Name cannot be empty.'),
-                                backgroundColor: Color(0xFFEF4444),
-                              ),
-                            );
-                            return;
-                          }
-                          final messenger = ScaffoldMessenger.of(context);
-                          final navigator = Navigator.of(context);
-                          setModalState(() => isSaving = true);
-                          final success = await ref
-                              .read(authStateProvider.notifier)
-                              .updateProfile(name: newName);
-                          setModalState(() => isSaving = false);
-                          if (mounted && success) {
-                            navigator.pop();
-                            messenger.showSnackBar(
-                              const SnackBar(
-                                content: Text('Profile updated successfully!'),
-                                backgroundColor: Color(0xFF16A34A),
-                              ),
-                            );
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.brandCobalt,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: isSaving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                        )
-                      : const Text(
-                          'Save Changes',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
-                        ),
+                const SizedBox(height: 4),
+                Text(
+                  isLandlord
+                      ? 'Your legal details recognized on property records & disbursements.'
+                      : 'Manage your verified personal account information across web and mobile.',
+                  style: TextStyle(fontSize: 13, color: inkSecondary),
                 ),
-              ),
-            ],
-          ),
-        ),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: elevatedBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.email_outlined,
+                        color: inkSecondary,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Email Address',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: inkSecondary,
+                              ),
+                            ),
+                            Text(
+                              user?.email ?? '',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: inkPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color:
+                                const Color(0xFF10B981).withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: const Text(
+                          'Verified',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF059669),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: nameController,
+                  textCapitalization: TextCapitalization.words,
+                  style: TextStyle(color: inkPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'Full Name',
+                    prefixIcon: const Icon(
+                      Icons.person_outline_rounded,
+                      color: AppTheme.brandCobalt,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: addressController,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: TextStyle(color: inkPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'Current House Address',
+                    prefixIcon: const Icon(
+                      Icons.location_on_outlined,
+                      color: AppTheme.brandCobalt,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: occupationController,
+                  textCapitalization: TextCapitalization.words,
+                  style: TextStyle(color: inkPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'Occupation',
+                    prefixIcon: const Icon(
+                      Icons.work_outline_rounded,
+                      color: AppTheme.brandCobalt,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                  ),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    errorText!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFEF4444),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            final newName = nameController.text.trim();
+                            final newAddress = addressController.text.trim();
+                            final newOccupation =
+                                occupationController.text.trim();
+                            if (newName.length < 2) {
+                              setModalState(() {
+                                errorText =
+                                    'Full Name must be at least 2 characters.';
+                              });
+                              return;
+                            }
+                            if (newAddress.isNotEmpty &&
+                                newAddress.length < 3) {
+                              setModalState(() {
+                                errorText =
+                                    'Address must be at least 3 characters.';
+                              });
+                              return;
+                            }
+                            if (newOccupation.isNotEmpty &&
+                                newOccupation.length < 2) {
+                              setModalState(() {
+                                errorText =
+                                    'Occupation must be at least 2 characters.';
+                              });
+                              return;
+                            }
+                            final messenger = ScaffoldMessenger.of(context);
+                            final navigator = Navigator.of(modalContext);
+                            setModalState(() {
+                              isSaving = true;
+                              errorText = null;
+                            });
+                            try {
+                              final updated = await ref
+                                  .read(authRepositoryProvider)
+                                  .updateProfile(
+                                    name: newName,
+                                    address:
+                                        newAddress.isNotEmpty ? newAddress : null,
+                                    occupation: newOccupation.isNotEmpty
+                                        ? newOccupation
+                                        : null,
+                                  );
+                              if (updated != null) {
+                                ref
+                                    .read(authStateProvider.notifier)
+                                    .setUser(updated);
+                              } else {
+                                await ref
+                                    .read(authStateProvider.notifier)
+                                    .checkAuth();
+                              }
+                              if (!mounted) return;
+                              navigator.pop();
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text('Profile updated successfully!'),
+                                  backgroundColor: Color(0xFF16A34A),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            } catch (e) {
+                              setModalState(() {
+                                isSaving = false;
+                                errorText = e
+                                    .toString()
+                                    .replaceFirst('Exception: ', '');
+                              });
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.brandCobalt,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: isSaving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text(
+                            'Save Changes',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -328,201 +684,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: AppTheme.surfaceColor(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (modalContext) => Padding(
-        padding: EdgeInsets.only(
-          left: 24,
-          right: 24,
-          top: 24,
-          bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Rent Payment Account',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.brandNavy,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
-                  onPressed: () => Navigator.pop(modalContext),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Tenants transfer rent into this workspace account. Only your Property Manager can update these details.',
-              style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
-            ),
-            const SizedBox(height: 18),
-            if (hasAccount)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppTheme.brandSkyTint,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.brandSkyBorder),
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Bank',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        Text(
-                          bankName != 'N/A' ? bankName : 'Bank',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.brandNavy,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 10),
-                      child: Divider(height: 1, color: Color(0xFFDBEAFE)),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Account Number',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              accNum,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.6,
-                                color: AppTheme.brandNavy,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            InkWell(
-                              onTap: () {
-                                Clipboard.setData(ClipboardData(text: accNum));
-                                HapticFeedback.lightImpact();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Account number copied to clipboard'),
-                                    behavior: SnackBarBehavior.floating,
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
-                              },
-                              borderRadius: BorderRadius.circular(6),
-                              child: const Padding(
-                                padding: EdgeInsets.all(4),
-                                child: Icon(
-                                  Icons.copy_rounded,
-                                  size: 16,
-                                  color: AppTheme.brandCobalt,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 10),
-                      child: Divider(height: 1, color: Color(0xFFDBEAFE)),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Account Name',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        Flexible(
-                          child: Text(
-                            accName?.isNotEmpty == true ? accName! : '—',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.brandNavy,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              )
-            else
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: const Text(
-                  'Your Property Manager has not configured a workspace rent payment bank account yet.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showPayoutBankModal() {
-    final user = ref.read(authStateProvider).valueOrNull;
-    String? selectedBankCode = NigerianBanks.normalizeBankCode(user?.bankCode);
-
-    final accNumController = TextEditingController(text: user?.accountNumber ?? '');
-    final accNameController = TextEditingController(text: user?.accountName ?? '');
-    bool isSaving = false;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) => Padding(
+      builder: (modalContext) {
+        final inkPrimary = AppTheme.inkPrimary(modalContext);
+        final inkSecondary = AppTheme.inkSecondary(modalContext);
+        final isDark = AppTheme.isDark(modalContext);
+        return Padding(
           padding: EdgeInsets.only(
             left: 24,
             right: 24,
             top: 24,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+            bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -531,270 +706,422 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Rent Collection Bank',
+                  Text(
+                    'Rent Payment Account',
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.brandNavy,
+                      color: inkPrimary,
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
-                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.close_rounded, color: inkSecondary),
+                    onPressed: () => Navigator.pop(modalContext),
                   ),
                 ],
               ),
               const SizedBox(height: 4),
-              const Text(
-                'Default bank account shown to tenants for rent transfers.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              Text(
+                'Tenants transfer rent for your properties into this landlord account. Only your Property Manager can propose updates, and changes require your approval.',
+                style: TextStyle(fontSize: 13, color: inkSecondary, height: 1.4),
               ),
               const SizedBox(height: 18),
-              DropdownButtonFormField<String>(
-                initialValue: NigerianBanks.bankMap.containsKey(selectedBankCode) ? selectedBankCode : null,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: 'Bank Name',
-                  prefixIcon: const Icon(Icons.account_balance_rounded, color: AppTheme.brandCobalt),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                ),
-                hint: const Text('Select your Nigerian bank', style: TextStyle(fontSize: 14)),
-                items: NigerianBanks.bankMap.entries.map((entry) {
-                  return DropdownMenuItem<String>(
-                    value: entry.key,
-                    child: Text(
-                      entry.value,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                      overflow: TextOverflow.ellipsis,
+              if (hasAccount)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppTheme.brandCobalt.withValues(alpha: 0.12)
+                        : AppTheme.brandSkyTint,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark
+                          ? AppTheme.brandCobalt.withValues(alpha: 0.35)
+                          : AppTheme.brandSkyBorder,
                     ),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  setModalState(() {
-                    selectedBankCode = val;
-                  });
-                },
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: accNumController,
-                keyboardType: TextInputType.number,
-                maxLength: 10,
-                decoration: InputDecoration(
-                  labelText: 'NUBAN Account Number',
-                  hintText: '10-digit account number',
-                  prefixIcon: const Icon(Icons.pin_rounded, color: AppTheme.brandCobalt),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  counterText: '',
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: accNameController,
-                textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(
-                  labelText: 'Account Holder Name',
-                  hintText: 'Full name as on bank record',
-                  prefixIcon: const Icon(Icons.badge_outlined, color: AppTheme.brandCobalt),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                ),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final accNum = accNumController.text.trim();
-                          final accName = accNameController.text.trim();
-                          final bank = selectedBankCode ?? '';
-
-                          if (bank.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Please select your bank.'),
-                                backgroundColor: Color(0xFFEF4444),
-                              ),
-                            );
-                            return;
-                          }
-
-                          if (accNum.length != 10) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Account number must be 10 digits.'),
-                                backgroundColor: Color(0xFFEF4444),
-                              ),
-                            );
-                            return;
-                          }
-
-                          if (accName.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Please enter account holder name.'),
-                                backgroundColor: Color(0xFFEF4444),
-                              ),
-                            );
-                            return;
-                          }
-
-                          final messenger = ScaffoldMessenger.of(context);
-                          final navigator = Navigator.of(context);
-                          setModalState(() => isSaving = true);
-                          final success = await ref.read(authStateProvider.notifier).updateProfile(
-                                bankCode: bank,
-                                accountNumber: accNum,
-                                accountName: accName,
-                              );
-                          setModalState(() => isSaving = false);
-                          if (mounted && success) {
-                            navigator.pop();
-                            messenger.showSnackBar(
-                              const SnackBar(
-                                content: Text('Payout bank account saved successfully!'),
-                                backgroundColor: Color(0xFF16A34A),
-                              ),
-                            );
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.brandCobalt,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: isSaving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                        )
-                      : const Text(
-                          'Save Bank Account',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Bank',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: inkSecondary,
+                            ),
+                          ),
+                          Text(
+                            bankName != 'N/A' ? bankName : 'Bank',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: inkPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Divider(
+                          height: 1,
+                          color: AppTheme.hairlineBorder(modalContext),
                         ),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Account Number',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: inkSecondary,
+                            ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                accNum,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.6,
+                                  color: inkPrimary,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              InkWell(
+                                onTap: () {
+                                  Clipboard.setData(ClipboardData(text: accNum));
+                                  HapticFeedback.lightImpact();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Account number copied to clipboard',
+                                      ),
+                                      behavior: SnackBarBehavior.floating,
+                                      duration: Duration(seconds: 2),
+                                    ),
+                                  );
+                                },
+                                borderRadius: BorderRadius.circular(6),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(4),
+                                  child: Icon(
+                                    Icons.copy_rounded,
+                                    size: 16,
+                                    color: AppTheme.brandCobalt,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Divider(
+                          height: 1,
+                          color: AppTheme.hairlineBorder(modalContext),
+                        ),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Account Name',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: inkSecondary,
+                            ),
+                          ),
+                          Flexible(
+                            child: Text(
+                              accName?.isNotEmpty == true ? accName! : '—',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: inkPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.elevatedSurfaceColor(modalContext),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppTheme.hairlineBorder(modalContext),
+                    ),
+                  ),
+                  child: Text(
+                    'Your Property Manager has not configured your landlord rent payment bank account yet.',
+                    style: TextStyle(fontSize: 13, color: inkSecondary),
+                  ),
                 ),
-              ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   void _showChangePasswordModal() {
+    final user = ref.read(authStateProvider).valueOrNull;
+    final requiresCurrentPassword = !(user?.mustChangePassword ?? false);
+    final currentPassController = TextEditingController();
     final newPassController = TextEditingController();
     final confirmPassController = TextEditingController();
+    bool showCurrent = false;
+    bool showNew = false;
+    bool showConfirm = false;
     bool isSaving = false;
+    String? errorText;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: AppTheme.surfaceColor(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 24,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Change Password',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.brandNavy,
+      builder: (modalContext) => StatefulBuilder(
+        builder: (modalContext, setModalState) {
+          final inkPrimary = AppTheme.inkPrimary(modalContext);
+          final inkSecondary = AppTheme.inkSecondary(modalContext);
+          return SingleChildScrollView(
+            padding: EdgeInsets.only(
+              left: 24,
+              right: 24,
+              top: 24,
+              bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Change Password',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: inkPrimary,
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.close_rounded, color: inkSecondary),
+                      onPressed: () => Navigator.pop(modalContext),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: newPassController,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: 'New Password',
-                  prefixIcon: const Icon(Icons.lock_outline_rounded),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                const SizedBox(height: 4),
+                Text(
+                  'Use at least 8 characters including uppercase, lowercase, a number, and a special character.',
+                  style: TextStyle(fontSize: 13, color: inkSecondary),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: confirmPassController,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: 'Confirm New Password',
-                  prefixIcon: const Icon(Icons.lock_reset_rounded),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final pass = newPassController.text;
-                          if (pass.length < 8) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Password must be at least 8 characters long.')),
-                            );
-                            return;
-                          }
-                          if (pass != confirmPassController.text) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Passwords do not match.')),
-                            );
-                            return;
-                          }
-                          final messenger = ScaffoldMessenger.of(context);
-                          final navigator = Navigator.of(context);
-                          setModalState(() => isSaving = true);
-                          final success = await ref
-                              .read(authStateProvider.notifier)
-                              .changePassword(pass);
-                          setModalState(() => isSaving = false);
-                          if (mounted && success) {
-                            navigator.pop();
-                            messenger.showSnackBar(
-                              const SnackBar(
-                                content: Text('Password updated successfully!'),
-                                backgroundColor: Color(0xFF16A34A),
-                              ),
-                            );
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.brandCobalt,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: isSaving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                        )
-                      : const Text(
-                          'Update Password',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
+                const SizedBox(height: 18),
+                if (requiresCurrentPassword) ...[
+                  TextField(
+                    controller: currentPassController,
+                    obscureText: !showCurrent,
+                    style: TextStyle(color: inkPrimary),
+                    decoration: InputDecoration(
+                      labelText: 'Current Password',
+                      prefixIcon: const Icon(
+                        Icons.key_rounded,
+                        color: AppTheme.brandCobalt,
+                      ),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          showCurrent
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: inkSecondary,
                         ),
+                        onPressed: () =>
+                            setModalState(() => showCurrent = !showCurrent),
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                TextField(
+                  controller: newPassController,
+                  obscureText: !showNew,
+                  style: TextStyle(color: inkPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'New Password',
+                    prefixIcon: const Icon(
+                      Icons.lock_outline_rounded,
+                      color: AppTheme.brandCobalt,
+                    ),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        showNew
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        color: inkSecondary,
+                      ),
+                      onPressed: () => setModalState(() => showNew = !showNew),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmPassController,
+                  obscureText: !showConfirm,
+                  style: TextStyle(color: inkPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'Confirm New Password',
+                    prefixIcon: const Icon(
+                      Icons.lock_reset_rounded,
+                      color: AppTheme.brandCobalt,
+                    ),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        showConfirm
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        color: inkSecondary,
+                      ),
+                      onPressed: () =>
+                          setModalState(() => showConfirm = !showConfirm),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    errorText!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFEF4444),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            final currentPass = currentPassController.text;
+                            final pass = newPassController.text;
+                            if (requiresCurrentPassword &&
+                                currentPass.isEmpty) {
+                              setModalState(() {
+                                errorText =
+                                    'Please enter your current password.';
+                              });
+                              return;
+                            }
+                            if (pass.length < 8) {
+                              setModalState(() {
+                                errorText =
+                                    'New password must be at least 8 characters long.';
+                              });
+                              return;
+                            }
+                            if (pass != confirmPassController.text) {
+                              setModalState(() {
+                                errorText = 'Passwords do not match.';
+                              });
+                              return;
+                            }
+                            final messenger = ScaffoldMessenger.of(context);
+                            final navigator = Navigator.of(modalContext);
+                            setModalState(() {
+                              isSaving = true;
+                              errorText = null;
+                            });
+                            final success = await ref
+                                .read(authStateProvider.notifier)
+                                .changePassword(
+                                  pass,
+                                  currentPassword: requiresCurrentPassword
+                                      ? currentPass
+                                      : null,
+                                );
+                            if (!mounted) return;
+                            if (success) {
+                              navigator.pop();
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Password updated successfully!',
+                                  ),
+                                  backgroundColor: Color(0xFF16A34A),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            } else {
+                              setModalState(() {
+                                isSaving = false;
+                                errorText = ref
+                                        .read(authStateProvider.notifier)
+                                        .lastError ??
+                                    'Failed to update password.';
+                              });
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.brandCobalt,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: isSaving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text(
+                            'Update Password',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -802,86 +1129,116 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authStateProvider);
+    final themeMode = ref.watch(themeModeProvider);
     final user = authState.value;
 
     final userName = user?.name?.isNotEmpty == true
         ? user!.name!
-        : (user?.email.isNotEmpty == true ? user!.email.split('@').first : 'User');
+        : (user?.email.isNotEmpty == true
+            ? user!.email.split('@').first
+            : 'User');
     final userEmail = user?.email ?? '';
     final role = user?.role ?? (user?.workspaces.firstOrNull?.role ?? 'TENANT');
     final isLandlord = role == 'LANDLORD';
     final isManager = role == 'PROPERTY_MANAGER' || role == 'SUPER_ADMIN';
 
+    final activeMember = user?.workspaces
+            .where((m) => m.workspaceId == user.workspaceId)
+            .firstOrNull ??
+        user?.workspaces
+            .where((m) => m.role == 'PROPERTY_MANAGER')
+            .firstOrNull ??
+        user?.workspaces.firstOrNull;
+    final activeWorkspaceId = activeMember?.workspaceId ?? user?.workspaceId;
+    final activeWorkspaceName = activeMember?.workspace.name ?? 'Workspace';
+    final activeWorkspacePlan =
+        (activeMember?.workspace.plan ?? 'FREE').toUpperCase();
+
     final roleLabel = isLandlord
         ? 'Landlord / Property Owner'
         : (isManager ? 'Property Manager' : 'Tenant');
 
+    final isDark = AppTheme.isDark(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final surface = AppTheme.surfaceColor(context);
+    final border = AppTheme.hairlineBorder(context);
+
     final roleBadgeColor = isLandlord
-        ? const Color(0xFF047857)
-        : (isManager ? const Color(0xFF1D4ED8) : const Color(0xFF475569));
+        ? const Color(0xFF059669)
+        : (isManager ? AppTheme.cobalt(context) : inkSecondary);
 
     final roleBadgeBg = isLandlord
-        ? const Color(0xFFECFDF5)
-        : (isManager ? const Color(0xFFEFF6FF) : const Color(0xFFF1F5F9));
+        ? const Color(0xFF10B981).withValues(alpha: isDark ? 0.16 : 0.10)
+        : (isManager
+            ? AppTheme.brandCobalt.withValues(alpha: isDark ? 0.18 : 0.10)
+            : AppTheme.elevatedSurfaceColor(context));
 
     final roleBadgeBorder = isLandlord
-        ? const Color(0xFFA7F3D0)
-        : (isManager ? const Color(0xFFBFDBFE) : const Color(0xFFE2E8F0));
+        ? const Color(0xFF10B981).withValues(alpha: 0.35)
+        : (isManager
+            ? AppTheme.brandCobalt.withValues(alpha: 0.35)
+            : border);
 
     final currentBankCode = user?.bankCode;
     final currentAccNum = user?.accountNumber;
     final bankName = NigerianBanks.getBankName(currentBankCode);
     final hasBankConfigured = currentAccNum != null && currentAccNum.isNotEmpty;
-    final bankTrailingText = hasBankConfigured
-        ? '${bankName != "N/A" ? bankName.split(" ").first : "Bank"} ••••${currentAccNum.length >= 4 ? currentAccNum.substring(currentAccNum.length - 4) : currentAccNum}'
-        : 'Configure';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppTheme.scaffoldColor(context),
       body: SafeArea(
         child: user == null && authState.isLoading
             ? const AppLoadingIndicator()
             : SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20.0,
+                  vertical: 16.0,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header Bar with Back Button if pushed
                     Row(
                       children: [
                         if (Navigator.canPop(context)) ...[
                           IconButton(
                             onPressed: () {
-                              if (context.canPop()) {
-                                context.pop();
+                              if (Navigator.canPop(context)) {
+                                Navigator.pop(context);
                               } else {
                                 context.go('/landlord');
                               }
                             },
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.arrow_back_ios_new_rounded,
-                              color: AppTheme.brandNavy,
+                              color: inkPrimary,
                               size: 20,
                             ),
                             padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                            constraints: const BoxConstraints(
+                              minWidth: 36,
+                              minHeight: 36,
+                            ),
                           ),
                           const SizedBox(width: 8),
                         ],
-                        const Text(
+                        Text(
                           'Account Settings',
                           style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w900,
-                            color: AppTheme.brandNavy,
+                            color: inkPrimary,
                             letterSpacing: -0.8,
                           ),
                         ),
                         const Spacer(),
                         IconButton(
                           onPressed: () => _confirmLogout(context),
-                          icon: const Icon(Icons.logout_rounded, color: Color(0xFFEF4444)),
+                          icon: const Icon(
+                            Icons.logout_rounded,
+                            color: Color(0xFFEF4444),
+                          ),
                           tooltip: 'Log Out',
                         ),
                       ],
@@ -892,20 +1249,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     Container(
                       padding: const EdgeInsets.all(16.0),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: surface,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: border),
                         boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.02),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
+                          if (!isDark)
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.02),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
                         ],
                       ),
                       child: Row(
                         children: [
-                          // Avatar with Camera Icon Overlay & Interactive Picker
                           InkWell(
                             onTap: _showProfileImagePickerModal,
                             borderRadius: BorderRadius.circular(34),
@@ -915,10 +1272,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   width: 68,
                                   height: 68,
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFEFF6FF),
+                                    color: isDark
+                                        ? AppTheme.brandCobalt
+                                            .withValues(alpha: 0.18)
+                                        : const Color(0xFFEFF6FF),
                                     shape: BoxShape.circle,
                                     border: Border.all(
-                                      color: const Color(0xFFDBEAFE),
+                                      color: isDark
+                                          ? AppTheme.brandCobalt
+                                              .withValues(alpha: 0.4)
+                                          : const Color(0xFFDBEAFE),
                                       width: 2,
                                     ),
                                   ),
@@ -934,12 +1297,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                         : Center(
                                             child: Text(
                                               userName.isNotEmpty
-                                                  ? userName.trim()[0].toUpperCase()
+                                                  ? userName
+                                                      .trim()[0]
+                                                      .toUpperCase()
                                                   : 'U',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 26,
                                                 fontWeight: FontWeight.w800,
-                                                color: AppTheme.brandCobalt,
+                                                color: AppTheme.cobalt(context),
                                               ),
                                             ),
                                           ),
@@ -954,14 +1319,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     decoration: BoxDecoration(
                                       color: AppTheme.brandCobalt,
                                       shape: BoxShape.circle,
-                                      border: Border.all(color: Colors.white, width: 2),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(alpha: 0.12),
-                                          blurRadius: 4,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ],
+                                      border: Border.all(
+                                        color: surface,
+                                        width: 2,
+                                      ),
                                     ),
                                     child: const Icon(
                                       Icons.camera_alt_rounded,
@@ -974,35 +1335,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                           ),
                           const SizedBox(width: 16),
-
-                          // Name, Email, and Plan Badge
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   userName,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.w800,
-                                    color: AppTheme.brandNavy,
+                                    color: inkPrimary,
                                     letterSpacing: -0.4,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   userEmail,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w500,
-                                    color: Color(0xFF64748B),
+                                    color: inkSecondary,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 const SizedBox(height: 8),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: roleBadgeBg,
                                     borderRadius: BorderRadius.circular(10),
@@ -1014,7 +1376,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       Icon(
                                         isLandlord
                                             ? Icons.real_estate_agent_rounded
-                                            : (isManager ? Icons.business_center_rounded : Icons.home_rounded),
+                                            : (isManager
+                                                ? Icons.business_center_rounded
+                                                : Icons.home_rounded),
                                         size: 13,
                                         color: roleBadgeColor,
                                       ),
@@ -1038,73 +1402,83 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // PERSONAL & BUSINESS SECTION
-                    _buildSectionHeader('PERSONAL & BUSINESS'),
+                    // WORKSPACE & BILLING SECTION (Property Managers)
+                    if (isManager) ...[
+                      if (activeWorkspacePlan == 'FREE') ...[
+                        _buildFreePlanUpgradeBanner(
+                          isDark: isDark,
+                          onTap: () => _openBillingScreen(
+                            activeWorkspaceId: activeWorkspaceId,
+                            activeWorkspaceName: activeWorkspaceName,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                      ],
+                      _buildSectionHeader('WORKSPACE & BILLING'),
+                      const SizedBox(height: 8),
+                      _buildSettingsCard([
+                        _SettingsRow(
+                          icon: Icons.apartment_rounded,
+                          title: 'Workspace General Settings',
+                          trailingText: activeWorkspaceName,
+                          onTap: () {
+                            if (activeWorkspaceId == null ||
+                                activeWorkspaceId.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('No active workspace found.'),
+                                ),
+                              );
+                              return;
+                            }
+                            _showEditWorkspaceNameModal(
+                              workspaceId: activeWorkspaceId,
+                              currentWorkspaceName: activeWorkspaceName,
+                            );
+                          },
+                        ),
+                        _SettingsRow(
+                          icon: Icons.workspace_premium_outlined,
+                          title: 'Billing & Subscriptions',
+                          trailingText: '$activeWorkspacePlan Plan',
+                          trailingColor: activeWorkspacePlan == 'FREE'
+                              ? inkSecondary
+                              : AppTheme.cobalt(context),
+                          isLast: true,
+                          onTap: () => _openBillingScreen(
+                            activeWorkspaceId: activeWorkspaceId,
+                            activeWorkspaceName: activeWorkspaceName,
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: 24),
+                    ],
+
+                    // PERSONAL PROFILE SECTION
+                    _buildSectionHeader('PERSONAL PROFILE'),
                     const SizedBox(height: 8),
                     _buildSettingsCard([
                       _SettingsRow(
                         icon: Icons.person_outline_rounded,
-                        title: isLandlord ? 'Edit Landlord Details' : 'Edit Personal Details',
-                        isLast: !isManager && !isLandlord,
+                        title: isLandlord
+                            ? 'Edit Landlord Details'
+                            : 'Edit Personal Details',
+                        isLast: !isLandlord,
                         onTap: () => _showEditPersonalInfoModal(userName),
                       ),
-                      if (isManager)
-                        _SettingsRow(
-                          icon: Icons.account_balance_outlined,
-                          title: 'Rent Collection Bank',
-                          trailingText: bankTrailingText,
-                          trailingColor: hasBankConfigured ? const Color(0xFF16A34A) : null,
-                          isLast: true,
-                          onTap: _showPayoutBankModal,
-                        )
-                      else if (isLandlord)
+                      if (isLandlord)
                         _SettingsRow(
                           icon: Icons.account_balance_outlined,
                           title: 'Rent Collection Bank',
                           trailingText: hasBankConfigured
                               ? (bankName != 'N/A' ? bankName : 'Configured')
                               : 'Not Configured',
-                          trailingColor: hasBankConfigured ? const Color(0xFF16A34A) : const Color(0xFF64748B),
+                          trailingColor: hasBankConfigured
+                              ? const Color(0xFF16A34A)
+                              : inkSecondary,
                           isLast: true,
                           onTap: _showReadOnlyRentAccountModal,
                         ),
-                    ]),
-                    const SizedBox(height: 24),
-
-                    // PREFERENCES SECTION
-                    _buildSectionHeader('PREFERENCES'),
-                    const SizedBox(height: 8),
-                    _buildSettingsCard([
-                      _SettingsRow(
-                        icon: Icons.notifications_none_rounded,
-                        title: 'Notification Settings',
-                        trailingText: 'Enabled',
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const NotificationSettingsScreen()),
-                          );
-                        },
-                      ),
-                      _SettingsRow(
-                        icon: Icons.remove_red_eye_outlined,
-                        title: 'Appearance',
-                        trailingText: _selectedAppearance,
-                        onTap: _showAppearancePicker,
-                      ),
-                      _SettingsRow(
-                        icon: Icons.language_rounded,
-                        title: 'Language',
-                        trailingText: _selectedLanguage,
-                        onTap: _showLanguagePicker,
-                      ),
-                      _SettingsRow(
-                        icon: Icons.credit_card_rounded,
-                        title: 'Currency',
-                        trailingText: _selectedCurrency,
-                        isLast: true,
-                        onTap: _showCurrencyPicker,
-                      ),
                     ]),
                     const SizedBox(height: 24),
 
@@ -1124,34 +1498,48 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         onTap: () {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const PrivacySecurityScreen()),
+                            MaterialPageRoute(
+                              builder: (_) => const PrivacySecurityScreen(),
+                            ),
                           );
                         },
                       ),
                     ]),
                     const SizedBox(height: 24),
 
-                    // DATA SECTION
-                    _buildSectionHeader('DATA & GOVERNANCE'),
+                    // PREFERENCES SECTION
+                    _buildSectionHeader('PREFERENCES'),
                     const SizedBox(height: 8),
                     _buildSettingsCard([
                       _SettingsRow(
-                        icon: Icons.download_rounded,
-                        title: 'Export Account Data',
-                        onTap: _exportUserData,
+                        icon: Icons.notifications_none_rounded,
+                        title: 'Notification Settings',
+                        trailingText: 'Enabled',
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  const NotificationSettingsScreen(),
+                            ),
+                          );
+                        },
                       ),
                       _SettingsRow(
-                        icon: isLandlord ? Icons.verified_user_outlined : Icons.delete_outline_rounded,
-                        iconColor: isLandlord ? const Color(0xFF475569) : const Color(0xFFEF4444),
-                        title: isLandlord ? 'Account Closure & Offboarding' : 'Delete Account',
-                        titleColor: isLandlord ? AppTheme.brandNavy : const Color(0xFFEF4444),
-                        trailingText: isLandlord ? 'Protected' : null,
-                        trailingColor: isLandlord ? const Color(0xFF16A34A) : const Color(0xFFEF4444),
+                        icon: Icons.brightness_6_outlined,
+                        title: 'Appearance',
+                        trailingText: ThemeModeService.labelFor(themeMode),
+                        onTap: _showAppearancePicker,
+                      ),
+                      _SettingsRow(
+                        icon: Icons.payments_outlined,
+                        title: 'Currency',
+                        trailingText: _operatingCurrency,
                         isLast: true,
-                        onTap: () => _confirmDeleteAccount(isLandlord: isLandlord),
+                        onTap: _showCurrencyPicker,
                       ),
                     ]),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 24),
 
                     // LOGOUT SECTION
                     _buildSettingsCard([
@@ -1166,14 +1554,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ]),
                     const SizedBox(height: 24),
 
-                    // Version Footer
                     Center(
                       child: Text(
                         'PropertyStack v$_appVersion',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF94A3B8),
+                          color: inkSecondary,
                         ),
                       ),
                     ),
@@ -1185,15 +1572,130 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  void _openBillingScreen({
+    required String? activeWorkspaceId,
+    required String activeWorkspaceName,
+  }) {
+    if (activeWorkspaceId == null || activeWorkspaceId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No active workspace found.'),
+        ),
+      );
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BillingSubscriptionScreen(
+          workspaceId: activeWorkspaceId,
+          initialWorkspaceName: activeWorkspaceName,
+        ),
+      ),
+    ).then((_) {
+      if (mounted) {
+        ref.read(authStateProvider.notifier).refreshUserSilently();
+      }
+    });
+  }
+
+  Widget _buildFreePlanUpgradeBanner({
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    final gradient = isDark
+        ? const LinearGradient(
+            colors: [Color(0xFF291F09), Color(0xFF1C1609)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          )
+        : const LinearGradient(
+            colors: [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          );
+    final borderColor =
+        isDark ? const Color(0xFF92400E) : const Color(0xFFFCD34D);
+    final titleColor =
+        isDark ? const Color(0xFFFEF3C7) : const Color(0xFF451A03);
+    final bodyColor =
+        isDark ? const Color(0xFFFDE68A) : const Color(0xFF78350F);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          gradient: gradient,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                ),
+              ),
+              child: const Icon(
+                Icons.diamond_outlined,
+                color: Color(0xFFD97706),
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Upgrade Your Workspace',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: titleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'More properties. More power. Subscribe now and take your management to the next level.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: bodyColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: titleColor,
+              size: 22,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSectionHeader(String title) {
     return Padding(
       padding: const EdgeInsets.only(left: 4.0),
       child: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w800,
-          color: Color(0xFF94A3B8),
+          color: AppTheme.inkSecondary(context),
           letterSpacing: 0.8,
         ),
       ),
@@ -1201,17 +1703,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Widget _buildSettingsCard(List<Widget> children) {
+    final isDark = AppTheme.isDark(context);
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.015),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
+          if (!isDark)
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.015),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
         ],
       ),
       child: Column(children: children),
@@ -1219,159 +1723,227 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   void _showAppearancePicker() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Appearance',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
-            ),
-            const SizedBox(height: 16),
-            ...['Light Mode', 'Dark Mode', 'System Default'].map(
-              (mode) => RadioListTile<String>(
-                title: Text(mode, style: const TextStyle(fontWeight: FontWeight.w600)),
-                value: mode,
-                groupValue: _selectedAppearance,
-                activeColor: AppTheme.brandCobalt,
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() => _selectedAppearance = val);
-                    Navigator.pop(context);
-                  }
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+    final currentMode = ref.read(themeModeProvider);
+    final options = <(ThemeMode, String, IconData)>[
+      (ThemeMode.light, 'Light Mode', Icons.light_mode_outlined),
+      (ThemeMode.dark, 'Dark Mode', Icons.dark_mode_outlined),
+      (ThemeMode.system, 'System Default', Icons.brightness_auto_outlined),
+    ];
 
-  void _showLanguagePicker() {
     showModalBottomSheet(
       context: context,
+      backgroundColor: AppTheme.surfaceColor(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Language',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
-            ),
-            const SizedBox(height: 16),
-            ...['English', 'French', 'Spanish'].map(
-              (lang) => RadioListTile<String>(
-                title: Text(lang, style: const TextStyle(fontWeight: FontWeight.w600)),
-                value: lang,
-                groupValue: _selectedLanguage,
-                activeColor: AppTheme.brandCobalt,
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() => _selectedLanguage = val);
-                    Navigator.pop(context);
-                  }
-                },
+      builder: (modalContext) {
+        final inkPrimary = AppTheme.inkPrimary(modalContext);
+        final inkSecondary = AppTheme.inkSecondary(modalContext);
+        final border = AppTheme.hairlineBorder(modalContext);
+        final isDark = AppTheme.isDark(modalContext);
+
+        return Container(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Appearance',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: inkPrimary,
+                ),
               ),
-            ),
-          ],
-        ),
-      ),
+              const SizedBox(height: 4),
+              Text(
+                'Choose how PropertyStack looks across your device.',
+                style: TextStyle(fontSize: 13, color: inkSecondary),
+              ),
+              const SizedBox(height: 16),
+              ...options.map((entry) {
+                final (mode, label, icon) = entry;
+                final isSelected = mode == currentMode;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: InkWell(
+                    onTap: () {
+                      ref.read(themeModeProvider.notifier).setThemeMode(mode);
+                      Navigator.pop(modalContext);
+                    },
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppTheme.brandCobalt
+                                .withValues(alpha: isDark ? 0.18 : 0.08)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isSelected ? AppTheme.brandCobalt : border,
+                          width: isSelected ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            icon,
+                            size: 20,
+                            color: isSelected
+                                ? AppTheme.cobalt(modalContext)
+                                : inkSecondary,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: inkPrimary,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            isSelected
+                                ? Icons.check_circle_rounded
+                                : Icons.circle_outlined,
+                            size: 20,
+                            color: isSelected
+                                ? AppTheme.cobalt(modalContext)
+                                : inkSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+        );
+      },
     );
   }
 
   void _showCurrencyPicker() {
     showModalBottomSheet(
       context: context,
+      backgroundColor: AppTheme.surfaceColor(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Operating Currency',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'PropertyStack currently processes all rental invoices, automated disbursements, and bank transfers exclusively in Nigerian Naira (NGN).',
-              style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFBFDBFE)),
+      builder: (modalContext) {
+        final inkPrimary = AppTheme.inkPrimary(modalContext);
+        final inkSecondary = AppTheme.inkSecondary(modalContext);
+        final isDark = AppTheme.isDark(modalContext);
+        return Container(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Operating Currency',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: inkPrimary,
+                ),
               ),
-              child: const Row(
-                children: [
-                  Icon(Icons.check_circle_rounded, color: AppTheme.brandCobalt, size: 22),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'NGN ₦ (Nigerian Naira)',
-                          style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A), fontSize: 14),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Active currency for all transactions',
-                          style: TextStyle(color: Color(0xFF3B82F6), fontWeight: FontWeight.w500, fontSize: 12),
-                        ),
-                      ],
+              const SizedBox(height: 8),
+              Text(
+                'PropertyStack currently processes all rental invoices, automated disbursements, and bank transfers exclusively in Nigerian Naira (NGN).',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: inkSecondary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppTheme.brandCobalt.withValues(alpha: 0.16)
+                      : const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isDark
+                        ? AppTheme.brandCobalt.withValues(alpha: 0.4)
+                        : const Color(0xFFBFDBFE),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_rounded,
+                      color: AppTheme.cobalt(modalContext),
+                      size: 22,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'NGN ₦ (Nigerian Naira)',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: inkPrimary,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Active currency for all transactions',
+                            style: TextStyle(
+                              color: AppTheme.cobalt(modalContext),
+                              fontWeight: FontWeight.w500,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(modalContext),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.brandCobalt,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              height: 46,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(context),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.brandCobalt,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  child: const Text(
+                    'Got it',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
-                child: const Text('Got it', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-
-
-  void _exportUserData() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Preparing account data export (CSV/PDF)... Check your email shortly.'),
-        backgroundColor: AppTheme.brandCobalt,
-        behavior: SnackBarBehavior.floating,
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1379,13 +1951,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surfaceColor(ctx),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Log Out?', style: TextStyle(fontWeight: FontWeight.w800)),
-        content: const Text('Are you sure you want to sign out of your account on this device?'),
+        title: Text(
+          'Log Out?',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: AppTheme.inkPrimary(ctx),
+          ),
+        ),
+        content: Text(
+          'Are you sure you want to sign out of your account on this device?',
+          style: TextStyle(color: AppTheme.inkSecondary(ctx)),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+            child: Text(
+              'Cancel',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: AppTheme.inkSecondary(ctx),
+              ),
+            ),
           ),
           ElevatedButton(
             onPressed: () {
@@ -1395,217 +1983,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFEF4444),
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              minimumSize: const Size(96, 42),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
-            child: const Text('Log Out', style: TextStyle(fontWeight: FontWeight.w700)),
+            child: const Text(
+              'Log Out',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
     );
   }
-
-  void _confirmDeleteAccount({required bool isLandlord}) {
-    if (isLandlord) {
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (context) => Padding(
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 24,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 28,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.shield_outlined,
-                      color: AppTheme.brandCobalt,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Account & Portfolio Offboarding',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.brandNavy,
-                          ),
-                        ),
-                        Text(
-                          'PropertyStack Data Governance',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  children: [
-                    _buildOffboardInfoRow(
-                      Icons.gavel_rounded,
-                      'Active Leases & Legal Contracts',
-                      'Your properties have active tenant leases and tenancy agreements that remain legally binding under management.',
-                    ),
-                    const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                    _buildOffboardInfoRow(
-                      Icons.receipt_long_rounded,
-                      'Financial & Tax Audit Trail',
-                      'Rent payment history, invoices, and disbursement ledgers must be retained for auditing and tax compliance.',
-                    ),
-                    const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                    _buildOffboardInfoRow(
-                      Icons.supervised_user_circle_rounded,
-                      'Agency Offboarding Required',
-                      'To offboard your properties, please contact your managing agent to reconcile accounts and transfer deeds.',
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const HelpSupportScreen()),
-                    );
-                  },
-                  icon: const Icon(Icons.support_agent_rounded, color: Colors.white, size: 20),
-                  label: const Text(
-                    'Contact Managing Agent',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.brandCobalt,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    ref.read(authStateProvider.notifier).logout();
-                  },
-                  icon: const Icon(Icons.logout_rounded, color: Color(0xFF64748B), size: 18),
-                  label: const Text(
-                    'Sign Out of Device',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFCBD5E1)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    } else {
-      showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Delete Account?', style: TextStyle(fontWeight: FontWeight.w800)),
-          content: const Text(
-            'This action is permanent and cannot be undone. All active workspaces, tenant records, and payment histories will be permanently deleted.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                ref.read(authStateProvider.notifier).logout();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFEF4444),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: const Text('Delete', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-            ),
-          ],
-        ),
-      );
-    }
-  }
-
-  Widget _buildOffboardInfoRow(IconData icon, String title, String description) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: AppTheme.brandCobalt),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.brandNavy,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                description,
-                style: const TextStyle(
-                  fontSize: 12,
-                  height: 1.35,
-                  color: Color(0xFF64748B),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-
 }
 
 class _SettingsRow extends StatelessWidget {
@@ -1631,16 +2022,23 @@ class _SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final border = AppTheme.hairlineBorder(context);
+
     return Column(
       children: [
         InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(20),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 14.0),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16.0,
+              vertical: 14.0,
+            ),
             child: Row(
               children: [
-                Icon(icon, color: iconColor ?? const Color(0xFF475569), size: 22),
+                Icon(icon, color: iconColor ?? inkSecondary, size: 22),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Text(
@@ -1648,23 +2046,28 @@ class _SettingsRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: titleColor ?? AppTheme.brandNavy,
+                      color: titleColor ?? inkPrimary,
                     ),
                   ),
                 ),
                 if (trailingText != null)
-                  Text(
-                    trailingText!,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: trailingColor ?? const Color(0xFF64748B),
+                  Flexible(
+                    child: Text(
+                      trailingText!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: trailingColor ?? inkSecondary,
+                      ),
                     ),
                   ),
                 const SizedBox(width: 6),
                 Icon(
                   Icons.chevron_right_rounded,
-                  color: trailingColor ?? const Color(0xFF94A3B8),
+                  color: trailingColor ?? inkSecondary,
                   size: 20,
                 ),
               ],
@@ -1672,12 +2075,12 @@ class _SettingsRow extends StatelessWidget {
           ),
         ),
         if (!isLast)
-          const Divider(
+          Divider(
             height: 1,
             thickness: 1,
             indent: 52,
             endIndent: 16,
-            color: Color(0xFFF1F5F9),
+            color: border,
           ),
       ],
     );

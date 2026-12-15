@@ -15,6 +15,7 @@ import '../../../../core/widgets/app_update_dialog.dart';
 import '../data/landlord_stats.dart';
 import 'landlord_home_notifier.dart';
 import 'widgets/bank_change_approval_card.dart';
+import 'widgets/subscription_expiry_banner_card.dart';
 import '../../owners/presentation/bank_change_requests_notifier.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
@@ -61,6 +62,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                 onRefresh: () async {
                   await ref.read(authStateProvider.notifier).checkAuth();
                   ref.invalidate(landlordStatsProvider);
+                  ref.invalidate(workspaceUpgradeRequestsProvider);
                   await ref
                       .read(bankChangeRequestsProvider.notifier)
                       .loadRequests();
@@ -76,6 +78,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                       const SizedBox(height: 20),
 
                       if (!isManager) const BankChangeApprovalCard(),
+                      if (isManager) const SubscriptionExpiryBannerCard(),
 
                       // 2. Timeframe Filter Dropdown
                       _buildTimeframeDropdown(context),
@@ -372,27 +375,39 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: hasBank ? const Color(0xFFECFDF5) : const Color(0xFFFFFBEB),
+                  color: (isManager || hasBank)
+                      ? const Color(0xFFECFDF5)
+                      : const Color(0xFFFFFBEB),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: hasBank ? const Color(0xFFA7F3D0) : const Color(0xFFFDE68A),
+                    color: (isManager || hasBank)
+                        ? const Color(0xFFA7F3D0)
+                        : const Color(0xFFFDE68A),
                   ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      hasBank ? Icons.check_circle_rounded : Icons.info_outline_rounded,
+                      (isManager || hasBank)
+                          ? Icons.check_circle_rounded
+                          : Icons.info_outline_rounded,
                       size: 12,
-                      color: hasBank ? const Color(0xFF047857) : const Color(0xFFB45309),
+                      color: (isManager || hasBank)
+                          ? const Color(0xFF047857)
+                          : const Color(0xFFB45309),
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      hasBank ? 'Rent Account Active' : 'Rent Account Pending',
+                      isManager
+                          ? 'Per-Landlord Accounts'
+                          : (hasBank ? 'Rent Account Active' : 'Rent Account Pending'),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: hasBank ? const Color(0xFF047857) : const Color(0xFFB45309),
+                        color: (isManager || hasBank)
+                            ? const Color(0xFF047857)
+                            : const Color(0xFFB45309),
                       ),
                     ),
                   ],

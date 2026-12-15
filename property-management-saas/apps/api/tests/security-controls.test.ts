@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import dns from "dns/promises";
 import crypto from "crypto";
 
@@ -407,4 +407,34 @@ describe("Security Access Controls & Gateways", () => {
       expect(response.json().error).toBe("Yearly rent cannot be negative");
     });
   });
+
+  afterAll(async () => {
+    const hash = (t: string) => crypto.createHash("sha256").update(t).digest("hex");
+    authCache.delete(hash(tenantToken));
+    authCache.delete(hash(otherTenantToken));
+    authCache.delete(hash(managerToken));
+
+    const wsIds = [workspaceId, otherWorkspaceId].filter((id): id is string => Boolean(id));
+    const uIds = [tenantUserId, otherTenantUserId, managerUserId].filter(
+      (id): id is string => Boolean(id),
+    );
+    if (wsIds.length > 0) {
+      await prisma.paymentTransaction.deleteMany({
+        where: { payment: { workspaceId: { in: wsIds } } },
+      });
+      await prisma.payment.deleteMany({ where: { workspaceId: { in: wsIds } } });
+      await prisma.lease.deleteMany({ where: { property: { workspaceId: { in: wsIds } } } });
+      await prisma.maintenanceMessage.deleteMany({ where: { workspaceId: { in: wsIds } } });
+      await prisma.maintenanceRequest.deleteMany({ where: { workspaceId: { in: wsIds } } });
+      await prisma.unit.deleteMany({ where: { workspaceId: { in: wsIds } } });
+      await prisma.property.deleteMany({ where: { workspaceId: { in: wsIds } } });
+      await prisma.tenant.deleteMany({ where: { workspaceId: { in: wsIds } } });
+      await prisma.workspaceMember.deleteMany({ where: { workspaceId: { in: wsIds } } });
+      await prisma.workspace.deleteMany({ where: { id: { in: wsIds } } });
+    }
+    if (uIds.length > 0) {
+      await prisma.notification.deleteMany({ where: { userId: { in: uIds } } });
+      await prisma.user.deleteMany({ where: { id: { in: uIds } } });
+    }
+  }, 30_000);
 });

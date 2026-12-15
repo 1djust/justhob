@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 import '../data/auth_repository.dart';
@@ -5,6 +6,8 @@ import '../domain/user.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/socket_service.dart';
 import '../../../../core/services/biometric_service.dart';
+import '../../../../core/services/lifecycle_service.dart';
+import '../../../../core/services/quick_unlock_service.dart';
 import 'login_screen.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
@@ -42,10 +45,32 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     }
   }
 
+  /// Refreshes the authenticated user's profile and workspace subscription plan
+  /// in the background without triggering a loading state or logging out on
+  /// transient network errors.
+  Future<void> refreshUserSilently() async {
+    final currentUser = state.valueOrNull;
+    if (currentUser == null) return;
+    try {
+      final user = await _repository.getMe();
+      if (user != null) {
+        state = AsyncValue.data(user);
+      }
+    } catch (e) {
+      debugPrint('[AuthNotifier] Silent user refresh skipped: $e');
+    }
+  }
+
   Future<void> login(String email, String password) async {
     state = const AsyncValue.loading();
     try {
       final user = await _repository.login(email, password);
+      if (user != null) {
+        await QuickUnlockService().syncUserDisplayName(
+          email: user.email,
+          fullName: user.name,
+        );
+      }
       // Initialize socket with new token
       await SocketService().init();
       state = AsyncValue.data(user);
@@ -57,9 +82,21 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
 
   void setUser(User? user) {
     state = AsyncValue.data(user);
+    if (user != null) {
+      unawaited(
+        QuickUnlockService().syncUserDisplayName(
+          email: user.email,
+          fullName: user.name,
+        ),
+      );
+    }
   }
 
   Future<void> logout() async {
+    final isBackgroundLock = LifecycleService.isBackgroundAutoLockActive;
+    if (!isBackgroundLock) {
+      await QuickUnlockService().deactivateOnManualLogout();
+    }
     SocketService().disconnect();
     try {
       await _repository.logout();
@@ -78,13 +115,21 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     String? currentPassword,
   }) async {
     lastError = null;
+    final email = state.valueOrNull?.email;
     try {
       final updatedUser = await _repository.changePassword(
         newPassword,
         currentPassword: currentPassword,
       );
-      // Security: Clear cached biometric password so stale credentials are not retained
-      await BiometricService().disableBiometric();
+      // Keep saved PIN & fingerprint credentials valid with the new password.
+      if (email != null) {
+        await QuickUnlockService().syncUpdatedPassword(
+          email: email,
+          newPassword: newPassword,
+        );
+      } else {
+        await BiometricService().disableBiometric();
+      }
       if (updatedUser != null) {
         // Directly set the new user state (with mustChangePassword: false and fresh token)
         state = AsyncValue.data(updatedUser);
@@ -123,6 +168,10 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
       );
       if (updatedUser != null) {
         state = AsyncValue.data(updatedUser);
+        await QuickUnlockService().syncUserDisplayName(
+          email: updatedUser.email,
+          fullName: updatedUser.name,
+        );
       } else {
         await checkAuth();
       }

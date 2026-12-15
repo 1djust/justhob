@@ -8,9 +8,12 @@ class Workspace with _$Workspace {
   const factory Workspace({
     required String id,
     required String name,
+    @Default('FREE') String plan,
+    String? subscriptionExpiresAt,
   }) = _Workspace;
 
-  factory Workspace.fromJson(Map<String, dynamic> json) => _$WorkspaceFromJson(json);
+  factory Workspace.fromJson(Map<String, dynamic> json) =>
+      _$WorkspaceFromJson(json);
 }
 
 @freezed
@@ -22,5 +25,6 @@ class WorkspaceMember with _$WorkspaceMember {
     required Workspace workspace,
   }) = _WorkspaceMember;
 
-  factory WorkspaceMember.fromJson(Map<String, dynamic> json) => _$WorkspaceMemberFromJson(json);
+  factory WorkspaceMember.fromJson(Map<String, dynamic> json) =>
+      _$WorkspaceMemberFromJson(json);
 }

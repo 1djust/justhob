@@ -5,6 +5,11 @@ import { authenticate } from "../lib/middleware";
 import { Prisma } from "@prisma/client";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
+import {
+  reconcileWorkspaceIfPastDue,
+  resolveEffectiveWorkspacePlan,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 
 const DashboardQuery = Type.Object({ status: Type.Optional(Type.String()) });
 const MaintenanceBody = Type.Object({
@@ -98,7 +103,7 @@ async function getAuthenticatedTenant(userId: string) {
           workspaceId,
           role: "TENANT",
         },
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     // 2. Link tenant ID if created with temp ID
@@ -106,7 +111,7 @@ async function getAuthenticatedTenant(userId: string) {
       await prisma.tenant.update({
         where: { id: tenant.id },
         data: { id: user.id },
-      }).catch(() => {});
+      }).catch(() => { });
       tenant.id = user.id;
     }
   }
@@ -184,14 +189,14 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
     if (!tenant)
       return reply.status(404).send({ error: "Tenant profile not found" });
 
-    // Resolve each lease's rent payment bank account per assigned landlord first,
-    // falling back to the manager's workspace bank account when no owner bank exists.
-    // Pending change requests are ignored so tenants always see the active approved account.
+    // Resolve each lease's rent payment bank account strictly from the assigned landlord.
+    // Workspace/manager bank accounts are disallowed; pending change requests are ignored
+    // so tenants always see only the landlord's active approved account.
     const leasesWithPaymentInfo = await Promise.all(
       (tenant.leases || []).map(async (lease) => {
-        let bankCode = tenant.workspace?.bankCode || null;
-        let accountNumber = tenant.workspace?.accountNumber || null;
-        let accountName = tenant.workspace?.accountName || null;
+        let bankCode: string | null = null;
+        let accountNumber: string | null = null;
+        let accountName: string | null = null;
 
         if (lease.property?.owner?.id) {
           const member = await prisma.workspaceMember.findUnique({
@@ -217,11 +222,11 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
         const paymentInfo =
           bankCode || accountNumber || accountName
             ? {
-                payoutStrategy: "MANAGER_COLLECTS",
-                bankCode,
-                accountNumber,
-                accountName,
-              }
+              payoutStrategy: "MANAGER_COLLECTS",
+              bankCode,
+              accountNumber,
+              accountName,
+            }
             : null;
 
         return {
@@ -298,6 +303,10 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
           .send({ error: "Property ID and description are required" });
       }
 
+      await reconcileWorkspaceIfPastDue(workspaceId, {
+        io: (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+      });
+
       const maintenanceRequest = await prisma
         .$transaction(async (tx: Prisma.TransactionClient) => {
           // Lock the workspace record to prevent race conditions on limit checks (parameterized with Prisma.sql)
@@ -314,7 +323,10 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
           const workspace = await tx.workspace.findUnique({
             where: { id: workspaceId },
           });
-          if (workspace?.plan === "FREE") {
+          const effectivePlan = await resolveEffectiveWorkspacePlan(workspace, {
+            io: (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+          });
+          if (effectivePlan === "FREE") {
             const activeCount = await tx.maintenanceRequest.count({
               where: {
                 workspaceId,
@@ -493,7 +505,10 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
           }
         }
 
-        if (workspace?.plan === "FREE") {
+        const effectivePlan = await resolveEffectiveWorkspacePlan(workspace, {
+          io: (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+        });
+        if (effectivePlan === "FREE") {
           const startOfMonth = new Date(
             new Date().getFullYear(),
             new Date().getMonth(),

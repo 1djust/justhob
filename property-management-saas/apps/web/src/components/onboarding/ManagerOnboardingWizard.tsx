@@ -6,19 +6,15 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
-  CreditCard,
   Home,
-  Landmark,
   LogOut,
   Phone,
   ShieldCheck,
-  UserCheck,
   Briefcase,
   AlertCircle,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
-import { NIGERIAN_BANKS, resolveBankName } from "@/lib/nigerian-banks";
 import {
   buildMobileAppReturnUrl,
   setMobileOnboardingSource,
@@ -70,10 +66,6 @@ export interface ManagerOnboardingWizardProps {
   onLogout: () => Promise<void> | void;
 }
 
-const SORTED_BANKS = [...NIGERIAN_BANKS].sort((a, b) =>
-  a.name.localeCompare(b.name),
-);
-
 export function ManagerOnboardingWizard({
   user,
   isMobileHandoff = false,
@@ -84,9 +76,6 @@ export function ManagerOnboardingWizard({
   const [address, setAddress] = React.useState(user?.address ?? "");
   const [occupation, setOccupation] = React.useState(user?.occupation ?? "");
   const [phone, setPhone] = React.useState("");
-  const [bankCode, setBankCode] = React.useState("");
-  const [accountNumber, setAccountNumber] = React.useState("");
-  const [accountName, setAccountName] = React.useState("");
 
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [isSigningOut, setIsSigningOut] = React.useState(false);
@@ -101,23 +90,8 @@ export function ManagerOnboardingWizard({
   const isPortfolioComplete =
     hasValidWorkspaceName && hasValidAddress && hasValidOccupation;
 
-  const trimmedAccountNumber = accountNumber.trim();
-  const hasPartialAccountNumber =
-    trimmedAccountNumber.length > 0 && trimmedAccountNumber.length !== 10;
-  const isPayoutConfigured =
-    bankCode.trim().length > 0 &&
-    trimmedAccountNumber.length === 10 &&
-    accountName.trim().length >= 2;
-
   const displayName =
     user?.name?.trim() || user?.email?.split("@")[0] || "Manager";
-
-  const handleAccountNumberChange = (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ): void => {
-    const digitsOnly = event.target.value.replace(/\D/g, "").slice(0, 10);
-    setAccountNumber(digitsOnly);
-  };
 
   const handleSignOutClick = async (): Promise<void> => {
     if (isSubmitting || isSigningOut) return;
@@ -162,12 +136,6 @@ export function ManagerOnboardingWizard({
       setErrorMessage("Please enter your occupation (at least 2 characters).");
       return;
     }
-    if (hasPartialAccountNumber) {
-      setErrorMessage(
-        "Account number must be a 10-digit NUBAN or left blank to configure later.",
-      );
-      return;
-    }
 
     setIsSubmitting(true);
     try {
@@ -179,15 +147,6 @@ export function ManagerOnboardingWizard({
 
       if (phone.trim()) {
         payload.phone = phone.trim();
-      }
-      if (bankCode.trim()) {
-        payload.bankCode = bankCode.trim();
-      }
-      if (trimmedAccountNumber) {
-        payload.accountNumber = trimmedAccountNumber;
-      }
-      if (accountName.trim()) {
-        payload.accountName = accountName.trim();
       }
 
       const response = (await apiFetch(
@@ -510,124 +469,6 @@ export function ManagerOnboardingWizard({
               </div>
             </section>
 
-            {/* Section 02: Rent Payout Account (Optional) */}
-            <section className="border border-border bg-card p-6 sm:p-8 space-y-6">
-              <div className="flex items-start justify-between gap-4 pb-5 border-b border-border">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                    <Landmark className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
-                      SECTION 02 · OPTIONAL
-                    </span>
-                    <h2 className="text-lg font-bold tracking-tight text-foreground">
-                      Rent Payout Account
-                    </h2>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Where tenant payments are deposited (can be configured or
-                      edited later in Settings)
-                    </p>
-                  </div>
-                </div>
-                {isPayoutConfigured && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-mono text-[10px] font-bold uppercase tracking-wider">
-                    <CheckCircle2 className="w-3 h-3" />
-                    Configured
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                  {/* Bank Name */}
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="onboard-bank-code"
-                      className="block text-xs font-bold uppercase tracking-wider text-foreground"
-                    >
-                      Bank Name{" "}
-                      <span className="text-muted-foreground font-normal normal-case">
-                        (Optional)
-                      </span>
-                    </label>
-                    <select
-                      id="onboard-bank-code"
-                      value={bankCode}
-                      onChange={(e) => setBankCode(e.target.value)}
-                      disabled={isSubmitting}
-                      className="w-full h-11 px-3.5 border border-input bg-background text-sm text-foreground rounded-none transition-colors disabled:opacity-50 cursor-pointer"
-                    >
-                      <option value="">Select Nigerian bank...</option>
-                      {SORTED_BANKS.map((bank) => (
-                        <option key={bank.code} value={bank.code}>
-                          {bank.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Account Number */}
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="onboard-account-number"
-                      className="block text-xs font-bold uppercase tracking-wider text-foreground"
-                    >
-                      Account Number{" "}
-                      <span className="text-muted-foreground font-normal normal-case">
-                        (Optional)
-                      </span>
-                    </label>
-                    <div className="relative">
-                      <CreditCard className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        id="onboard-account-number"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={10}
-                        value={accountNumber}
-                        onChange={handleAccountNumberChange}
-                        disabled={isSubmitting}
-                        placeholder="10-digit NUBAN account number"
-                        className="w-full h-11 pl-10 pr-3.5 border border-input bg-background text-sm font-mono tracking-wider text-foreground placeholder:font-sans placeholder:tracking-normal placeholder:text-muted-foreground rounded-none transition-colors disabled:opacity-50"
-                      />
-                    </div>
-                    {hasPartialAccountNumber && (
-                      <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
-                        Enter all 10 NUBAN digits ({trimmedAccountNumber.length}/10).
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Account Name */}
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="onboard-account-name"
-                    className="block text-xs font-bold uppercase tracking-wider text-foreground"
-                  >
-                    Account Name{" "}
-                    <span className="text-muted-foreground font-normal normal-case">
-                      (Optional)
-                    </span>
-                  </label>
-                  <div className="relative">
-                    <UserCheck className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="onboard-account-name"
-                      type="text"
-                      maxLength={140}
-                      value={accountName}
-                      onChange={(e) => setAccountName(e.target.value)}
-                      disabled={isSubmitting}
-                      placeholder="Name registered on bank account"
-                      className="w-full h-11 pl-10 pr-3.5 border border-input bg-background text-sm text-foreground placeholder:text-muted-foreground rounded-none transition-colors disabled:opacity-50"
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
-
             {/* Primary Action Bar */}
             <div className="pt-2">
               <button
@@ -692,33 +533,6 @@ export function ManagerOnboardingWizard({
                       {hasValidWorkspaceName
                         ? workspaceName.trim()
                         : "Workspace name, residential address & occupation"}
-                    </p>
-                  </div>
-                </li>
-
-                <li className="flex items-start gap-3">
-                  <CheckCircle2
-                    className={`w-4 h-4 shrink-0 mt-0.5 ${
-                      isPayoutConfigured
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-muted-foreground/40"
-                    }`}
-                  />
-                  <div>
-                    <p className="font-bold text-foreground">
-                      03 · Settlement Bank{" "}
-                      <span className="text-muted-foreground font-normal">
-                        (Optional)
-                      </span>
-                    </p>
-                    <p className="text-muted-foreground mt-0.5">
-                      {bankCode
-                        ? `${resolveBankName(bankCode)}${
-                            trimmedAccountNumber
-                              ? ` · ${trimmedAccountNumber}`
-                              : ""
-                          }`
-                        : "Can be added now or later in Payout Settings"}
                     </p>
                   </div>
                 </li>

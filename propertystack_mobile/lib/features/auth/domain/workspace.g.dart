@@ -10,12 +10,16 @@ _$WorkspaceImpl _$$WorkspaceImplFromJson(Map<String, dynamic> json) =>
     _$WorkspaceImpl(
       id: json['id'] as String,
       name: json['name'] as String,
+      plan: json['plan'] as String? ?? 'FREE',
+      subscriptionExpiresAt: json['subscriptionExpiresAt'] as String?,
     );
 
 Map<String, dynamic> _$$WorkspaceImplToJson(_$WorkspaceImpl instance) =>
     <String, dynamic>{
       'id': instance.id,
       'name': instance.name,
+      'plan': instance.plan,
+      'subscriptionExpiresAt': instance.subscriptionExpiresAt,
     };
 
 _$WorkspaceMemberImpl _$$WorkspaceMemberImplFromJson(

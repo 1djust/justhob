@@ -397,6 +397,8 @@ class AuthRepository {
 
   Future<User?> updateProfile({
     String? name,
+    String? address,
+    String? occupation,
     String? bankCode,
     String? accountNumber,
     String? accountName,
@@ -404,6 +406,10 @@ class AuthRepository {
     try {
       final response = await _apiClient.dio.put('/auth/profile', data: {
         if (name != null) 'name': name,
+        if (address != null && address.trim().length >= 3)
+          'address': address.trim(),
+        if (occupation != null && occupation.trim().length >= 2)
+          'occupation': occupation.trim(),
         if (bankCode != null) 'bankCode': bankCode,
         if (accountNumber != null) 'accountNumber': accountNumber,
         if (accountName != null) 'accountName': accountName,
@@ -420,6 +426,28 @@ class AuthRepository {
       );
     } catch (e) {
       throw Exception('Failed to update profile: ${e.toString()}');
+    }
+  }
+
+  Future<void> renameWorkspace({
+    required String workspaceId,
+    required String name,
+  }) async {
+    try {
+      await _apiClient.dio.patch(
+        '/workspaces/$workspaceId',
+        data: {'name': name.trim()},
+      );
+    } on DioException catch (e) {
+      debugPrint('[AuthRepository] renameWorkspace error: $e');
+      throw Exception(
+        _extractDioErrorMessage(
+          e,
+          defaultError: 'Failed to update workspace name.',
+        ),
+      );
+    } catch (e) {
+      throw Exception('Failed to update workspace name: ${e.toString()}');
     }
   }
 }

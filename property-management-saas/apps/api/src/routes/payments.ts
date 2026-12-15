@@ -13,6 +13,10 @@ import { sendEmail } from "../lib/mailer";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { paymentsCache, clearWorkspaceCache, CACHE_TTL } from "../lib/cache";
+import {
+  resolveEffectiveWorkspacePlan,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
 const WorkspaceQuery = Type.Object({
@@ -182,7 +186,10 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
         const workspace = await prisma.workspace.findUnique({
           where: { id: workspaceId },
         });
-        if (workspace?.plan === "FREE") {
+        const effectivePlan = await resolveEffectiveWorkspacePlan(workspace, {
+          io: (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+        });
+        if (effectivePlan === "FREE") {
           const startOfMonth = new Date(
             new Date().getFullYear(),
             new Date().getMonth(),
@@ -555,7 +562,9 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
               property: { select: { ownerId: true } },
             },
           },
-          workspace: { select: { plan: true } },
+          workspace: {
+            select: { id: true, plan: true, subscriptionExpiresAt: true },
+          },
         },
       });
 
@@ -567,7 +576,14 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
         ? await prisma.user.findUnique({ where: { email: tenantEmail } })
         : null;
 
-      const isPro = payment.workspace?.plan !== "FREE";
+      const socketServer = (
+        fastify as FastifyInstance & { io?: RealtimeEmitter }
+      ).io;
+      const effectivePlan = await resolveEffectiveWorkspacePlan(
+        payment.workspace,
+        { io: socketServer },
+      );
+      const isPro = effectivePlan !== "FREE";
 
       // Clear any PENDING transactions for this payment so we don't duplicate them
       await prisma.paymentTransaction.deleteMany({

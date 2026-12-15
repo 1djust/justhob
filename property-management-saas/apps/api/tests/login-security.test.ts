@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import dns from "dns/promises";
 
 // Resolve DB hostname to IPv4 BEFORE importing app/prisma (mirrors legal-lease.test.ts)
@@ -167,4 +167,10 @@ describe("Centralized Login Security, Attack Alerts & Lockout Shield", () => {
     const check = SecurityService.isAccountOrIpLockedOut(testEmail, attackerIp);
     expect(check.isLocked).toBe(false);
   });
+
+  afterAll(async () => {
+    await prisma.notification.deleteMany({ where: { userId: superAdminId } });
+    await prisma.securityAuditLog.deleteMany({ where: { ipAddress: attackerIp } });
+    await prisma.user.deleteMany({ where: { id: superAdminId } });
+  }, 30_000);
 });

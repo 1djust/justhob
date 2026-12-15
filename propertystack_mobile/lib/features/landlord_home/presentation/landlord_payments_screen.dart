@@ -1236,10 +1236,12 @@ class _LandlordPaymentsScreenState
             TextButton(
               onPressed: () => context.go('/landlord/owners'),
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                backgroundColor: isDark ? AppTheme.darkSurfaceElevated : Colors.white,
+                backgroundColor:
+                    isDark ? AppTheme.darkSurfaceElevated : Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                   side: BorderSide(color: AppTheme.hairlineBorder(context)),
@@ -1295,15 +1297,13 @@ class _LandlordPaymentsScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    isManager
-                        ? 'RENT COLLECTION ACCOUNT'
-                        : 'RENT COLLECTION ACCOUNT · BY MANAGER',
+                  const Text(
+                    'RENT COLLECTION ACCOUNT · BY MANAGER',
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.6,
-                      color: AppTheme.cobalt(context),
+                      color: AppTheme.brandCobalt,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -1362,85 +1362,6 @@ class _LandlordPaymentsScreenState
                 ],
               ),
             ),
-            if (isManager) ...[
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: () => _showEditCollectionAccountModal(context, user),
-                style: TextButton.styleFrom(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  backgroundColor:
-                      isDark ? AppTheme.darkSurfaceElevated : Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    side: BorderSide(color: AppTheme.hairlineBorder(context)),
-                  ),
-                ),
-                child: Text(
-                  'Edit',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.inkPrimary(context),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      );
-    }
-
-    if (!isManager) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceColor(context),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.hairlineBorder(context)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: AppTheme.elevatedSurfaceColor(context),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                Icons.account_balance_rounded,
-                color: AppTheme.inkSecondary(context),
-                size: 19,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Rent Collection Account',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.inkPrimary(context),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Your Property Manager has not configured a workspace bank account yet.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.inkSecondary(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       );
@@ -1450,11 +1371,9 @@ class _LandlordPaymentsScreenState
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1F1707) : const Color(0xFFFFFBEB),
+        color: AppTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDark ? const Color(0xFF78350F) : const Color(0xFFFDE68A),
-        ),
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
       ),
       child: Row(
         children: [
@@ -1462,13 +1381,13 @@ class _LandlordPaymentsScreenState
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: AppTheme.warningColor.withAlpha(30),
+              color: AppTheme.elevatedSurfaceColor(context),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
-              Icons.warning_amber_rounded,
-              color: AppTheme.warningColor,
-              size: 20,
+            child: Icon(
+              Icons.account_balance_rounded,
+              color: AppTheme.inkSecondary(context),
+              size: 19,
             ),
           ),
           const SizedBox(width: 12),
@@ -1477,7 +1396,7 @@ class _LandlordPaymentsScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'No Rent Collection Account Set',
+                  'Rent Collection Account',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
@@ -1486,7 +1405,7 @@ class _LandlordPaymentsScreenState
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Add your bank account so tenants know where to transfer rent.',
+                  'Your Property Manager has not configured your landlord bank account yet.',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppTheme.inkSecondary(context),
@@ -1495,246 +1414,7 @@ class _LandlordPaymentsScreenState
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          ElevatedButton(
-            onPressed: () => _showEditCollectionAccountModal(context, user),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.brandCobalt,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(0, 34),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              elevation: 0,
-            ),
-            child: const Text(
-              'Set Up',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-          ),
         ],
-      ),
-    );
-  }
-
-  void _showEditCollectionAccountModal(BuildContext context, User? user) {
-    String? selectedBankCode = NigerianBanks.normalizeBankCode(user?.bankCode);
-
-    final accNumController =
-        TextEditingController(text: user?.accountNumber ?? '');
-    final accNameController =
-        TextEditingController(text: user?.accountName ?? '');
-    bool isSaving = false;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (modalContext) => StatefulBuilder(
-        builder: (modalContext, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 24,
-            bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Rent Collection Bank',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.brandNavy,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded,
-                        color: Color(0xFF64748B)),
-                    onPressed: () => Navigator.pop(modalContext),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Default bank account shown to tenants for rent transfers.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 18),
-              DropdownButtonFormField<String>(
-                initialValue:
-                    NigerianBanks.bankMap.containsKey(selectedBankCode)
-                        ? selectedBankCode
-                        : null,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: 'Bank Name',
-                  prefixIcon: const Icon(Icons.account_balance_rounded,
-                      color: AppTheme.brandCobalt),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                ),
-                hint: const Text('Select your Nigerian bank',
-                    style: TextStyle(fontSize: 14)),
-                items: NigerianBanks.bankMap.entries.map((entry) {
-                  return DropdownMenuItem<String>(
-                    value: entry.key,
-                    child: Text(
-                      entry.value,
-                      style: const TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w600),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  setModalState(() {
-                    selectedBankCode = val;
-                  });
-                },
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: accNumController,
-                keyboardType: TextInputType.number,
-                maxLength: 10,
-                decoration: InputDecoration(
-                  labelText: 'NUBAN Account Number',
-                  hintText: '10-digit account number',
-                  prefixIcon: const Icon(Icons.pin_rounded,
-                      color: AppTheme.brandCobalt),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  counterText: '',
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: accNameController,
-                textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(
-                  labelText: 'Account Holder Name',
-                  hintText: 'Full name as on bank record',
-                  prefixIcon: const Icon(Icons.badge_outlined,
-                      color: AppTheme.brandCobalt),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                ),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final accNum = accNumController.text.trim();
-                          final accName = accNameController.text.trim();
-                          final bank = selectedBankCode ?? '';
-
-                          if (bank.isEmpty) {
-                            ScaffoldMessenger.of(modalContext).showSnackBar(
-                              const SnackBar(
-                                content: Text('Please select your bank.'),
-                                backgroundColor: Color(0xFFEF4444),
-                              ),
-                            );
-                            return;
-                          }
-                          if (accNum.length != 10) {
-                            ScaffoldMessenger.of(modalContext).showSnackBar(
-                              const SnackBar(
-                                content:
-                                    Text('Account number must be 10 digits.'),
-                                backgroundColor: Color(0xFFEF4444),
-                              ),
-                            );
-                            return;
-                          }
-                          if (accName.isEmpty) {
-                            ScaffoldMessenger.of(modalContext).showSnackBar(
-                              const SnackBar(
-                                content:
-                                    Text('Please enter account holder name.'),
-                                backgroundColor: Color(0xFFEF4444),
-                              ),
-                            );
-                            return;
-                          }
-
-                          final messenger = ScaffoldMessenger.of(context);
-                          final navigator = Navigator.of(modalContext);
-                          setModalState(() => isSaving = true);
-                          final success = await ref
-                              .read(authStateProvider.notifier)
-                              .updateProfile(
-                                bankCode: bank,
-                                accountNumber: accNum,
-                                accountName: accName,
-                              );
-                          if (!modalContext.mounted) return;
-                          setModalState(() => isSaving = false);
-                          if (success) {
-                            navigator.pop();
-                            messenger.showSnackBar(
-                              const SnackBar(
-                                content:
-                                    Text('Rent collection bank account saved!'),
-                                backgroundColor: Color(0xFF16A34A),
-                              ),
-                            );
-                          } else {
-                            final errMsg = ref
-                                    .read(authStateProvider.notifier)
-                                    .lastError ??
-                                'Failed to save bank account.';
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(errMsg),
-                                backgroundColor: const Color(0xFFEF4444),
-                              ),
-                            );
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.brandCobalt,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: isSaving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2),
-                        )
-                      : const Text(
-                          'Save Bank Account',
-                          style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white),
-                        ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

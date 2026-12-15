@@ -8,9 +8,9 @@ This log tracks production deployment history, build integrity checklist runs, a
 
 | Component | Target URL / Platform | Active Build / Version | Status |
 | :--- | :--- | :--- | :--- |
-| **API Backend** | `https://justhob.onrender.com` | Rotate Secrets & CI/CD scan commit | Active & Validated |
-| **Frontend Web** | `https://propertystack.onrender.com` | Main branch deployment | Active & Validated |
-| **Mobile Tenant App** | Android Release APK | Build v1.0.0-release | Active & Validated |
+| **API Backend** | `https://propertystack.onrender.com` | Subscription Expiry, Real-Time Sync & Hardening | Active & Validated |
+| **Frontend Web** | `https://propertystack.vercel.app` | Main branch deployment | Active & Validated |
+| **Mobile Unified App** | Android Signed Release APK | Build v0.3.10+28 (`versionCode 2028`) | Active & Validated |
 
 ---
 
@@ -45,6 +45,7 @@ Because mobile updates require users to download or install the APK, rollback is
 | **#2** | June 29, 2026 | Rotated secrets & CI/CD | ✅ All 8 Passed | Antigravity AI | Integrated secrets rotation script, added GitHub Actions workflow, and rotated live Render api keys. |
 | **#3** | June 30, 2026 | Landlord Login Integration | ✅ All 6 Passed | Antigravity AI | Landlord role redirection, dashboard widgets, and 53 integration tests. |
 | **#4** | September 27, 2026 | `337eba6` (Priority Dependencies) | ✅ Deployed | User & Antigravity AI | Upgraded priority dependencies, configured pnpm@9 build command on Render, restored Supabase DB pool. |
+| **#5** | December 15, 2026 | `main` (`v0.3.10+28` Go-Live) | ✅ All Checks Passed | User & Antigravity AI | Subscription expiry lifecycle & cron, 4-digit PIN quick-unlock, billing & manager settings parity, real-time Socket.IO sync, and signed obfuscated APK `v0.3.10+28` (`versionCode 2028`). |
 
 ---
 

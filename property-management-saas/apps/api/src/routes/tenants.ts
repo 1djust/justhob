@@ -17,6 +17,10 @@ import { logAction } from "../lib/audit";
 import { sanitizePromptInput } from "../lib/ai-guardrails";
 import { sendEmail } from "../lib/mailer";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
+import {
+  reconcileWorkspaceIfPastDue,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
 const WorkspaceQuery = Type.Object({
@@ -1076,6 +1080,10 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
       const { name, email, phone, password } = request.body;
       if (!name)
         return reply.status(400).send({ error: "Tenant name is required" });
+
+      await reconcileWorkspaceIfPastDue(workspaceId, {
+        io: (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+      });
 
       // Subscription Limits and Tenant Creation in Transaction to prevent race conditions
       const result = await prisma

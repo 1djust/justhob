@@ -12,6 +12,10 @@ import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { Prisma, MaintenanceStatus, MaintenancePriority } from "@prisma/client";
 import { maintenanceCache, clearWorkspaceCache, CACHE_TTL } from "../lib/cache";
+import {
+  resolveEffectiveWorkspacePlan,
+  type RealtimeEmitter,
+} from "../services/subscription-lifecycle";
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
 const MaintenanceQuery = Type.Object({ status: Type.Optional(Type.String()) });
@@ -259,7 +263,9 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
           where: ticketWhere,
           include: {
             tenant: { select: { email: true, name: true } },
-            workspace: { select: { plan: true } },
+            workspace: {
+              select: { id: true, plan: true, subscriptionExpiresAt: true },
+            },
           },
         });
 
@@ -294,8 +300,15 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
             ?.to(`maintenance:${id}`)
             .emit("maintenance-message", systemMessage);
 
-          // Notify tenant via email ONLY for PRO/ENTERPRISE
-          const isPro = oldRequest.workspace?.plan !== "FREE";
+          // Notify tenant via email ONLY for active PRO/ENTERPRISE subscriptions
+          const socketServer = (
+            fastify as FastifyInstance & { io?: RealtimeEmitter }
+          ).io;
+          const effectivePlan = await resolveEffectiveWorkspacePlan(
+            oldRequest.workspace,
+            { io: socketServer },
+          );
+          const isPro = effectivePlan !== "FREE";
           if (oldRequest.tenant.email && isPro) {
             await sendEmail(
               oldRequest.tenant.email,

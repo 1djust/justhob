@@ -414,8 +414,11 @@ model UpgradeRequest {
   userId          String
   proofUrl        String
   requestedPlan   SubscriptionPlan
+  billingCycle    String           @default("YEARLY") // MONTHLY | YEARLY
+  amount          Int?
   status          UpgradeStatus    @default(PENDING)
   rejectionReason String?
+  dismissedAt     DateTime?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   workspace       Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

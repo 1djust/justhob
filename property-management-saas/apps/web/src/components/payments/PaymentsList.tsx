@@ -42,7 +42,6 @@ interface PaymentsListProps {
   isPropertyManager?: boolean;
   plan?: string;
   canManageBilling?: boolean;
-  onConfigureBank?: () => void;
   onManageOwners?: () => void;
 }
 
@@ -103,7 +102,6 @@ export function PaymentsList({
   isPropertyManager = true,
   plan,
   canManageBilling = true,
-  onConfigureBank,
   onManageOwners,
 }: PaymentsListProps) {
   const queryClient = useQueryClient();
@@ -155,11 +153,7 @@ export function PaymentsList({
           accountName: match.accountName || null,
         };
       }
-      return {
-        bankCode: match.workspace?.bankCode || null,
-        accountNumber: match.workspace?.accountNumber || null,
-        accountName: match.workspace?.accountName || null,
-      };
+      return null;
     },
     enabled: !!workspaceId,
   });
@@ -467,17 +461,6 @@ export function PaymentsList({
             >
               <Settings2 className="w-3.5 h-3.5" />
               Manage Landlord Accounts
-            </Button>
-          ) : onConfigureBank ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onConfigureBank}
-              className="shrink-0"
-            >
-              <Settings2 className="w-3.5 h-3.5" />
-              Fallback Settings
             </Button>
           ) : null}
         </div>

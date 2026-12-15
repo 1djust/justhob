@@ -675,17 +675,19 @@ export function setupRegistrationReminder(fastify: FastifyInstance): void {
   });
 
   // Initial startup execution: check for pending reminders shortly after server launch
-  setTimeout(async () => {
-    fastify.log.info(
-      "[CRON/REGISTRATION_REMINDER] Initial startup check for pending reminders...",
-    );
-    try {
-      await runAllReminders({ logger });
-    } catch (err) {
-      fastify.log.error(
-        { err },
-        "[CRON/REGISTRATION_REMINDER] Initial startup reminder execution failed",
+  if (process.env.NODE_ENV !== "test") {
+    setTimeout(async () => {
+      fastify.log.info(
+        "[CRON/REGISTRATION_REMINDER] Initial startup check for pending reminders...",
       );
-    }
-  }, 20000);
+      try {
+        await runAllReminders({ logger });
+      } catch (err) {
+        fastify.log.error(
+          { err },
+          "[CRON/REGISTRATION_REMINDER] Initial startup reminder execution failed",
+        );
+      }
+    }, 20000).unref();
+  }
 }
