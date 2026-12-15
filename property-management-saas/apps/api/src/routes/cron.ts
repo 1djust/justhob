@@ -5,6 +5,7 @@ import {
   reconcileWorkspaceSubscriptions,
   type RealtimeEmitter,
 } from "../services/subscription-lifecycle";
+import { costGuard } from "../lib/cost-guard";
 import { timingSafeEqual } from "crypto";
 
 function isTimingSafeBearerMatch(authHeader: string, secret: string): boolean {
@@ -40,6 +41,7 @@ export default async function cronRoutes(fastify: FastifyInstance) {
   fastify.route({
     method: ["GET", "POST"],
     url: "/reminders",
+    preHandler: costGuard("cron.webhook"),
     schema: {},
     handler: async (request, reply) => {
       const cronSecret = (process.env.CRON_SECRET || "").trim();
@@ -128,6 +130,7 @@ export default async function cronRoutes(fastify: FastifyInstance) {
   fastify.route({
     method: "POST",
     url: "/broadcast-mobile-update",
+    preHandler: costGuard("cron.webhook"),
     handler: async (request, reply) => {
       const cronSecret = (process.env.CRON_SECRET || "").trim();
       const adminKey = (process.env.ADMIN_SECURITY_KEY || "").trim();
@@ -215,6 +218,7 @@ export default async function cronRoutes(fastify: FastifyInstance) {
   fastify.route({
     method: ["GET", "POST"],
     url: "/subscriptions",
+    preHandler: costGuard("cron.webhook"),
     schema: {},
     handler: async (request, reply) => {
       const cronSecret = (process.env.CRON_SECRET || "").trim();

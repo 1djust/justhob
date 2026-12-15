@@ -46,6 +46,7 @@ Because mobile updates require users to download or install the APK, rollback is
 | **#3** | June 30, 2026 | Landlord Login Integration | ✅ All 6 Passed | Antigravity AI | Landlord role redirection, dashboard widgets, and 53 integration tests. |
 | **#4** | September 27, 2026 | `337eba6` (Priority Dependencies) | ✅ Deployed | User & Antigravity AI | Upgraded priority dependencies, configured pnpm@9 build command on Render, restored Supabase DB pool. |
 | **#5** | December 15, 2026 | `main` (`v0.3.10+28` Go-Live) | ✅ All Checks Passed | User & Antigravity AI | Subscription expiry lifecycle & cron, 4-digit PIN quick-unlock, billing & manager settings parity, real-time Socket.IO sync, and signed obfuscated APK `v0.3.10+28` (`versionCode 2028`). |
+| **#6** | December 15, 2026 | `main` (OTP Mailer & Cost Guard) | ✅ All Checks Passed | User & Antigravity AI | Routed registration/resend OTPs & password resets through PropertyStack mailer + Vercel SMTP Relay, added orphaned Supabase Auth self-healing, and enabled outbound daily spend & rate-limit cost guards. |
 
 ---
 

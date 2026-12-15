@@ -86,56 +86,47 @@ export function RegisterForm() {
 
     try {
       const normalizedEmail = email.trim().toLowerCase();
-      // 1. Verify OTP with Supabase client first
-      const { data, error: supabaseError } = await supabase.auth.verifyOtp({
-        email: normalizedEmail,
-        token: otpCode.trim(),
-        type: "signup",
-      });
+      let hasActiveSession = false;
 
-      let hasActiveSession = Boolean(data?.session);
-
-      if (supabaseError) {
-        // Fallback: Verify via Fastify backend endpoint
-        const fetchRes = await fetch(`${API_BASE_URL}/api/auth/verify-otp`, {
+      // 1. Verify OTP via Fastify backend endpoint (attaches anti-CSRF token via apiFetch & sets HttpOnly session cookie)
+      try {
+        const verifyRes = (await apiFetch("/api/auth/verify-otp", {
           method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
+          silent: true,
           body: JSON.stringify({
             email: normalizedEmail,
             token: otpCode.trim(),
             type: "signup",
           }),
-        });
-
-        const fetchJson = (await fetchRes.json().catch(() => ({}))) as {
-          message?: string;
-          error?: string;
+        })) as {
           session?: {
             access_token?: string;
             refresh_token?: string;
-          };
+          } | null;
         };
 
-        if (!fetchRes.ok) {
-          throw new Error(
-            fetchJson.message ||
-              fetchJson.error ||
-              supabaseError.message ||
-              "Invalid or expired verification code."
-          );
-        }
-
         if (
-          fetchJson.session?.access_token &&
-          fetchJson.session?.refresh_token
+          verifyRes?.session?.access_token &&
+          verifyRes?.session?.refresh_token
         ) {
           const { data: hydrated } = await supabase.auth.setSession({
-            access_token: fetchJson.session.access_token,
-            refresh_token: fetchJson.session.refresh_token,
+            access_token: verifyRes.session.access_token,
+            refresh_token: verifyRes.session.refresh_token,
           });
           hasActiveSession = Boolean(hydrated?.session);
         }
+      } catch (backendVerifyErr: unknown) {
+        // Fallback: Check Supabase client verification for any in-flight legacy code
+        const { data, error: supabaseError } = await supabase.auth.verifyOtp({
+          email: normalizedEmail,
+          token: otpCode.trim(),
+          type: "signup",
+        });
+
+        if (supabaseError) {
+          throw backendVerifyErr;
+        }
+        hasActiveSession = Boolean(data?.session);
       }
 
       if (!hasActiveSession) {
@@ -189,37 +180,16 @@ export function RegisterForm() {
     setOtpSuccessMessage("");
 
     try {
-      // 1. Resend via Supabase client
-      const { error: supabaseError } = await supabase.auth.resend({
-        type: "signup",
-        email: email.trim().toLowerCase(),
+      await apiFetch("/api/auth/resend-otp", {
+        method: "POST",
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          type: "signup",
+          ...(name.trim() ? { name: name.trim() } : {}),
+          ...(password ? { password } : {}),
+        }),
+        silent: true,
       });
-
-      if (supabaseError) {
-        // Fallback: Resend via Fastify API
-        const fetchRes = await fetch(`${API_BASE_URL}/api/auth/resend-otp`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: email.trim().toLowerCase(),
-            type: "signup",
-          }),
-        });
-
-        const fetchJson = (await fetchRes.json().catch(() => ({}))) as {
-          message?: string;
-          error?: string;
-        };
-
-        if (!fetchRes.ok) {
-          throw new Error(
-            fetchJson.message ||
-              fetchJson.error ||
-              supabaseError.message ||
-              "Failed to resend OTP."
-          );
-        }
-      }
 
       setTimeLeft(600);
       setResendCooldown(60);
@@ -323,37 +293,18 @@ export function RegisterForm() {
         // Ignore pre-check failures and proceed
       }
 
-      const { data, error: sbError } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: { name },
-        },
-      });
-
-      if (sbError || !data.user) {
-        throw new Error(sbError?.message || "Failed to register");
-      }
-
-      // Sync with Prisma backend
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (!session) {
-        // Email confirmation is likely required
-        clearRegisterDraft();
-        setSuccess(true);
-        return;
-      }
-
-      await apiFetch(`${API_BASE_URL}/api/auth/sync`, {
+      await apiFetch("/api/auth/register", {
         method: "POST",
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+        }),
+        silent: true,
       });
 
       clearRegisterDraft();
-      router.push(isMobileSource ? "/dashboard?source=mobile" : "/dashboard");
+      setSuccess(true);
     } catch (err: unknown) {
       const errorObj = err as Error;
       console.error("Registration error:", errorObj);
@@ -433,7 +384,7 @@ export function RegisterForm() {
                 setOtpCode(e.target.value.trim());
                 if (otpError) setOtpError("");
               }}
-              placeholder="12345678"
+              placeholder="123456"
               className="flex h-12 w-full text-center text-xl tracking-[0.3em] font-mono rounded-md border border-input bg-transparent px-3 py-2 ring-offset-background placeholder:text-muted-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               disabled={verifyingOtp}
               autoFocus

@@ -12,6 +12,7 @@ import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { Prisma } from "@prisma/client";
 import { logAction } from "../lib/audit";
 import { clearWorkspaceCache } from "../lib/cache";
+import { costGuard } from "../lib/cost-guard";
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
 const LeaseIdParams = Type.Object({
@@ -123,7 +124,7 @@ export default async function leaseRoutes(fastify: FastifyInstance) {
   }>(
     "/:id/landlord-sign",
     {
-      preHandler: requireManagement, // Security: Prevent tenants from forging landlord signatures
+      preHandler: [requireManagement, costGuard("lease.workflow")], // Security: Prevent tenants from forging landlord signatures
       schema: { params: LeaseIdParams, body: LandlordSignBody },
     },
     async (request, reply) => {

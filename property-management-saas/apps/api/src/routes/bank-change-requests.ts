@@ -6,6 +6,7 @@ import { authenticate } from "../lib/middleware";
 import { logAction } from "../lib/audit";
 import { clearWorkspaceCache, meCache } from "../lib/cache";
 import { sendEmail } from "../lib/mailer";
+import { costGuard } from "../lib/cost-guard";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
@@ -66,7 +67,10 @@ export default async function bankChangeRequestRoutes(
   // Approve a pending bank account change request (Assigned Landlord ONLY)
   server.post<{ Params: Static<typeof RequestParams> }>(
     "/:requestId/approve",
-    { schema: { params: RequestParams } },
+    {
+      preHandler: costGuard("owner.write"),
+      schema: { params: RequestParams },
+    },
     async (request, reply) => {
       const userId = request.userId!;
       const { workspaceId, requestId } = request.params;
@@ -243,7 +247,10 @@ export default async function bankChangeRequestRoutes(
     Body: Static<typeof RejectBody>;
   }>(
     "/:requestId/reject",
-    { schema: { params: RequestParams, body: RejectBody } },
+    {
+      preHandler: costGuard("owner.write"),
+      schema: { params: RequestParams, body: RejectBody },
+    },
     async (request, reply) => {
       const userId = request.userId!;
       const { workspaceId, requestId } = request.params;

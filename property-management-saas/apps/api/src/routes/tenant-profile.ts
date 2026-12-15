@@ -2,6 +2,7 @@ import { FastifyInstance } from "fastify";
 import { prisma } from "../lib/database";
 // import { RemitaService } from '../services/remita';
 import { authenticate } from "../lib/middleware";
+import { costGuard } from "../lib/cost-guard";
 import { Prisma } from "@prisma/client";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
@@ -1022,6 +1023,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
   }>(
     "/leases/:leaseId/approve",
     {
+      preHandler: costGuard("lease.workflow"),
       schema: { params: LeaseIdParams, body: ApproveLeaseBody },
     },
     async (request, reply) => {

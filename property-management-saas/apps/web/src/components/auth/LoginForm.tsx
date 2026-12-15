@@ -424,11 +424,14 @@ export function LoginForm() {
     if (!email) return;
     setResending(true);
     try {
-      const { error } = await supabase.auth.resend({
-        type: "signup",
-        email,
+      await apiFetch("/api/auth/resend-otp", {
+        method: "POST",
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          type: "signup",
+        }),
+        silent: true,
       });
-      if (error) throw error;
       setError("Confirmation email sent! Please check your inbox.");
     } catch (err: unknown) {
       const errorObj = err as Error;

@@ -10,6 +10,7 @@ import { logAction } from "../lib/audit";
 import { Prisma, PaymentStatus } from "@prisma/client";
 import { generateReceiptPDF } from "../lib/pdf";
 import { sendEmail } from "../lib/mailer";
+import { costGuard } from "../lib/cost-guard";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { paymentsCache, clearWorkspaceCache, CACHE_TTL } from "../lib/cache";
@@ -532,7 +533,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
   }>(
     "/:id/review",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("payment.review")],
       schema: { params: PaymentIdParams, body: ReviewPaymentBody },
     },
     async (request, reply) => {
@@ -813,7 +814,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
   server.post<{ Params: Static<typeof PaymentIdParams> }>(
     "/:id/remind",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("payment.remind")],
       schema: { params: PaymentIdParams },
     },
     async (request, reply) => {

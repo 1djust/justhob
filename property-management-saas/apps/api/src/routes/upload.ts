@@ -4,6 +4,7 @@ import { supabaseAdmin } from "../lib/supabase";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { authenticate } from "../lib/middleware";
+import { costGuard } from "../lib/cost-guard";
 
 const PresignedUrlBody = Type.Object({
   fileName: Type.String({
@@ -76,7 +77,7 @@ export default async function uploadRoutes(fastify: FastifyInstance) {
   server.post<{ Body: Static<typeof PresignedUrlBody> }>(
     "/presigned-url",
     {
-      preHandler: authenticate,
+      preHandler: [authenticate, costGuard("upload.presign")],
       schema: { body: PresignedUrlBody },
     },
     async (request, reply) => {
@@ -132,7 +133,7 @@ export default async function uploadRoutes(fastify: FastifyInstance) {
   server.post<{ Body: Static<typeof PresignedUrlBody> }>(
     "/public/presigned-url",
     {
-      preHandler: authenticate, // Security: Must be authenticated even for public assets
+      preHandler: [authenticate, costGuard("upload.presign")], // Security: Must be authenticated even for public assets
       schema: { body: PresignedUrlBody },
     },
     async (request, reply) => {

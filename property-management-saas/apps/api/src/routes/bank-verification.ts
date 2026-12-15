@@ -5,6 +5,7 @@ import {
   verifyWorkspaceAccess,
   requireManagement,
 } from "../lib/middleware";
+import { costGuard, reserveSpend, SpendCapExceededError } from "../lib/cost-guard";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 
@@ -42,7 +43,7 @@ export default async function bankVerificationRoutes(fastify: FastifyInstance) {
   }>(
     "/resolve",
     {
-      preHandler: requireManagement,
+      preHandler: [requireManagement, costGuard("bank.resolve")],
       schema: {
         params: ResolveParams,
         body: ResolveBody,
@@ -53,28 +54,47 @@ export default async function bankVerificationRoutes(fastify: FastifyInstance) {
       const paystackKey = process.env.PAYSTACK_SECRET_KEY;
 
       if (paystackKey && !paystackKey.includes("mock")) {
+        let canCallPaystack = false;
         try {
-          const res = await fetch(
-            `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
-            {
-              headers: {
-                Authorization: `Bearer ${paystackKey}`,
-              },
-            }
-          );
-
-          if (res.ok) {
-            const data = (await res.json()) as { status: boolean; data?: { account_name?: string; account_number?: string } };
-            if (data.status && data.data?.account_name) {
-              return reply.send({
-                accountName: data.data.account_name,
-                accountNumber: data.data.account_number || accountNumber,
-                verified: true,
-              });
-            }
+          await reserveSpend("paystack");
+          canCallPaystack = true;
+        } catch (err: unknown) {
+          if (err instanceof SpendCapExceededError) {
+            request.log.warn(
+              "[Paystack Resolve] Daily Paystack lookup cap reached; falling back to workspace records.",
+            );
+          } else {
+            request.log.warn(
+              { err },
+              "[Paystack Resolve] Spend check failed; falling back to workspace records.",
+            );
           }
-        } catch (err) {
-          request.log.error({ err }, "[Paystack Resolve Error]");
+        }
+
+        if (canCallPaystack) {
+          try {
+            const res = await fetch(
+              `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
+              {
+                headers: {
+                  Authorization: `Bearer ${paystackKey}`,
+                },
+              }
+            );
+
+            if (res.ok) {
+              const data = (await res.json()) as { status: boolean; data?: { account_name?: string; account_number?: string } };
+              if (data.status && data.data?.account_name) {
+                return reply.send({
+                  accountName: data.data.account_name,
+                  accountNumber: data.data.account_number || accountNumber,
+                  verified: true,
+                });
+              }
+            }
+          } catch (err) {
+            request.log.error({ err }, "[Paystack Resolve Error]");
+          }
         }
       }
 

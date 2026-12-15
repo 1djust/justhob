@@ -13,6 +13,7 @@ import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { timingSafeEqual } from "crypto";
 import { runAllReminders } from "../cron/registration-reminder";
+import { costGuard } from "../lib/cost-guard";
 
 const VerifyAdminBody = Type.Object({ securityKey: Type.String({ minLength: 1, maxLength: 256 }) });
 
@@ -233,7 +234,10 @@ export default async function adminRoutes(fastify: FastifyInstance) {
     });
 
     // Manually trigger cron jobs for testing
-    admin.post("/trigger-crons", { schema: {} }, async (request, reply) => {
+    admin.post(
+      "/trigger-crons",
+      { preHandler: costGuard("admin.bulk"), schema: {} },
+      async (request, reply) => {
       const results: {
         leaseExpiry: unknown[];
         overdueChecker: unknown[];
@@ -649,6 +653,7 @@ export default async function adminRoutes(fastify: FastifyInstance) {
     admin.post(
       "/trigger-reminders",
       {
+        preHandler: costGuard("admin.bulk"),
         schema: {
           body: Type.Optional(
             Type.Object({

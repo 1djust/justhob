@@ -504,3 +504,25 @@ model BankAccountChangeRequest {
   @@index([landlordId])
   @@index([status])
 }
+
+model DailySpendLedger {
+  day        DateTime @db.Date
+  channel    String
+  units      Int      @default(0)
+  costMicros BigInt   @default(0)
+  updatedAt  DateTime @default(now())
+
+  @@id([day, channel])
+}
+
+model EmailVerificationOtp {
+  email     String
+  purpose   String
+  userId    String
+  otpHash   String
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@id([email, purpose])
+}

@@ -14,6 +14,12 @@ import { invalidateAuthCacheForToken } from "../lib/middleware";
 import { SecurityService } from "../services/security";
 import { WelcomeService } from "../services/welcome-service";
 import {
+  issueAndSendEmailOtp,
+  verifyIssuedEmailOtp,
+  sendPasswordResetEmail,
+} from "../services/otp-service";
+import { costGuard, reserveSpend } from "../lib/cost-guard";
+import {
   resolveEffectiveWorkspacePlan,
   type RealtimeEmitter,
 } from "../services/subscription-lifecycle";
@@ -51,6 +57,8 @@ const VerifyOtpBody = Type.Object({
 const ResendOtpBody = Type.Object({
   email: Type.String(),
   type: Type.Optional(Type.String()),
+  name: Type.Optional(Type.String({ maxLength: 120 })),
+  password: Type.Optional(Type.String({ minLength: 8, maxLength: 128 })),
 });
 const UpdateProfileBody = Type.Object({
   name: Type.Optional(Type.String({ maxLength: 120 })),
@@ -105,6 +113,78 @@ function extractBankDetails(primaryWS: any) {
     };
   }
   return { bankCode: null, accountNumber: null, accountName: null };
+}
+
+function isStrongPassword(candidate: string): boolean {
+  const hasMinLength = candidate.length >= 8;
+  const hasUppercase = /[A-Z]/.test(candidate);
+  const hasLowercase = /[a-z]/.test(candidate);
+  const hasNumber = /[0-9]/.test(candidate);
+  const hasSpecial = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(candidate);
+  return (
+    hasMinLength && hasUppercase && hasLowercase && hasNumber && hasSpecial
+  );
+}
+
+interface SupabaseAuthUserSummary {
+  id: string;
+  email?: string;
+  email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
+  user_metadata?: Record<string, unknown>;
+}
+
+async function findSupabaseUserByEmail(
+  cleanEmail: string,
+): Promise<SupabaseAuthUserSummary | null> {
+  const perPage = 200;
+  for (let page = 1; page <= 10; page++) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({
+      page,
+      perPage,
+    });
+    if (error || !data?.users || data.users.length === 0) {
+      break;
+    }
+    const found = data.users.find(
+      (u) => u.email?.toLowerCase().trim() === cleanEmail,
+    );
+    if (found) {
+      return found as unknown as SupabaseAuthUserSummary;
+    }
+    if (data.users.length < perPage) {
+      break;
+    }
+  }
+  return null;
+}
+
+async function isOrphanedSupabaseAccount(
+  supaUserId: string,
+  cleanEmail: string,
+): Promise<boolean> {
+  const [dbUser, dbTenant, membershipCount] = await Promise.all([
+    prisma.user.findFirst({
+      where: {
+        OR: [{ id: supaUserId }, { email: cleanEmail }],
+      },
+      select: { id: true },
+    }),
+    prisma.tenant.findFirst({
+      where: {
+        OR: [
+          { id: supaUserId },
+          { email: { equals: cleanEmail, mode: "insensitive" } },
+        ],
+      },
+      select: { id: true },
+    }),
+    prisma.workspaceMember.count({
+      where: { userId: supaUserId },
+    }),
+  ]);
+
+  return dbUser === null && dbTenant === null && membershipCount === 0;
 }
 
 export default async function authRoutes(fastify: FastifyInstance) {
@@ -507,29 +587,20 @@ export default async function authRoutes(fastify: FastifyInstance) {
     return reply.send(responseBody);
   });
 
-  // Register Property Manager (called by mobile app)
+  // Register Property Manager (called by mobile app and web)
   server.post<{ Body: Static<typeof RegisterBody> }>(
     "/register",
     {
+      preHandler: costGuard("auth.register"),
       schema: { body: RegisterBody },
       config: { rateLimit: { max: 3, timeWindow: "1 minute" } },
     },
     async (request, reply) => {
       const { name, email, password } = request.body;
+      const cleanEmail = email.toLowerCase().trim();
+      const cleanName = name.trim();
 
-      const hasMinLength = password.length >= 8;
-      const hasUppercase = /[A-Z]/.test(password);
-      const hasLowercase = /[a-z]/.test(password);
-      const hasNumber = /[0-9]/.test(password);
-      const hasSpecial = /[!@#$%^&*()_+\[\]{};':"\\|,.<>\/?]/.test(password);
-
-      if (
-        !hasMinLength ||
-        !hasUppercase ||
-        !hasLowercase ||
-        !hasNumber ||
-        !hasSpecial
-      ) {
+      if (!isStrongPassword(password)) {
         throw new AppError(
           "Password must be at least 8 characters and include uppercase, lowercase, number, and special character.",
           400,
@@ -539,7 +610,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
 
       // Check if email is already registered in Prisma
       const existingPrismaUser = await prisma.user.findUnique({
-        where: { email: email.toLowerCase().trim() },
+        where: { email: cleanEmail },
       });
 
       if (existingPrismaUser) {
@@ -551,7 +622,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
       }
 
       // Check Full Name similarity (duplicate protection without leaking similarity percentage)
-      const nameCheck = await checkNameSimilarity(name);
+      const nameCheck = await checkNameSimilarity(cleanName);
       if (nameCheck.isSimilar) {
         throw new AppError(
           "Please use your distinct full name or include your middle initial.",
@@ -561,7 +632,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
       }
 
       // Check Email similarity (duplicate protection without leaking similarity percentage)
-      const emailCheck = await checkEmailSimilarity(email);
+      const emailCheck = await checkEmailSimilarity(cleanEmail);
       if (emailCheck.isSimilar) {
         throw new AppError(
           "Unable to complete registration with this email address. Please sign in or use a different email.",
@@ -570,27 +641,106 @@ export default async function authRoutes(fastify: FastifyInstance) {
         );
       }
 
-      const { data, error } = await createSupabaseAuthClient().auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            name,
-            role: "PROPERTY_MANAGER",
-          },
-        },
-      });
+      // Resolve or provision the unconfirmed Supabase Auth user without invoking Supabase's built-in mailer
+      let targetSupaUserId: string | null = null;
+      const existingSupaUser = await findSupabaseUserByEmail(cleanEmail);
 
-      if (error) {
-        throw new AppError(
-          error.message || "Registration failed. Please try again.",
-          400,
-          "REGISTRATION_FAILED",
+      if (existingSupaUser) {
+        const isOrphan = await isOrphanedSupabaseAccount(
+          existingSupaUser.id,
+          cleanEmail,
         );
+        if (!isOrphan) {
+          throw new AppError(
+            "An account with this email already exists. Please sign in instead.",
+            400,
+            "USER_ALREADY_EXISTS",
+          );
+        }
+
+        const isAlreadyConfirmed =
+          Boolean(existingSupaUser.email_confirmed_at) ||
+          Boolean(existingSupaUser.confirmed_at);
+
+        if (isAlreadyConfirmed) {
+          // Heal orphaned Supabase Auth record left over from a deleted account so the email can re-register cleanly
+          const { error: delErr } = await supabaseAdmin.auth.admin.deleteUser(
+            existingSupaUser.id,
+          );
+          if (delErr) {
+            request.log.error(
+              { err: delErr, email: cleanEmail },
+              "[Auth/Register] Failed to purge orphaned Supabase Auth account",
+            );
+            throw new AppError(
+              "Unable to initialize registration for this email. Please contact support.",
+              500,
+              "REGISTRATION_FAILED",
+            );
+          }
+        } else {
+          // Refresh password and metadata on an unconfirmed pending signup attempt
+          const { data: updatedData, error: updateErr } =
+            await supabaseAdmin.auth.admin.updateUserById(existingSupaUser.id, {
+              password,
+              user_metadata: {
+                ...(existingSupaUser.user_metadata || {}),
+                name: cleanName,
+                role: "PROPERTY_MANAGER",
+              },
+            });
+          if (updateErr || !updatedData?.user) {
+            throw new AppError(
+              updateErr?.message || "Registration failed. Please try again.",
+              400,
+              "REGISTRATION_FAILED",
+            );
+          }
+          targetSupaUserId = updatedData.user.id;
+        }
       }
 
-      if (!data.user) {
-        throw new AppError("Failed to create user account.", 500);
+      if (!targetSupaUserId) {
+        const { data: createdData, error: createErr } =
+          await supabaseAdmin.auth.admin.createUser({
+            email: cleanEmail,
+            password,
+            email_confirm: false,
+            user_metadata: {
+              name: cleanName,
+              role: "PROPERTY_MANAGER",
+            },
+          });
+
+        if (createErr || !createdData?.user) {
+          throw new AppError(
+            createErr?.message || "Registration failed. Please try again.",
+            400,
+            "REGISTRATION_FAILED",
+          );
+        }
+        targetSupaUserId = createdData.user.id;
+      }
+
+      await reserveSpend("auth_email");
+
+      try {
+        await issueAndSendEmailOtp({
+          email: cleanEmail,
+          userId: targetSupaUserId,
+          recipientName: cleanName,
+          purpose: "signup",
+        });
+      } catch (mailErr: unknown) {
+        request.log.error(
+          { err: mailErr, email: cleanEmail },
+          "[Auth/Register] OTP email delivery failed across all mailer channels",
+        );
+        throw new AppError(
+          "We could not deliver your verification email right now. Please try again shortly.",
+          503,
+          "EMAIL_DELIVERY_FAILED",
+        );
       }
 
       // Manager Registration: Email confirmation is mandatory before gaining access
@@ -644,41 +794,138 @@ export default async function authRoutes(fastify: FastifyInstance) {
       const { email, token, type } = request.body;
       const cleanEmail = email.toLowerCase().trim();
       const cleanToken = token.trim();
+      const otpType = (type || "signup").toLowerCase().trim();
 
-      const otpType = (type as any) || "signup";
-
-      const { data, error } = await createSupabaseAuthClient().auth.verifyOtp({
+      const customOutcome = await verifyIssuedEmailOtp({
         email: cleanEmail,
         token: cleanToken,
-        type: otpType,
+        purpose: otpType,
       });
 
-      if (error || !data.user) {
+      if (customOutcome.status === "EXPIRED") {
         throw new AppError(
-          error?.message || "Invalid or expired OTP verification code.",
+          "Verification code has expired. Please request a new code.",
+          400,
+          "OTP_EXPIRED",
+        );
+      }
+
+      if (customOutcome.status === "MAX_ATTEMPTS_EXCEEDED") {
+        throw new AppError(
+          "Too many incorrect attempts. Please request a fresh verification code.",
+          429,
+          "OTP_MAX_ATTEMPTS",
+        );
+      }
+
+      if (customOutcome.status === "INVALID_CODE") {
+        throw new AppError(
+          "Invalid verification code. Please check the 6-digit code and try again.",
           400,
           "INVALID_OTP",
         );
       }
 
+      let verifiedSupaUser: {
+        id: string;
+        user_metadata?: Record<string, unknown>;
+      } | null = null;
+      let activeSession: {
+        access_token: string;
+        refresh_token: string;
+        expires_in?: number;
+        token_type?: string;
+        user?: unknown;
+      } | null = null;
+
+      if (customOutcome.status === "VERIFIED") {
+        const { data: confirmedData, error: confirmErr } =
+          await supabaseAdmin.auth.admin.updateUserById(customOutcome.userId, {
+            email_confirm: true,
+          });
+
+        if (confirmErr || !confirmedData?.user) {
+          throw new AppError(
+            confirmErr?.message || "Failed to confirm user email.",
+            500,
+            "EMAIL_CONFIRM_FAILED",
+          );
+        }
+
+        verifiedSupaUser = {
+          id: confirmedData.user.id,
+          user_metadata:
+            (confirmedData.user.user_metadata as Record<string, unknown>) || {},
+        };
+
+        // Mint an authenticated Supabase session without altering the user's password
+        const { data: linkData, error: linkErr } =
+          await supabaseAdmin.auth.admin.generateLink({
+            type: "magiclink",
+            email: cleanEmail,
+          });
+
+        if (!linkErr && linkData?.properties?.hashed_token) {
+          const { data: mintedSession } =
+            await createSupabaseAuthClient().auth.verifyOtp({
+              token_hash: linkData.properties.hashed_token,
+              type: "magiclink",
+            });
+          if (mintedSession?.session) {
+            activeSession = mintedSession.session;
+          }
+        }
+      } else {
+        // Fallback for any in-flight legacy Supabase Auth OTP token
+        const { data, error } = await createSupabaseAuthClient().auth.verifyOtp({
+          email: cleanEmail,
+          token: cleanToken,
+          type: otpType as "signup" | "email_change" | "recovery" | "email",
+        });
+
+        if (error || !data.user) {
+          throw new AppError(
+            error?.message || "Invalid or expired OTP verification code.",
+            400,
+            "INVALID_OTP",
+          );
+        }
+
+        verifiedSupaUser = {
+          id: data.user.id,
+          user_metadata:
+            (data.user.user_metadata as Record<string, unknown>) || {},
+        };
+        activeSession = data.session;
+      }
+
       // Ensure user profile exists in Prisma
       let user = await prisma.user.findUnique({
-        where: { id: data.user.id },
+        where: { id: verifiedSupaUser.id },
       });
 
       if (!user) {
-        let role =
-          (data.user.user_metadata?.role as any) || "PROPERTY_MANAGER";
-        // Security: Prevent privilege escalation via client-controlled metadata
-        if (role === "SUPER_ADMIN") {
-          role = "PROPERTY_MANAGER";
-        }
+        user = await prisma.user.findUnique({
+          where: { email: cleanEmail },
+        });
+      }
+
+      if (!user) {
+        const rawRole = verifiedSupaUser.user_metadata?.role;
+        const allowedRoles = new Set(["PROPERTY_MANAGER", "LANDLORD", "TENANT"]);
+        const role =
+          typeof rawRole === "string" && allowedRoles.has(rawRole)
+            ? (rawRole as "PROPERTY_MANAGER" | "LANDLORD" | "TENANT")
+            : "PROPERTY_MANAGER";
+        const rawName = verifiedSupaUser.user_metadata?.name;
         const name =
-          data.user.user_metadata?.name || cleanEmail.split("@")[0];
+          typeof rawName === "string" && rawName.trim().length > 0
+            ? rawName.trim()
+            : cleanEmail.split("@")[0];
 
         user = await prisma.user.create({
           data: {
-            id: data.user.id,
+            id: verifiedSupaUser.id,
             email: cleanEmail,
             name,
             role,
@@ -688,25 +935,26 @@ export default async function authRoutes(fastify: FastifyInstance) {
       }
 
       const isProd = process.env.NODE_ENV === "production";
-      if (data.session?.access_token) {
+      if (activeSession?.access_token) {
         reply.setCookie(
           SESSION_COOKIE_NAME,
-          data.session.access_token,
+          activeSession.access_token,
           getSessionCookieOptions(isProd),
         );
       }
 
       return reply.send({
         success: true,
-        message: "Email verified successfully! You can now log into your account.",
+        message:
+          "Email verified successfully! You can now log into your account.",
         user: {
           id: user.id,
           email: user.email,
           name: user.name,
           role: user.role,
         },
-        session: data.session,
-        access_token: data.session?.access_token,
+        session: activeSession,
+        access_token: activeSession?.access_token,
       });
     },
   );
@@ -715,24 +963,109 @@ export default async function authRoutes(fastify: FastifyInstance) {
   server.post<{ Body: Static<typeof ResendOtpBody> }>(
     "/resend-otp",
     {
+      preHandler: costGuard("auth.resend-otp"),
       schema: { body: ResendOtpBody },
       config: { rateLimit: { max: 2, timeWindow: "1 minute" } },
     },
     async (request, reply) => {
-      const { email, type } = request.body;
+      const { email, type, name, password } = request.body;
       const cleanEmail = email.toLowerCase().trim();
-      const resendType = (type as any) || "signup";
+      const resendType: "signup" | "email_change" =
+        type === "email_change" ? "email_change" : "signup";
 
-      const { error } = await createSupabaseAuthClient().auth.resend({
-        type: resendType,
-        email: cleanEmail,
-      });
-
-      if (error) {
+      const existingSupaUser = await findSupabaseUserByEmail(cleanEmail);
+      if (!existingSupaUser) {
         throw new AppError(
-          error.message || "Failed to resend OTP verification code.",
+          "No pending registration found for this email. Please create an account first.",
           400,
-          "RESEND_OTP_FAILED",
+          "REGISTRATION_NOT_FOUND",
+        );
+      }
+
+      let targetUserId = existingSupaUser.id;
+      const metaName = existingSupaUser.user_metadata?.name;
+      let recipientName =
+        name?.trim() ||
+        (typeof metaName === "string" ? metaName : null);
+
+      const isAlreadyConfirmed =
+        Boolean(existingSupaUser.email_confirmed_at) ||
+        Boolean(existingSupaUser.confirmed_at);
+
+      if (isAlreadyConfirmed && resendType === "signup") {
+        const isOrphan = await isOrphanedSupabaseAccount(
+          existingSupaUser.id,
+          cleanEmail,
+        );
+        if (!isOrphan) {
+          throw new AppError(
+            "This email address is already verified. Please sign in instead.",
+            400,
+            "EMAIL_ALREADY_VERIFIED",
+          );
+        }
+
+        if (!password || !isStrongPassword(password)) {
+          throw new AppError(
+            "Your registration session expired. Please click 'Change Email' and submit the registration form again.",
+            400,
+            "REGISTRATION_SESSION_EXPIRED",
+          );
+        }
+
+        const { error: delErr } = await supabaseAdmin.auth.admin.deleteUser(
+          existingSupaUser.id,
+        );
+        if (delErr) {
+          throw new AppError(
+            "Unable to refresh registration for this email. Please try again.",
+            500,
+            "RESEND_OTP_FAILED",
+          );
+        }
+
+        const cleanName = recipientName || cleanEmail.split("@")[0];
+        const { data: recreated, error: createErr } =
+          await supabaseAdmin.auth.admin.createUser({
+            email: cleanEmail,
+            password,
+            email_confirm: false,
+            user_metadata: {
+              name: cleanName,
+              role: "PROPERTY_MANAGER",
+            },
+          });
+
+        if (createErr || !recreated?.user) {
+          throw new AppError(
+            createErr?.message || "Failed to initialize account verification.",
+            400,
+            "RESEND_OTP_FAILED",
+          );
+        }
+
+        targetUserId = recreated.user.id;
+        recipientName = cleanName;
+      }
+
+      await reserveSpend("auth_email");
+
+      try {
+        await issueAndSendEmailOtp({
+          email: cleanEmail,
+          userId: targetUserId,
+          recipientName,
+          purpose: resendType,
+        });
+      } catch (mailErr: unknown) {
+        request.log.error(
+          { err: mailErr, email: cleanEmail },
+          "[Auth/ResendOtp] OTP email delivery failed across all mailer channels",
+        );
+        throw new AppError(
+          "We could not deliver your verification email right now. Please try again shortly.",
+          503,
+          "EMAIL_DELIVERY_FAILED",
         );
       }
 
@@ -1329,19 +1662,50 @@ export default async function authRoutes(fastify: FastifyInstance) {
   server.post<{ Body: Static<typeof ResetPasswordBody> }>(
     "/reset-password-request",
     {
+      preHandler: costGuard("auth.reset-password"),
       schema: { body: ResetPasswordBody },
       config: { rateLimit: { max: 3, timeWindow: "1 minute" } },
     },
     async (request, reply) => {
       const { email } = request.body;
+      const cleanEmail = email.toLowerCase().trim();
 
-      const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
-      const { error } = await createSupabaseAuthClient().auth.resetPasswordForEmail(email, {
-        redirectTo: `${frontendUrl}/reset-password`,
-      });
+      await reserveSpend("auth_email");
 
-      if (error) {
-        request.log.warn({ err: error }, "[ResetPassword] Failed to trigger reset email");
+      try {
+        const existingSupaUser = await findSupabaseUserByEmail(cleanEmail);
+        if (existingSupaUser) {
+          const frontendUrl =
+            process.env.FRONTEND_URL || "https://propertystack.vercel.app";
+          const { data: linkData, error: linkError } =
+            await supabaseAdmin.auth.admin.generateLink({
+              type: "recovery",
+              email: cleanEmail,
+              options: {
+                redirectTo: `${frontendUrl.replace(/\/$/, "")}/reset-password`,
+              },
+            });
+
+          if (linkError || !linkData?.properties?.hashed_token) {
+            request.log.warn(
+              { err: linkError },
+              "[ResetPassword] Failed to generate recovery token",
+            );
+          } else {
+            const rawMetaName = existingSupaUser.user_metadata?.name;
+            await sendPasswordResetEmail({
+              email: cleanEmail,
+              tokenHash: linkData.properties.hashed_token,
+              recipientName:
+                typeof rawMetaName === "string" ? rawMetaName : null,
+            });
+          }
+        }
+      } catch (err: unknown) {
+        request.log.error(
+          { err },
+          "[ResetPassword] Failed to dispatch password reset email",
+        );
       }
 
       // Always return a uniform response to prevent user enumeration
@@ -1409,7 +1773,10 @@ export default async function authRoutes(fastify: FastifyInstance) {
   // Complete Onboarding for Property Manager (called by mobile and web onboarding screens)
   server.post<{ Body: Static<typeof OnboardManagerBody> }>(
     "/onboard-manager",
-    { schema: { body: OnboardManagerBody } },
+    {
+      preHandler: costGuard("auth.onboard-manager"),
+      schema: { body: OnboardManagerBody },
+    },
     async (request, reply) => {
       const bearerToken = request.headers.authorization?.replace("Bearer ", "");
       const cookieToken = (

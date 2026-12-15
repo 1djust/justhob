@@ -2,14 +2,59 @@ import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { timingSafeEqual } from "crypto";
 
+// Best-effort per-IP fixed-window rate limiter (120 req / 60s) per serverless instance.
+// The authoritative persistent daily spending cap is enforced upstream in the Fastify API.
+const RELAY_WINDOW_MS = 60_000;
+const RELAY_MAX_PER_WINDOW = 120;
+const MAX_RELAY_IPS = 10_000;
+const relayIpCounters = new Map<string, { count: number; resetAt: number }>();
+
+function checkRelayIpLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const existing = relayIpCounters.get(ip);
+
+  if (existing && existing.resetAt > now) {
+    if (existing.count >= RELAY_MAX_PER_WINDOW) {
+      return {
+        allowed: false,
+        retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+      };
+    }
+    existing.count += 1;
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  if (!relayIpCounters.has(ip) && relayIpCounters.size >= MAX_RELAY_IPS) {
+    const oldestKey = relayIpCounters.keys().next().value;
+    if (oldestKey !== undefined) {
+      relayIpCounters.delete(oldestKey);
+    }
+  }
+
+  relayIpCounters.set(ip, { count: 1, resetAt: now + RELAY_WINDOW_MS });
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 function isTimingSafeMatch(candidate: string, expected: string): boolean {
   const a = Buffer.from(candidate);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export async function POST(req: Request) {
+export async function POST(req: Request): Promise<NextResponse> {
   try {
+    const clientIp =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    const rateCheck = checkRelayIpLimit(clientIp);
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        { error: "Too many relay requests" },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateCheck.retryAfterSec) },
+        },
+      );
+    }
     const smtpUser = (process.env.SMTP_USER || "").trim();
     const smtpPass = (process.env.SMTP_PASS || "").trim();
     const configuredSecrets = [

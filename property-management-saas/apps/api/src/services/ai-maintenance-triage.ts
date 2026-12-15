@@ -4,6 +4,7 @@ import {
   wrapUserContext,
   validateModelOutput,
 } from "../lib/ai-guardrails";
+import { reserveSpend, SpendCapExceededError } from "../lib/cost-guard";
 import { MaintenancePriority } from "@prisma/client";
 
 export interface MaintenanceTriageResult {
@@ -120,31 +121,50 @@ JSON Schema:
     const apiKey = process.env.OPENAI_API_KEY;
 
     if (apiKey) {
+      let spendReserved = false;
       try {
-        const response = await fetch("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model: "gpt-4o-mini",
-            temperature: 0.1,
-            response_format: { type: "json_object" },
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: userPrompt },
-            ],
-          }),
-        });
-
-        if (response.ok) {
-          const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-          const content = data.choices?.[0]?.message?.content;
-          if (content) return content;
+        await reserveSpend("openai");
+        spendReserved = true;
+      } catch (err: unknown) {
+        if (err instanceof SpendCapExceededError) {
+          console.warn(
+            "[AiTriage] Daily OpenAI spend cap reached; falling back to deterministic triage engine.",
+          );
+        } else {
+          console.warn(
+            "[AiTriage] Spend reservation failed; falling back to deterministic triage engine:",
+            err,
+          );
         }
-      } catch {
-        // Fall back gracefully to deterministic rule engine
+      }
+
+      if (spendReserved) {
+        try {
+          const response = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model: "gpt-4o-mini",
+              temperature: 0.1,
+              response_format: { type: "json_object" },
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: userPrompt },
+              ],
+            }),
+          });
+
+          if (response.ok) {
+            const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+            const content = data.choices?.[0]?.message?.content;
+            if (content) return content;
+          }
+        } catch (err: unknown) {
+          console.warn("[AiTriage] LLM call failed, using deterministic engine:", err);
+        }
       }
     }
 

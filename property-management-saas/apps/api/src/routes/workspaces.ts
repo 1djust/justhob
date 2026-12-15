@@ -16,6 +16,7 @@ import {
   type RealtimeEmitter,
 } from "../services/subscription-lifecycle";
 import { WelcomeService } from "../services/welcome-service";
+import { costGuard } from "../lib/cost-guard";
 
 const CreateWorkspaceBody = Type.Object({ name: Type.String() });
 const UpdateWorkspaceParams = Type.Object({ id: Type.String() });
@@ -82,6 +83,7 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
   server.post<{ Body: Static<typeof CreateWorkspaceBody> }>(
     "/",
     {
+      preHandler: costGuard("workspace.create"),
       schema: { body: CreateWorkspaceBody },
     },
     async (request, reply) => {

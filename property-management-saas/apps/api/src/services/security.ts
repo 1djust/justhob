@@ -435,7 +435,14 @@ export class SecurityService {
       `;
 
       for (const admin of admins) {
-        sendEmail(admin.email, `[Security Alert] Failed Login Attempt: ${safeEmail}`, htmlContent).catch(() => {});
+        sendEmail(
+          admin.email,
+          `[Security Alert] Failed Login Attempt: ${safeEmail}`,
+          htmlContent,
+          undefined,
+          undefined,
+          { category: "security_alert" },
+        ).catch(() => {});
       }
     } catch (err) {
       console.error("[SecurityService] Failed to send failed login alert email:", err);
@@ -463,7 +470,14 @@ export class SecurityService {
       `;
 
       for (const admin of admins) {
-        sendEmail(admin.email, `[Critical Alert] Account Locked Out: ${safeEmail}`, htmlContent).catch(() => {});
+        sendEmail(
+          admin.email,
+          `[Critical Alert] Account Locked Out: ${safeEmail}`,
+          htmlContent,
+          undefined,
+          undefined,
+          { category: "security_alert" },
+        ).catch(() => {});
       }
     } catch (err) {
       console.error("[SecurityService] Failed to send lockout alert email:", err);
@@ -489,7 +503,14 @@ export class SecurityService {
       `;
 
       for (const admin of admins) {
-        await sendEmail(admin.email, `[Critical Alert] Malicious IP Blacklisted: ${safeIp}`, htmlContent);
+        await sendEmail(
+          admin.email,
+          `[Critical Alert] Malicious IP Blacklisted: ${safeIp}`,
+          htmlContent,
+          undefined,
+          undefined,
+          { category: "security_alert" },
+        );
       }
     } catch (err) {
       console.error("[SecurityService] Failed to send blacklist alert email:", err);

@@ -16,6 +16,7 @@ import { tenantsCache, clearWorkspaceCache, deleteMeCacheForUser, CACHE_TTL } fr
 import { logAction } from "../lib/audit";
 import { sanitizePromptInput } from "../lib/ai-guardrails";
 import { sendEmail } from "../lib/mailer";
+import { costGuard } from "../lib/cost-guard";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
 import {
   reconcileWorkspaceIfPastDue,
@@ -1072,7 +1073,7 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
   }>(
     "/",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("tenant.create")],
       schema: { params: WorkspaceParams, body: CreateTenantBody },
     },
     async (request, reply) => {
@@ -1549,7 +1550,7 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
   }>(
     "/:id/leases",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("lease.workflow")],
       schema: { params: TenantIdParams, body: CreateLeaseBody },
     },
     async (request, reply) => {
@@ -1737,7 +1738,7 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
   }>(
     "/:id/leases/:leaseId/resend-agreement",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("invite.resend")],
       schema: { params: LeaseAgreementParams },
     },
     async (request, reply) => {
@@ -1824,7 +1825,7 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
   }>(
     "/:id/resend-invite",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("invite.resend")],
       schema: { params: TenantIdParams },
     },
     async (request, reply) => {
@@ -1999,7 +2000,7 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
   }>(
     "/:id/end-tenancy",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("lease.workflow")],
       schema: { params: TenantIdParams, body: EndTenancyBody },
     },
     async (request, reply) => {
@@ -2143,7 +2144,7 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
   }>(
     "/:id/legal-lease-request",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("lease.workflow")],
       schema: { params: TenantIdParams, body: CreateLegalLeaseRequestBody },
     },
     async (request, reply) => {
@@ -2466,7 +2467,7 @@ Tenant: ${cleanTenant}`;
   }>(
     "/:id/leases/:leaseId/upload-legal-document",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("lease.workflow")],
       schema: { params: UploadLegalDocParams, body: UploadLegalDocBody },
     },
     async (request, reply) => {
@@ -2697,7 +2698,7 @@ Tenant: ${cleanTenant}`;
   }>(
     "/:id/leases/:leaseId/send-legal-agreement",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("lease.workflow")],
       schema: { params: LeaseAgreementParams },
     },
     async (request, reply) => {

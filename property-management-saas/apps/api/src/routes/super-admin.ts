@@ -28,6 +28,7 @@ import {
 import { fetchAllowedSupabaseAsset } from "../lib/url-security";
 import { broadcastMobileUpdate, DEFAULT_HIGHLIGHTS } from "../cron/broadcast-mobile-update";
 import { sendEmail } from "../lib/mailer";
+import { costGuard, getSpendUsage } from "../lib/cost-guard";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
 import {
   AppError,
@@ -223,6 +224,10 @@ export default async function superAdminRoutes(
       socketServer.to("super-admin").emit(evt, payload);
     }
   }
+
+  server.get("/spend/today", { schema: {} }, async () => {
+    return await getSpendUsage();
+  });
 
   // =====================================================================
   // GET /stats — Platform-wide aggregated metrics
@@ -719,6 +724,7 @@ export default async function superAdminRoutes(
   }>(
     "/workspaces/:id/simulate-subscription",
     {
+      preHandler: costGuard("admin.bulk"),
       schema: { body: SimulateSubscriptionBody },
     },
     async (request) => {
@@ -901,7 +907,10 @@ export default async function superAdminRoutes(
   // =====================================================================
   server.post(
     "/subscriptions/run-check",
-    { schema: {} },
+    {
+      preHandler: costGuard("admin.bulk"),
+      schema: {},
+    },
     async (request) => {
       const socketServer = (
         fastify as FastifyInstance & { io?: RealtimeEmitter }
@@ -1762,6 +1771,7 @@ export default async function superAdminRoutes(
   }>(
     "/upgrade-requests/:id/approve",
     {
+      preHandler: costGuard("admin.review"),
       schema: { body: ApproveUpgradeBody },
     },
     async (request) => {
@@ -1849,6 +1859,7 @@ export default async function superAdminRoutes(
   }>(
     "/upgrade-requests/:id/reject",
     {
+      preHandler: costGuard("admin.review"),
       schema: { body: RejectUpgradeBody },
     },
     async (request) => {
@@ -1974,6 +1985,7 @@ export default async function superAdminRoutes(
   }>(
     "/legal-lease-requests/:id/verify",
     {
+      preHandler: costGuard("admin.review"),
       schema: { body: VerifyLegalLeaseBody },
     },
     async (request) => {
@@ -2109,6 +2121,7 @@ export default async function superAdminRoutes(
   }>(
     "/legal-lease-requests/:id/upload-document",
     {
+      preHandler: costGuard("admin.review"),
       schema: { body: UploadLegalDraftBody },
     },
     async (request) => {
@@ -2412,7 +2425,7 @@ export default async function superAdminRoutes(
   fastify.post(
     "/mobile-releases/broadcast",
     {
-      preHandler: [authenticate, requireSuperAdmin],
+      preHandler: [authenticate, requireSuperAdmin, costGuard("admin.bulk")],
     },
     async (request, reply) => {
       const body = (request.body as Record<string, unknown>) || {};
@@ -2480,7 +2493,12 @@ export default async function superAdminRoutes(
   );
 
   // POST /notify-incomplete-profiles - Notify existing managers/landlords missing address or occupation
-  server.post("/notify-incomplete-profiles", async (request, reply) => {
+  server.post(
+    "/notify-incomplete-profiles",
+    {
+      preHandler: costGuard("admin.bulk"),
+    },
+    async (request, reply) => {
     const incompleteUsers = await prisma.user.findMany({
       where: {
         isActive: true,

@@ -13,6 +13,33 @@ export function ResetPasswordForm() {
   const [success, setSuccess] = React.useState(false);
   const router = useRouter();
 
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tokenHash = params.get("token_hash");
+    const recoveryType = params.get("type");
+
+    if (tokenHash && (!recoveryType || recoveryType === "recovery")) {
+      window.history.replaceState(null, "", window.location.pathname);
+      supabase.auth
+        .verifyOtp({
+          token_hash: tokenHash,
+          type: "recovery",
+        })
+        .then(({ error: verifyErr }) => {
+          if (verifyErr) {
+            setError(
+              verifyErr.message ||
+                "This password reset link is invalid or has expired.",
+            );
+          }
+        })
+        .catch(() => {
+          setError("Unable to verify password reset link. Please request a new one.");
+        });
+    }
+  }, []);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password !== confirmPassword) {

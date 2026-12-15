@@ -13,6 +13,7 @@ import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { propertiesCache, clearWorkspaceCache, CACHE_TTL } from "../lib/cache";
 import { logAction } from "../lib/audit";
 import { sendEmail } from "../lib/mailer";
+import { costGuard } from "../lib/cost-guard";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
 import {
   reconcileWorkspaceIfPastDue,
@@ -283,7 +284,7 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
   }>(
     "/",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("property.write")],
       schema: { params: WorkspaceParams, body: CreatePropertyBody },
     },
     async (request, reply) => {
@@ -460,7 +461,7 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
   }>(
     "/:id",
     {
-      preHandler: requireManager,
+      preHandler: [requireManager, costGuard("property.write")],
       schema: { params: PropertyIdParams, body: UpdatePropertyBody },
     },
     async (request, reply) => {

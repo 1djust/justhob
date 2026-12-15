@@ -1,5 +1,6 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import { renderEmailLayout, escapeHtml } from "./email-template";
+import { reserveSpend } from "./cost-guard";
 
 const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
 const SMTP_PORT = parseInt(process.env.SMTP_PORT || "465", 10);
@@ -210,15 +211,31 @@ export interface MailAttachment {
  * Sends an email using Brevo/Resend with automatic Nodemailer fallback,
  * strictly guaranteeing the standardized PropertyStack Header & Footer layout.
  */
+export interface SendEmailOptions {
+  category?: "transactional" | "security_alert" | "auth_email";
+  skipSpendReservation?: boolean;
+}
+
 export const sendEmail = async (
   to: string,
   rawSubject: string,
   rawContent: string,
   rawHtml?: string,
   attachments?: MailAttachment[],
+  options?: SendEmailOptions,
 ) => {
   if (process.env.NODE_ENV === "test") {
     return { messageId: "mock-test-email-id", provider: "mock" };
+  }
+
+  if (!options?.skipSpendReservation) {
+    const spendChannel =
+      options?.category === "security_alert"
+        ? "email_alert"
+        : options?.category === "auth_email"
+          ? "auth_email"
+          : "email";
+    await reserveSpend(spendChannel);
   }
 
   // 1. Globally apply anti-spam sanitization to subject, content, and HTML

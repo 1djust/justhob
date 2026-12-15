@@ -8,6 +8,7 @@ import { PayoutStrategy } from "@prisma/client";
 import { logAction } from "../lib/audit";
 import { randomInt } from "crypto";
 import { sendEmail } from "../lib/mailer";
+import { costGuard } from "../lib/cost-guard";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
 import { meCache, clearWorkspaceCache } from "../lib/cache";
 import {
@@ -305,7 +306,7 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
   }>(
     "/",
     {
-      preHandler: verifyPropertyManager,
+      preHandler: [verifyPropertyManager, costGuard("owner.write")],
       schema: { params: WorkspaceParams, body: CreateOwnerBody },
     },
     async (request, reply) => {
@@ -578,6 +579,7 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
   }>(
     "/:ownerId",
     {
+      preHandler: costGuard("owner.write"),
       schema: { params: UpdateOwnerParams, body: UpdateOwnerBody },
     },
     async (request, reply) => {
@@ -906,7 +908,7 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
   server.post<{ Params: Static<typeof OwnerActionParams> }>(
     "/:ownerId/resend-invite",
     {
-      preHandler: verifyPropertyManager,
+      preHandler: [verifyPropertyManager, costGuard("invite.resend")],
       schema: { params: OwnerActionParams },
     },
     async (request, reply) => {

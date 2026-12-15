@@ -7,6 +7,7 @@ import {
   requireManagement,
 } from "../lib/middleware";
 import { sendEmail } from "../lib/mailer";
+import { costGuard } from "../lib/cost-guard";
 import { logAction } from "../lib/audit";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
@@ -243,7 +244,7 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
   }>(
     "/:id",
     {
-      preHandler: requireManagement,
+      preHandler: [requireManagement, costGuard("maintenance.update")],
       schema: { params: MaintenanceParams, body: UpdateStatusBody },
     },
     async (request, reply) => {
@@ -350,7 +351,7 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
   }>(
     "/:id/ai-triage",
     {
-      preHandler: requireManagement,
+      preHandler: [requireManagement, costGuard("ai.triage")],
       schema: { params: MaintenanceParams },
     },
     async (request, reply) => {

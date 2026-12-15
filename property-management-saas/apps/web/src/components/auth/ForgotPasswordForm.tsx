@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase";
+import { apiFetch } from "@/lib/api";
 import { Mail, ArrowLeft, AlertCircle, CheckCircle2 } from "lucide-react";
 
 export function ForgotPasswordForm() {
@@ -17,22 +17,11 @@ export function ForgotPasswordForm() {
     setError("");
 
     try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        email,
-        {
-          redirectTo: `${window.location.origin}/reset-password`,
-        },
-      );
-
-      if (resetError) {
-        // Supabase rate-limits password resets (e.g. 1 per 60 seconds)
-        if (resetError.status === 429) {
-          throw new Error(
-            "Please wait a minute before requesting another reset link.",
-          );
-        }
-        throw new Error(resetError.message);
-      }
+      await apiFetch("/api/auth/reset-password-request", {
+        method: "POST",
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+        silent: true,
+      });
 
       setSuccess(true);
     } catch (err: unknown) {
