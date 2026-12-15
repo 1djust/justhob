@@ -1,7 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { prisma } from "../lib/database";
 import { authenticate, invalidateWorkspaceAccessCache } from "../lib/middleware";
-import { supabaseAdmin } from "../lib/supabase";
+import { supabaseAdmin, findSupabaseAuthUser } from "../lib/supabase";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { PayoutStrategy } from "@prisma/client";
@@ -415,10 +415,8 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
               createError.message.includes("exists")
             ) {
               // Security: Existing Supabase Auth account — NEVER overwrite their password
-              const { data: listData } =
-                await supabaseAdmin.auth.admin.listUsers();
-              const existingUser = listData?.users?.find(
-                (u) => u.email?.toLowerCase().trim() === email.toLowerCase().trim(),
+              const existingUser = await findSupabaseAuthUser(email).catch(
+                () => null,
               );
               if (existingUser) {
                 supabaseUserId = existingUser.id;

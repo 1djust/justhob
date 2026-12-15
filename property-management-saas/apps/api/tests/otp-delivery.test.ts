@@ -38,7 +38,7 @@ import {
 } from "../src/lib/cost-guard";
 import { app } from "../src/app";
 import { prisma } from "../src/lib/database";
-import { supabaseAdmin } from "../src/lib/supabase";
+import { supabaseAdmin, findSupabaseAuthUser } from "../src/lib/supabase";
 
 describe("OTP Delivery & Verification Service", () => {
   let otpStore: MemoryOtpStore;
@@ -228,6 +228,41 @@ describe("OTP Delivery & Verification Service", () => {
 
     const stored = await otpStore.get("unreachable@example.com", "signup");
     expect(stored).toBeNull();
+  });
+
+  it("paginates findSupabaseAuthUser beyond page 1 when locating existing accounts", async () => {
+    // Arrange: Mock page 1 full (200 users without target) and page 2 containing the target landlord email
+    const page1Users = Array.from({ length: 200 }, (_, idx) => ({
+      id: `user-p1-${idx}`,
+      email: `user${idx}@example.com`,
+    }));
+    const targetUser = {
+      id: "user-p2-landlord",
+      email: "LandlordPageTwo@Example.com",
+    };
+
+    const listSpy = vi
+      .spyOn(supabaseAdmin.auth.admin, "listUsers")
+      .mockImplementation(async (params) => {
+        const page = params?.page ?? 1;
+        return {
+          data: {
+            users: (page === 1 ? page1Users : [targetUser]) as never[],
+            aud: "authenticated",
+            nextPage: page === 1 ? 2 : null,
+            lastPage: 2,
+            total: 201,
+          },
+          error: null,
+        };
+      });
+
+    // Act
+    const found = await findSupabaseAuthUser("landlordpagetwo@example.com");
+
+    // Assert
+    expect(listSpy).toHaveBeenCalledTimes(2);
+    expect(found?.id).toBe("user-p2-landlord");
   });
 
   describe("Fastify Auth Routes End-to-End Orphan Healing & OTP Flow", () => {

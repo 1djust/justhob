@@ -1,6 +1,6 @@
 import "dotenv/config";
 import dns from "dns/promises";
-import { supabaseAdmin } from "./lib/supabase";
+import { supabaseAdmin, findSupabaseAuthUser } from "./lib/supabase";
 
 async function main() {
   const emailOrId = process.argv[2];
@@ -77,30 +77,28 @@ async function main() {
         supaUserDeleted = true;
       }
     } else {
-      // If not found in Prisma, try fetching from Supabase directly to clean up orphaned accounts
-      const { data: listData, error: listError } =
-        await supabaseAdmin.auth.admin.listUsers();
-      if (listError) {
-        console.error(`Error listing Supabase users: ${listError.message}`);
-      } else {
-        const foundSupaUser = listData.users.find(
-          (u) => u.email === emailOrId || u.id === emailOrId,
-        );
+      // If not found in Prisma, try fetching from Supabase directly (paginated) to clean up orphaned accounts
+      let foundSupaUser = null;
+      try {
+        foundSupaUser = await findSupabaseAuthUser(emailOrId);
+      } catch (listErr: unknown) {
+        const msg = listErr instanceof Error ? listErr.message : String(listErr);
+        console.error(`Error listing Supabase users: ${msg}`);
+      }
 
-        if (foundSupaUser) {
-          userId = foundSupaUser.id;
-          userEmail = foundSupaUser.email;
-          console.log(
-            `Found orphaned user in Supabase: (${userEmail}) [ID: ${userId}]. Deleting...`,
-          );
-          const { error: supaErr } =
-            await supabaseAdmin.auth.admin.deleteUser(userId);
-          if (supaErr) {
-            console.error(`Error deleting Supabase user: ${supaErr.message}`);
-          } else {
-            console.log("Successfully deleted user from Supabase Auth.");
-            supaUserDeleted = true;
-          }
+      if (foundSupaUser) {
+        userId = foundSupaUser.id;
+        userEmail = foundSupaUser.email;
+        console.log(
+          `Found orphaned user in Supabase: (${userEmail}) [ID: ${userId}]. Deleting...`,
+        );
+        const { error: supaErr } =
+          await supabaseAdmin.auth.admin.deleteUser(userId);
+        if (supaErr) {
+          console.error(`Error deleting Supabase user: ${supaErr.message}`);
+        } else {
+          console.log("Successfully deleted user from Supabase Auth.");
+          supaUserDeleted = true;
         }
       }
     }

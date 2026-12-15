@@ -1,19 +1,10 @@
 import "dotenv/config";
-import { supabaseAdmin } from "./lib/supabase";
+import { supabaseAdmin, findSupabaseAuthUser } from "./lib/supabase";
 
 export async function resetPassword(emailOrId: string, newPassword: string) {
   console.log(`Searching for user "${emailOrId}" in Supabase Auth...`);
 
-  const { data, error: listError } = await supabaseAdmin.auth.admin.listUsers();
-  if (listError) {
-    throw new Error(`Failed to list users from Supabase Auth: ${listError.message}`);
-  }
-
-  const user = data?.users?.find(
-    (u) =>
-      u.id === emailOrId ||
-      u.email?.toLowerCase() === emailOrId.toLowerCase()
-  );
+  const user = await findSupabaseAuthUser(emailOrId);
 
   if (!user) {
     throw new Error(`User "${emailOrId}" was not found in Supabase Auth.`);

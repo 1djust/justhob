@@ -1,6 +1,6 @@
 import "dotenv/config";
 import dns from "dns/promises";
-import { supabaseAdmin } from "./lib/supabase";
+import { supabaseAdmin, findSupabaseAuthUser } from "./lib/supabase";
 
 async function main() {
   const emailOrId = process.argv[2];
@@ -37,19 +37,8 @@ async function main() {
   });
 
   try {
-    // 1. Look up user in Supabase Auth
-    const { data: listData, error: listError } =
-      await supabaseAdmin.auth.admin.listUsers();
-
-    if (listError) {
-      throw new Error(`Failed to list Supabase users: ${listError.message}`);
-    }
-
-    const targetUser = listData.users.find(
-      (u) =>
-        u.email?.toLowerCase() === emailOrId.toLowerCase() ||
-        u.id === emailOrId,
-    );
+    // 1. Look up user in Supabase Auth (paginated across all pages)
+    const targetUser = await findSupabaseAuthUser(emailOrId);
 
     if (!targetUser) {
       console.error(`User "${emailOrId}" not found in Supabase Auth.`);

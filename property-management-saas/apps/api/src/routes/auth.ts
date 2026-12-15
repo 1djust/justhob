@@ -1,7 +1,11 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { prisma } from "../lib/database";
 import { Prisma } from "@prisma/client";
-import { supabaseAdmin, createSupabaseAuthClient } from "../lib/supabase";
+import {
+  supabaseAdmin,
+  createSupabaseAuthClient,
+  findSupabaseAuthUser,
+} from "../lib/supabase";
 import { AppError, UnauthorizedError } from "../lib/errors";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
@@ -137,26 +141,8 @@ interface SupabaseAuthUserSummary {
 async function findSupabaseUserByEmail(
   cleanEmail: string,
 ): Promise<SupabaseAuthUserSummary | null> {
-  const perPage = 200;
-  for (let page = 1; page <= 10; page++) {
-    const { data, error } = await supabaseAdmin.auth.admin.listUsers({
-      page,
-      perPage,
-    });
-    if (error || !data?.users || data.users.length === 0) {
-      break;
-    }
-    const found = data.users.find(
-      (u) => u.email?.toLowerCase().trim() === cleanEmail,
-    );
-    if (found) {
-      return found as unknown as SupabaseAuthUserSummary;
-    }
-    if (data.users.length < perPage) {
-      break;
-    }
-  }
-  return null;
+  const found = await findSupabaseAuthUser(cleanEmail).catch(() => null);
+  return found ? (found as unknown as SupabaseAuthUserSummary) : null;
 }
 
 async function isOrphanedSupabaseAccount(

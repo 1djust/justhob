@@ -1,6 +1,6 @@
 import "dotenv/config";
 import dns from "dns/promises";
-import { supabaseAdmin } from "./lib/supabase";
+import { supabaseAdmin, findSupabaseAuthUser } from "./lib/supabase";
 
 async function main() {
   const emailOrId = process.argv[2];
@@ -75,10 +75,8 @@ async function main() {
           console.log(
             "User already exists in Supabase Auth. Attempting to retrieve credentials...",
           );
-          const { data: listData, error: listError } =
-            await supabaseAdmin.auth.admin.listUsers();
-          const existingSupaUser = listData?.users?.find(
-            (u) => u.email?.toLowerCase() === emailOrId.toLowerCase(),
+          const existingSupaUser = await findSupabaseAuthUser(emailOrId).catch(
+            () => null,
           );
 
           if (existingSupaUser) {
