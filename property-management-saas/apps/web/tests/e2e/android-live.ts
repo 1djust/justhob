@@ -58,7 +58,7 @@ async function runLiveAndroidTest() {
 
     // 4. Navigate to Properties
     console.log("5️⃣ Navigating to Properties tab...");
-    const propertiesBtn = page.getByRole("button", { name: /properties/i });
+    const propertiesBtn = page.getByRole("link", { name: /^properties$/i });
     if (await propertiesBtn.isVisible()) {
       await propertiesBtn.click();
       console.log("✅ Properties view active!");
@@ -67,7 +67,7 @@ async function runLiveAndroidTest() {
 
     // 5. Navigate to Tenants
     console.log("6️⃣ Navigating to Tenants tab...");
-    const tenantsBtn = page.getByRole("button", { name: /tenants/i });
+    const tenantsBtn = page.getByRole("link", { name: /^tenants$/i });
     if (await tenantsBtn.isVisible()) {
       await tenantsBtn.click();
       console.log("✅ Tenants view active!");
@@ -76,7 +76,7 @@ async function runLiveAndroidTest() {
 
     // 6. Navigate to Payments
     console.log("7️⃣ Navigating to Payments tab...");
-    const paymentsBtn = page.getByRole("button", { name: /payments/i });
+    const paymentsBtn = page.getByRole("link", { name: /^payments/i });
     if (await paymentsBtn.isVisible()) {
       await paymentsBtn.click();
       console.log("✅ Payments view active!");
@@ -85,7 +85,7 @@ async function runLiveAndroidTest() {
 
     // 7. Navigate to Maintenance
     console.log("8️⃣ Navigating to Maintenance tab...");
-    const maintBtn = page.getByRole("button", { name: /maintenance/i });
+    const maintBtn = page.getByRole("link", { name: /^maintenance$/i });
     if (await maintBtn.isVisible()) {
       await maintBtn.click();
       console.log("✅ Maintenance view active!");

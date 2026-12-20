@@ -11,7 +11,8 @@ test.describe("Maintenance Management", () => {
     ).toBeVisible({ timeout: 15_000 });
 
     // Navigate to Maintenance view
-    await page.getByRole("button", { name: /maintenance/i }).click();
+    await page.getByRole("link", { name: /^maintenance$/i }).click();
+    await expect(page).toHaveURL(/\/dashboard\/maintenance$/);
     await expect(
       page.getByRole("heading", { name: /maintenance plan/i }).first(),
     ).toBeVisible({ timeout: 10_000 });

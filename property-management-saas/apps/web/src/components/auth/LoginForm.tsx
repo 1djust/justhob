@@ -10,6 +10,18 @@ import {
   isMobileOnboardingSource,
   setMobileOnboardingSource,
 } from "@/lib/register-draft-store";
+import { sanitizeInternalDashboardRedirect } from "@/lib/console-navigation";
+
+function resolvePostLoginDashboardTarget(): string {
+  if (typeof window !== "undefined") {
+    const params = new URLSearchParams(window.location.search);
+    const safeNext = sanitizeInternalDashboardRedirect(params.get("next"));
+    if (safeNext) {
+      return safeNext;
+    }
+  }
+  return isMobileOnboardingSource() ? "/dashboard?source=mobile" : "/dashboard";
+}
 
 export function LoginForm() {
   const [email, setEmail] = React.useState("");
@@ -111,11 +123,7 @@ export function LoginForm() {
           }
         } else {
           // If already logged in normally, skip login block and go straight to dashboard
-          router.push(
-            isMobileOnboardingSource()
-              ? "/dashboard?source=mobile"
-              : "/dashboard",
-          );
+          router.push(resolvePostLoginDashboardTarget());
         }
       }
     };
@@ -254,11 +262,7 @@ export function LoginForm() {
         setIsInviteFlow(true);
         setLoading(false);
       } else {
-        router.push(
-          isMobileOnboardingSource()
-            ? "/dashboard?source=mobile"
-            : "/dashboard",
-        );
+        router.push(resolvePostLoginDashboardTarget());
       }
     } catch (err: unknown) {
       const errorObj = err as Error & {
@@ -330,7 +334,7 @@ export function LoginForm() {
         );
       }
 
-      router.push("/dashboard");
+      router.push(resolvePostLoginDashboardTarget());
     } catch (err: unknown) {
       const errorObj = err as Error;
       console.error("MFA error:", errorObj);
@@ -391,7 +395,7 @@ export function LoginForm() {
         method: "POST",
       });
 
-      router.push("/dashboard");
+      router.push(resolvePostLoginDashboardTarget());
     } catch (err: unknown) {
       const errorObj = err as Error;
       console.error("Password setup error:", errorObj);

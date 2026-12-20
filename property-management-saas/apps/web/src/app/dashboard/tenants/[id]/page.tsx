@@ -119,7 +119,7 @@ export default function TenantProfilePage() {
         setLoading(false);
       })
       .catch(() => {
-        router.push("/dashboard");
+        router.push("/dashboard/tenants");
       });
   }, [workspaceId, tenantId, router]);
 
@@ -253,10 +253,10 @@ export default function TenantProfilePage() {
       <header className="border-b border-border bg-white dark:bg-zinc-950 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => router.push("/dashboard")}
-            className="text-sm text-zinc-500 hover:text-foreground transition-colors flex items-center gap-1.5 font-medium"
+            onClick={() => router.push("/dashboard/tenants")}
+            className="text-sm text-zinc-500 hover:text-foreground transition-colors flex items-center gap-1.5 font-medium cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" /> Dashboard
+            <ArrowLeft className="w-4 h-4" /> Tenants
           </button>
           <span className="text-zinc-300 dark:text-zinc-700">/</span>
           <h1 className="text-xl font-bold tracking-tight">Tenant Profile</h1>

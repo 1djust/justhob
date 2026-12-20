@@ -43,15 +43,18 @@ test.describe("Super Admin End-to-End Test", () => {
     await verifyButton.click();
 
     // Verify dashboard loaded
-    await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/(super-admin|dashboard)/, {
+      timeout: 15_000,
+    });
     await expect(
       page.getByRole("heading", { name: /super admin console/i }),
     ).toBeVisible({ timeout: 15_000 });
 
     // Open User Registry Tab
-    const usersTabLink = page.getByRole("button", { name: /users/i });
+    const usersTabLink = page.getByRole("link", { name: /users/i }).first();
     await expect(usersTabLink).toBeVisible();
     await usersTabLink.click();
+    await expect(page).toHaveURL(/\/super-admin\/users$/);
 
     // Wait for users registry
     const userSearchInput = page.getByPlaceholder(/search by name or email/i);

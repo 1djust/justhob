@@ -11,7 +11,8 @@ test.describe("Tenants Management", () => {
     ).toBeVisible({ timeout: 15_000 });
 
     // Navigate to Tenants view
-    await page.getByRole("button", { name: /tenants/i }).click();
+    await page.getByRole("link", { name: /^tenants$/i }).click();
+    await expect(page).toHaveURL(/\/dashboard\/tenants$/);
     await expect(
       page.getByRole("button", { name: /add tenant/i }).first(),
     ).toBeVisible({ timeout: 10_000 });

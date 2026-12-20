@@ -45,7 +45,19 @@ const ACTION_ROUTES: Record<
     },
   },
   dashboard: {
-    web: () => "/dashboard",
+    web: (p) => {
+      const view = (p.get("view") || p.get("tab") || "").trim().toLowerCase();
+      const allowedViews = new Set([
+        "properties",
+        "tenants",
+        "owners",
+        "payments",
+        "occupancy",
+        "maintenance",
+        "settings",
+      ]);
+      return allowedViews.has(view) ? `/dashboard/${view}` : "/dashboard";
+    },
     mobile: () => "landlord",
   },
   onboarding: {
@@ -53,8 +65,20 @@ const ACTION_ROUTES: Record<
     mobile: () => "onboarding",
   },
   payments: {
-    web: () => "/dashboard",
+    web: () => "/dashboard/payments",
     mobile: () => "payments",
+  },
+  properties: {
+    web: () => "/dashboard/properties",
+    mobile: () => "properties",
+  },
+  tenants: {
+    web: () => "/dashboard/tenants",
+    mobile: () => "tenants",
+  },
+  maintenance: {
+    web: () => "/dashboard/maintenance",
+    mobile: () => "maintenance",
   },
 };
 

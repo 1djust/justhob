@@ -26,32 +26,37 @@ test.describe("Manager Dashboard", () => {
     ).toBeVisible({ timeout: 15_000 });
 
     // Navigate to Properties
-    await page.getByRole("button", { name: /properties/i }).click();
+    await page.getByRole("link", { name: /^properties$/i }).click();
+    await expect(page).toHaveURL(/\/dashboard\/properties$/);
     await expect(
       page.getByRole("button", { name: /add propert/i }).first(),
     ).toBeVisible({ timeout: 10_000 });
 
     // Navigate to Tenants
-    await page.getByRole("button", { name: /tenants/i }).click();
+    await page.getByRole("link", { name: /^tenants$/i }).click();
+    await expect(page).toHaveURL(/\/dashboard\/tenants$/);
     await expect(
       page.getByRole("button", { name: /add tenant/i }).first(),
     ).toBeVisible({ timeout: 10_000 });
 
     // Navigate to Payments
-    await page.getByRole("button", { name: /payments/i }).click();
+    await page.getByRole("link", { name: /^payments/i }).click();
+    await expect(page).toHaveURL(/\/dashboard\/payments$/);
     // Payments view should show some content
     await expect(page.getByText(/payment/i).first()).toBeVisible({
       timeout: 10_000,
     });
 
     // Navigate to Maintenance
-    await page.getByRole("button", { name: /maintenance/i }).click();
+    await page.getByRole("link", { name: /^maintenance$/i }).click();
+    await expect(page).toHaveURL(/\/dashboard\/maintenance$/);
     await expect(page.getByText(/maintenance/i).first()).toBeVisible({
       timeout: 10_000,
     });
 
     // Navigate back to Dashboard
-    await page.getByRole("button", { name: /dashboard/i }).first().click();
+    await page.getByRole("link", { name: /^dashboard$/i }).first().click();
+    await expect(page).toHaveURL(/\/dashboard$/);
     await expect(
       page.getByRole("heading", { name: /dashboard/i }).first(),
     ).toBeVisible({ timeout: 10_000 });

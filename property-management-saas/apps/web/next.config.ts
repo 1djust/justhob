@@ -103,6 +103,25 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  async redirects() {
+    return [
+      {
+        source: "/landlord/tenants",
+        destination: "/dashboard/tenants",
+        permanent: false,
+      },
+      {
+        source: "/settings/notifications",
+        destination: "/dashboard/settings",
+        permanent: false,
+      },
+      {
+        source: "/settings",
+        destination: "/dashboard/settings",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       {

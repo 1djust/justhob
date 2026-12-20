@@ -11,7 +11,8 @@ test.describe("Payments Management", () => {
     ).toBeVisible({ timeout: 15_000 });
 
     // Navigate to Payments view
-    await page.getByRole("button", { name: /payments/i }).click();
+    await page.getByRole("link", { name: /^payments/i }).click();
+    await expect(page).toHaveURL(/\/dashboard\/payments$/);
     await expect(
       page.getByRole("heading", { name: /payments/i }).first(),
     ).toBeVisible({ timeout: 10_000 });

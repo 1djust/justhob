@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   Check,
   CheckCircle2,
@@ -27,6 +28,10 @@ import {
   REALTIME_DOM_EVENT,
   type RealtimeDomEventDetail,
 } from "@/components/providers/RealtimeProvider";
+import {
+  buildDashboardHref,
+  isPlainLeftClick,
+} from "@/lib/console-navigation";
 
 interface WorkspaceData {
   id: string;
@@ -134,18 +139,34 @@ export interface SettingsUserSummary {
 export function WorkspaceSettings({
   workspaceId,
   initialTab = "general",
+  activeTab: controlledTab,
+  onTabChange,
+  currentSearch = "",
   expectedPlan,
   user,
   onUserUpdated,
 }: {
   workspaceId: string;
   initialTab?: WorkspaceSettingsTab;
+  activeTab?: WorkspaceSettingsTab;
+  onTabChange?: (tab: WorkspaceSettingsTab) => void;
+  currentSearch?: string;
   expectedPlan?: string;
   user?: SettingsUserSummary | null;
   onUserUpdated?: () => Promise<void> | void;
 }): React.JSX.Element {
-  const [activeTab, setActiveTab] =
+  const [internalTab, setInternalTab] =
     React.useState<WorkspaceSettingsTab>(initialTab);
+  const activeTab = controlledTab ?? internalTab;
+  const selectTab = React.useCallback(
+    (nextTab: WorkspaceSettingsTab) => {
+      if (controlledTab === undefined) {
+        setInternalTab(nextTab);
+      }
+      onTabChange?.(nextTab);
+    },
+    [controlledTab, onTabChange],
+  );
 
   // General Settings State
   const [workspaceName, setWorkspaceName] = React.useState("");
@@ -513,9 +534,16 @@ export function WorkspaceSettings({
       <div className="max-w-3xl">
         {/* Navigation Tabs */}
         <div className="flex overflow-x-auto border-b border-zinc-200 dark:border-zinc-800 mb-8">
-          <button
-            type="button"
-            onClick={() => setActiveTab("general")}
+          <Link
+            href={buildDashboardHref("settings", "general", currentSearch)}
+            prefetch={false}
+            aria-current={activeTab === "general" ? "page" : undefined}
+            onClick={(e) => {
+              if (isPlainLeftClick(e)) {
+                e.preventDefault();
+                selectTab("general");
+              }
+            }}
             className={`pb-4 px-5 text-sm font-bold whitespace-nowrap transition-all border-b-2 ${
               activeTab === "general"
                 ? "border-primary text-zinc-900 dark:text-white"
@@ -523,10 +551,17 @@ export function WorkspaceSettings({
             }`}
           >
             General Settings
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("profile")}
+          </Link>
+          <Link
+            href={buildDashboardHref("settings", "profile", currentSearch)}
+            prefetch={false}
+            aria-current={activeTab === "profile" ? "page" : undefined}
+            onClick={(e) => {
+              if (isPlainLeftClick(e)) {
+                e.preventDefault();
+                selectTab("profile");
+              }
+            }}
             className={`pb-4 px-5 text-sm font-bold whitespace-nowrap transition-all border-b-2 ${
               activeTab === "profile"
                 ? "border-primary text-zinc-900 dark:text-white"
@@ -534,10 +569,17 @@ export function WorkspaceSettings({
             }`}
           >
             Personal Profile
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("security")}
+          </Link>
+          <Link
+            href={buildDashboardHref("settings", "security", currentSearch)}
+            prefetch={false}
+            aria-current={activeTab === "security" ? "page" : undefined}
+            onClick={(e) => {
+              if (isPlainLeftClick(e)) {
+                e.preventDefault();
+                selectTab("security");
+              }
+            }}
             className={`pb-4 px-5 text-sm font-bold whitespace-nowrap transition-all border-b-2 ${
               activeTab === "security"
                 ? "border-primary text-zinc-900 dark:text-white"
@@ -545,10 +587,17 @@ export function WorkspaceSettings({
             }`}
           >
             Account &amp; Security
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("billing")}
+          </Link>
+          <Link
+            href={buildDashboardHref("settings", "billing", currentSearch)}
+            prefetch={false}
+            aria-current={activeTab === "billing" ? "page" : undefined}
+            onClick={(e) => {
+              if (isPlainLeftClick(e)) {
+                e.preventDefault();
+                selectTab("billing");
+              }
+            }}
             className={`pb-4 px-5 text-sm font-bold whitespace-nowrap transition-all border-b-2 ${
               activeTab === "billing"
                 ? "border-primary text-zinc-900 dark:text-white"
@@ -556,7 +605,7 @@ export function WorkspaceSettings({
             }`}
           >
             Billing &amp; Subscriptions
-          </button>
+          </Link>
         </div>
 
         {activeTab === "general" && (

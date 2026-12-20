@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   LayoutDashboard,
   Building2,
@@ -27,6 +28,11 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useRealtime } from "@/components/providers/RealtimeProvider";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  buildDashboardHref,
+  isPlainLeftClick,
+  type PrimaryDashboardView,
+} from "@/lib/console-navigation";
 
 /**
  * Utility function to merge tailwind classes
@@ -67,6 +73,7 @@ interface SidebarProps {
   workspaceId?: string | null;
   isSuperAdmin?: boolean;
   userRole?: string;
+  currentSearch?: string;
 }
 
 interface Notification {
@@ -90,6 +97,7 @@ export function Sidebar({
   workspaceId,
   isSuperAdmin,
   userRole,
+  currentSearch = "",
 }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = React.useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = React.useState(false);
@@ -331,7 +339,18 @@ export function Sidebar({
         {/* Header / Brand */}
         <div className="h-14 flex items-center justify-between px-4 border-b border-slate-200/80 dark:border-slate-800/80">
           {!isCollapsed && (
-            <div className="flex items-center gap-2.5 pl-1">
+            <Link
+              href={buildDashboardHref("dashboard", "general", currentSearch)}
+              prefetch={false}
+              onClick={(e) => {
+                if (isPlainLeftClick(e)) {
+                  e.preventDefault();
+                  onViewChange("dashboard");
+                  if (isMobileOpen) setIsMobileOpen(false);
+                }
+              }}
+              className="flex items-center gap-2.5 pl-1 cursor-pointer"
+            >
               <img
                 src="/images/assets/logo.png"
                 alt="PropertyStack Logo"
@@ -340,7 +359,7 @@ export function Sidebar({
               <span className="font-semibold text-base tracking-tight whitespace-nowrap text-[#0A192F] dark:text-slate-50">
                 PropertyStack
               </span>
-            </div>
+            </Link>
           )}
           <div className={cn("hidden lg:block", isCollapsed && "mx-auto")}>
             <button
@@ -377,14 +396,24 @@ export function Sidebar({
           {filteredItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeView === item.id;
+            const itemHref = buildDashboardHref(
+              item.id as PrimaryDashboardView,
+              "general",
+              currentSearch,
+            );
 
             return (
-              <button
+              <Link
                 key={item.id}
-                type="button"
-                onClick={() => {
-                  onViewChange(item.id as DashboardView);
-                  if (isMobileOpen) setIsMobileOpen(false);
+                href={itemHref}
+                prefetch={false}
+                aria-current={isActive ? "page" : undefined}
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    onViewChange(item.id as DashboardView);
+                    if (isMobileOpen) setIsMobileOpen(false);
+                  }
                 }}
                 className={cn(
                   "w-full flex items-center gap-3 px-2.5 py-2 rounded-md transition-colors duration-150 group relative cursor-pointer",
@@ -417,7 +446,7 @@ export function Sidebar({
                       {stats.underReviewPayments}
                     </span>
                   )}
-              </button>
+              </Link>
             );
           })}
         </nav>

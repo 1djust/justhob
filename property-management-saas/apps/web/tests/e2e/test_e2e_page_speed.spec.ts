@@ -37,7 +37,7 @@ test("measure page load speeds as authenticated manager", async ({
 
   // 3. Measure screen transition speed (switching tabs)
   console.log("[E2E] Navigating to Properties tab...");
-  const propertiesBtn = page.getByRole("button", { name: /properties/i });
+  const propertiesBtn = page.getByRole("link", { name: /^properties$/i });
   await propertiesBtn.waitFor({ state: "visible" });
 
   const propertiesStart = Date.now();

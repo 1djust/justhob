@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { PropertiesList } from "@/components/properties/PropertiesList";
 import { TenantsList } from "@/components/tenants/TenantsList";
@@ -14,10 +14,6 @@ import { OverdueTenantsWidget } from "@/components/dashboard/OverdueTenantsWidge
 import { WorkspaceSettings } from "@/components/settings/WorkspaceSettings";
 import { OwnerManagement } from "@/components/owners/OwnerManagement";
 import { Sidebar } from "@/components/dashboard/Sidebar";
-import {
-  AdminDashboard,
-  type AdminTab,
-} from "@/components/admin/AdminDashboard";
 import { OccupancyTimeline } from "@/components/occupancy/OccupancyTimeline";
 import { IdleTimeoutProvider } from "@/components/auth/IdleTimeoutProvider";
 import { ShieldCheck, Landmark, Copy, Check } from "lucide-react";
@@ -30,6 +26,16 @@ import {
   REALTIME_DOM_EVENT,
   type RealtimeDomEventDetail,
 } from "@/components/providers/RealtimeProvider";
+import {
+  buildDashboardHref,
+  isPrimaryDashboardView,
+  parseDashboardLocation,
+  pushConsolePath,
+  replaceConsolePath,
+  useBrowserLocation,
+  type DashboardSettingsTab,
+  type PrimaryDashboardView,
+} from "@/lib/console-navigation";
 
 interface Workspace {
   id: string;
@@ -61,39 +67,30 @@ interface User {
   mustChangePassword?: boolean;
 }
 
-type DashboardView =
-  | "dashboard"
-  | "properties"
-  | "tenants"
-  | "owners"
-  | "payments"
-  | "occupancy"
-  | "maintenance"
-  | "settings"
-  | "admin"
-  | "admin-overview"
-  | "admin-users"
-  | "admin-workspaces"
-  | "admin-upgrades"
-  | "admin-errors"
-  | "admin-payments"
-  | "admin-security"
-  | "admin-legal-leases"
-  | "admin-audit-trail"
-  | "admin-mobile-releases";
+export default function DashboardPage(): React.JSX.Element {
+  const params = useParams<{ view?: string[] }>();
+  const serverFallbackHref = React.useMemo(() => {
+    const segs = Array.isArray(params?.view) ? params.view : [];
+    return segs.length > 0 ? `/dashboard/${segs.join("/")}` : "/dashboard";
+  }, [params]);
 
-export default function DashboardPage() {
+  const browserLocation = useBrowserLocation(serverFallbackHref);
+  const currentSearch = React.useMemo(() => {
+    const qIdx = browserLocation.indexOf("?");
+    return qIdx >= 0 ? browserLocation.slice(qIdx) : "";
+  }, [browserLocation]);
+
+  const parsedLocation = React.useMemo(
+    () => parseDashboardLocation(browserLocation),
+    [browserLocation],
+  );
+
   const [user, setUser] = React.useState<User | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [profileAddress, setProfileAddress] = React.useState("");
   const [profileOccupation, setProfileOccupation] = React.useState("");
   const [savingProfile, setSavingProfile] = React.useState(false);
   const [profileError, setProfileError] = React.useState<string | null>(null);
-  const [activeView, setActiveView] =
-    React.useState<DashboardView>("dashboard");
-  const [settingsInitialTab, setSettingsInitialTab] = React.useState<
-    "general" | "profile" | "security" | "billing"
-  >("general");
   const [copiedDashboardAccount, setCopiedDashboardAccount] =
     React.useState(false);
   const isMobileHandoff = React.useSyncExternalStore(
@@ -129,6 +126,49 @@ export default function DashboardPage() {
   const isPropertyManager =
     activeRole === "PROPERTY_MANAGER" || activeRole === "LANDLORD";
   const canManageBilling = activeRole === "PROPERTY_MANAGER";
+
+  const isRoleRestrictedView =
+    activeRole === "LANDLORD" &&
+    (parsedLocation.view === "owners" || parsedLocation.view === "settings");
+
+  const activeView: PrimaryDashboardView = isRoleRestrictedView
+    ? "dashboard"
+    : parsedLocation.view;
+  const settingsTab: DashboardSettingsTab = isRoleRestrictedView
+    ? "general"
+    : parsedLocation.settingsTab;
+
+  const navigateDashboard = React.useCallback(
+    (
+      nextView: PrimaryDashboardView,
+      nextSettingsTab: DashboardSettingsTab = "general",
+    ) => {
+      const targetHref = buildDashboardHref(
+        nextView,
+        nextSettingsTab,
+        currentSearch,
+      );
+      pushConsolePath(targetHref);
+    },
+    [currentSearch],
+  );
+
+  // Normalize legacy query links (/dashboard?view=properties), invalid segments, or role-restricted paths without remounting
+  React.useEffect(() => {
+    if (loading) return;
+    const expectedHref = isRoleRestrictedView
+      ? buildDashboardHref("dashboard", "general", currentSearch)
+      : parsedLocation.canonicalHref;
+    if (browserLocation !== expectedHref) {
+      replaceConsolePath(expectedHref);
+    }
+  }, [
+    loading,
+    isRoleRestrictedView,
+    parsedLocation.canonicalHref,
+    browserLocation,
+    currentSearch,
+  ]);
 
   React.useEffect(() => {
     apiFetch(`${API_BASE_URL}/api/auth/me`)
@@ -182,7 +222,15 @@ export default function DashboardPage() {
         setLoading(false);
       })
       .catch(() => {
-        router.push("/login");
+        const currentLoc =
+          typeof window !== "undefined"
+            ? `${window.location.pathname}${window.location.search}`
+            : "/dashboard";
+        if (currentLoc !== "/dashboard" && currentLoc.startsWith("/dashboard")) {
+          router.push(`/login?next=${encodeURIComponent(currentLoc)}`);
+        } else {
+          router.push("/login");
+        }
       });
   }, [router]);
 
@@ -291,16 +339,7 @@ export default function DashboardPage() {
     );
   }
 
-  const renderActiveView = () => {
-    if (activeView.startsWith("admin-") && user?.globalRole === "SUPER_ADMIN") {
-      return (
-        <AdminDashboard
-          activeTab={activeView.replace("admin-", "") as AdminTab}
-          setActiveTab={(tab) => setActiveView(`admin-${tab}` as DashboardView)}
-        />
-      );
-    }
-
+  const renderActiveView = (): React.ReactNode => {
     if (!selectedWorkspaceId) {
       return null;
     }
@@ -333,10 +372,7 @@ export default function DashboardPage() {
                 plan={activeWorkspace?.plan}
                 subscriptionExpiresAt={activeWorkspace?.subscriptionExpiresAt}
                 canManageBilling={canManageBilling}
-                onOpenBilling={() => {
-                  setSettingsInitialTab("billing");
-                  setActiveView("settings");
-                }}
+                onOpenBilling={() => navigateDashboard("settings", "billing")}
               />
             )}
 
@@ -555,7 +591,7 @@ export default function DashboardPage() {
           />
         ) : null;
       case "owners":
-        return isPropertyManager ? (
+        return activeRole === "PROPERTY_MANAGER" ? (
           <OwnerManagement workspaceId={selectedWorkspaceId} />
         ) : null;
       case "payments":
@@ -572,7 +608,7 @@ export default function DashboardPage() {
             canManageBilling={canManageBilling}
             onManageOwners={
               activeRole === "PROPERTY_MANAGER"
-                ? () => setActiveView("owners")
+                ? () => navigateDashboard("owners")
                 : undefined
             }
           />
@@ -580,7 +616,7 @@ export default function DashboardPage() {
       case "occupancy":
         return (
           <div className="h-[750px]">
-            <OccupancyTimeline workspaceId={selectedWorkspaceId!} />
+            <OccupancyTimeline workspaceId={selectedWorkspaceId} />
           </div>
         );
       case "maintenance":
@@ -591,11 +627,14 @@ export default function DashboardPage() {
           />
         );
       case "settings":
-        return isPropertyManager ? (
+        return activeRole === "PROPERTY_MANAGER" ? (
           <WorkspaceSettings
-            key={`${selectedWorkspaceId}-${settingsInitialTab}`}
+            key={selectedWorkspaceId}
             workspaceId={selectedWorkspaceId}
-            initialTab={settingsInitialTab}
+            initialTab={settingsTab}
+            activeTab={settingsTab}
+            onTabChange={(nextTab) => navigateDashboard("settings", nextTab)}
+            currentSearch={currentSearch}
             expectedPlan={
               user?.workspaces?.find(
                 (w) => w?.workspace?.id === selectedWorkspaceId,
@@ -603,23 +642,6 @@ export default function DashboardPage() {
             }
             user={user}
             onUserUpdated={refreshUser}
-          />
-        ) : null;
-      case "admin-overview":
-      case "admin-users":
-      case "admin-workspaces":
-      case "admin-upgrades":
-      case "admin-errors":
-      case "admin-payments":
-      case "admin-security":
-      case "admin-legal-leases":
-      case "admin-audit-trail":
-        return user?.globalRole === "SUPER_ADMIN" ? (
-          <AdminDashboard
-            activeTab={activeView.replace("admin-", "") as AdminTab}
-            setActiveTab={(tab) =>
-              setActiveView(`admin-${tab}` as DashboardView)
-            }
           />
         ) : null;
       default:
@@ -649,15 +671,11 @@ export default function DashboardPage() {
         <Sidebar
           activeView={activeView}
           onViewChange={(view) => {
-            if (view === "settings") {
-              setSettingsInitialTab("general");
+            if (isPrimaryDashboardView(view)) {
+              navigateDashboard(view, "general");
             }
-            setActiveView(view);
           }}
-          onOpenBilling={() => {
-            setSettingsInitialTab("billing");
-            setActiveView("settings");
-          }}
+          onOpenBilling={() => navigateDashboard("settings", "billing")}
           onSubscriptionEvent={refreshUser}
           isPropertyManager={isPropertyManager}
           userEmail={user?.email}
@@ -670,6 +688,7 @@ export default function DashboardPage() {
           workspaceId={selectedWorkspaceId}
           isSuperAdmin={user?.globalRole === "SUPER_ADMIN"}
           userRole={activeRole}
+          currentSearch={currentSearch}
         />
 
         <main className="flex-1 lg:ml-64 transition-all duration-300 min-h-screen">

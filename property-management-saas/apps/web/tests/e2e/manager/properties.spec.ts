@@ -11,7 +11,8 @@ test.describe("Properties Management", () => {
     ).toBeVisible({ timeout: 15_000 });
 
     // Navigate to Properties view
-    await page.getByRole("button", { name: /properties/i }).click();
+    await page.getByRole("link", { name: /^properties$/i }).click();
+    await expect(page).toHaveURL(/\/dashboard\/properties$/);
     await expect(
       page.getByRole("button", { name: /add propert/i }).first(),
     ).toBeVisible({ timeout: 10_000 });
