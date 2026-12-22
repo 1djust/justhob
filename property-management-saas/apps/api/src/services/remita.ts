@@ -1,9 +1,13 @@
 import crypto from "crypto";
 
-const REMITA_BASE_URL = process.env.REMITA_BASE_URL || "https://remitademo.net";
-const MERCHANT_ID = process.env.REMITA_MERCHANT_ID || "2547916"; // Demo Merchant
-const SERVICE_TYPE_ID = process.env.REMITA_SERVICE_TYPE_ID || "4430731"; // Demo Service
-const API_KEY = process.env.REMITA_API_KEY || "1946"; // Demo API Key
+const REMITA_BASE_URL = process.env.REMITA_BASE_URL || "";
+const MERCHANT_ID = process.env.REMITA_MERCHANT_ID || "";
+const SERVICE_TYPE_ID = process.env.REMITA_SERVICE_TYPE_ID || "";
+const API_KEY = process.env.REMITA_API_KEY || "";
+
+function isRemitaConfigured(): boolean {
+  return Boolean(REMITA_BASE_URL && MERCHANT_ID && SERVICE_TYPE_ID && API_KEY);
+}
 
 export class RemitaService {
   /**
@@ -31,7 +35,9 @@ export class RemitaService {
     landlordAccountNumber: string;
     platformFeePercentage?: number;
   }) {
-    // Commented out
+    if (!isRemitaConfigured()) {
+      throw new Error("Remita payment gateway is not configured.");
+    }
     throw new Error("Remita Service is currently disabled.");
   }
 

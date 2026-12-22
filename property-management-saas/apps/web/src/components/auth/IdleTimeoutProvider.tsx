@@ -10,8 +10,10 @@ const COUNTDOWN_SECONDS = 60; // 1 minute warning
 
 export function IdleTimeoutProvider({
   children,
+  redirectTo = "/login",
 }: {
   children: React.ReactNode;
+  redirectTo?: string;
 }) {
   const router = useRouter();
   const [showWarning, setShowWarning] = React.useState(false);
@@ -28,8 +30,8 @@ export function IdleTimeoutProvider({
     } catch (e) {
       console.error("Auto-logout failed", e);
     }
-    router.push("/login");
-  }, [router]);
+    router.push(redirectTo);
+  }, [router, redirectTo]);
 
   // Main listener logic
   React.useEffect(() => {

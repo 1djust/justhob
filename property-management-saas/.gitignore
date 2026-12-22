@@ -1,0 +1,9 @@
+# Defense-in-depth: block all env files except sanitized templates
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+!.env.test.example
+!**/.env.test.example

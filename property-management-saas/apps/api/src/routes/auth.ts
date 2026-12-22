@@ -959,13 +959,15 @@ export default async function authRoutes(fastify: FastifyInstance) {
       const resendType: "signup" | "email_change" =
         type === "email_change" ? "email_change" : "signup";
 
+      const UNIFORM_RESEND_RESPONSE = {
+        success: true,
+        message:
+          "If a pending verification exists for this email, a fresh 6-digit OTP code has been sent.",
+      };
+
       const existingSupaUser = await findSupabaseUserByEmail(cleanEmail);
       if (!existingSupaUser) {
-        throw new AppError(
-          "No pending registration found for this email. Please create an account first.",
-          400,
-          "REGISTRATION_NOT_FOUND",
-        );
+        return reply.send(UNIFORM_RESEND_RESPONSE);
       }
 
       let targetUserId = existingSupaUser.id;
@@ -984,11 +986,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
           cleanEmail,
         );
         if (!isOrphan) {
-          throw new AppError(
-            "This email address is already verified. Please sign in instead.",
-            400,
-            "EMAIL_ALREADY_VERIFIED",
-          );
+          return reply.send(UNIFORM_RESEND_RESPONSE);
         }
 
         if (!password || !isStrongPassword(password)) {
@@ -1134,7 +1132,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
         Boolean(data.user.email_confirmed_at) ||
         Boolean(data.user.confirmed_at);
 
-      if (!isEmailConfirmed && isMobileClient) {
+      if (!isEmailConfirmed) {
         throw new UnauthorizedError(
           "Please verify your email address before logging in. Check your inbox for the confirmation link.",
           "AUTH_EMAIL_NOT_CONFIRMED",

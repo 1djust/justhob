@@ -15,6 +15,7 @@ import 'package:intl/intl.dart';
 import '../../../shared/domain/payment_info.dart';
 import '../../../shared/domain/lease_renewal_offer.dart';
 import '../../../core/utils/nigerian_banks.dart';
+import '../../../core/utils/signed_asset_url.dart';
 import '../../../core/services/update_service.dart';
 import '../../../core/widgets/app_update_dialog.dart';
 import '../../../core/widgets/app_loading_indicator.dart';
@@ -683,7 +684,8 @@ class _LeaseCard extends StatelessWidget {
                     icon: const Icon(Icons.download_rounded, color: Colors.white),
                     tooltip: 'Download / Open Externally',
                     onPressed: () async {
-                      final uri = Uri.parse(raw);
+                      final signed = await resolveSignedAssetUrl(raw);
+                      final uri = Uri.parse(signed);
                       if (await canLaunchUrl(uri)) {
                         await launchUrl(uri, mode: LaunchMode.externalApplication);
                       }
@@ -703,8 +705,9 @@ class _LeaseCard extends StatelessWidget {
                         return base64Decode(
                             commaIdx != -1 ? raw.substring(commaIdx + 1) : raw);
                       }
+                      final signed = await resolveSignedAssetUrl(raw);
                       final res = await Dio().get<List<int>>(
-                        raw,
+                        signed,
                         options: Options(responseType: ResponseType.bytes),
                       );
                       return Uint8List.fromList(res.data ?? const []);
@@ -736,7 +739,8 @@ class _LeaseCard extends StatelessWidget {
       return;
     }
 
-    final uri = Uri.tryParse(raw);
+    final signed = await resolveSignedAssetUrl(raw);
+    final uri = Uri.tryParse(signed);
     if (uri != null && await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }

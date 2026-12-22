@@ -317,23 +317,16 @@ export const sendEmail = async (
 
   // Helper for sending via Vercel HTTPS Relay (overcomes Render and local ISP port 465 blocking)
   const sendViaVercelRelay = async () => {
-    const relaySecret = (
-      process.env.MAIL_RELAY_SECRET ||
-      process.env.ADMIN_SECURITY_KEY ||
-      ""
-    ).trim();
+    const relaySecret = (process.env.MAIL_RELAY_SECRET || "").trim();
 
     if (!relaySecret) {
-      throw new Error(
-        "MAIL_RELAY_SECRET or ADMIN_SECURITY_KEY is not configured",
-      );
+      throw new Error("MAIL_RELAY_SECRET is not configured");
     }
 
-    // Support primary and secondary Vercel deployment URLs with automatic fallback
+    // Use primary Vercel deployment URL or explicitly configured MAIL_RELAY_URL
     const relayEndpoints = [
-      "https://propertystack.vercel.app/api/mail/relay",
       process.env.MAIL_RELAY_URL,
-      "https://justhob.vercel.app/api/mail/relay",
+      "https://propertystack.vercel.app/api/mail/relay",
     ].filter(Boolean) as string[];
 
     let lastError: Error | null = null;

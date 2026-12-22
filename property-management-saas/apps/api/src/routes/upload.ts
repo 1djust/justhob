@@ -1,10 +1,19 @@
 import { FastifyInstance } from "fastify";
+import crypto from "node:crypto";
 import path from "path";
 import { supabaseAdmin } from "../lib/supabase";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { authenticate } from "../lib/middleware";
 import { costGuard } from "../lib/cost-guard";
+import { prisma } from "../lib/database";
+import { extractUploadsObjectPath } from "../lib/url-security";
+
+const SignedDownloadQuery = Type.Object({
+  url: Type.String({ minLength: 1, maxLength: 2048 }),
+});
+
+const SIGNED_DOWNLOAD_TTL_SECONDS = 300; // 5 minutes
 
 const PresignedUrlBody = Type.Object({
   fileName: Type.String({
@@ -84,28 +93,28 @@ export default async function uploadRoutes(fastify: FastifyInstance) {
       const { fileName, contentType } = request.body;
       const targetBucket = "uploads"; // Security: Hardcode bucket to prevent arbitrary bucket creation
 
-      // Security: Validate both file extension AND content type to prevent content-type spoofing
-      const allowedExts = [".jpg", ".jpeg", ".png", ".pdf"];
-      const allowedContentTypes = [
-        "image/jpeg",
-        "image/png",
-        "application/pdf",
-      ];
-      const isExtAllowed = allowedExts.some((ext) =>
-        fileName.toLowerCase().endsWith(ext),
+      // Security: Enforce exact extension-to-MIME pairing to prevent spoofing
+      const extToMime: Record<string, string> = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".pdf": "application/pdf",
+      };
+      const lowerName = fileName.toLowerCase();
+      const matchedExt = Object.keys(extToMime).find((ext) =>
+        lowerName.endsWith(ext),
       );
-      const isContentTypeAllowed = allowedContentTypes.includes(contentType);
-      if (!isExtAllowed || !isContentTypeAllowed) {
+      if (!matchedExt || extToMime[matchedExt] !== contentType) {
         return reply
           .status(400)
-          .send({ error: "Only images (JPEG, PNG) and PDFs are allowed" });
+          .send({ error: "Only images (JPEG, PNG) and PDFs with matching content types are allowed" });
       }
 
-      // Security: Strip dangerous path traversal characters
+      // Security: Strip dangerous path traversal characters and use unpredictable UUID prefix
       const cleanFileName = path
         .basename(fileName)
         .replace(/[^a-zA-Z0-9._-]/g, "_");
-      const filePath = `secure/${request.userId}/${Date.now()}-${cleanFileName}`;
+      const filePath = `secure/${request.userId}/${crypto.randomUUID()}-${cleanFileName}`;
 
       const { data, error } = await supabaseAdmin.storage
         .from(targetBucket)
@@ -140,27 +149,27 @@ export default async function uploadRoutes(fastify: FastifyInstance) {
       const { fileName, contentType } = request.body;
       const targetBucket = "uploads"; // Security: Hardcode bucket
 
-      const allowedExts = [".jpg", ".jpeg", ".png", ".pdf"];
-      const allowedContentTypes = [
-        "image/jpeg",
-        "image/png",
-        "application/pdf",
-      ];
-      const isExtAllowed = allowedExts.some((ext) =>
-        fileName.toLowerCase().endsWith(ext),
+      const extToMime: Record<string, string> = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".pdf": "application/pdf",
+      };
+      const lowerName = fileName.toLowerCase();
+      const matchedExt = Object.keys(extToMime).find((ext) =>
+        lowerName.endsWith(ext),
       );
-      const isContentTypeAllowed = allowedContentTypes.includes(contentType);
-      if (!isExtAllowed || !isContentTypeAllowed) {
+      if (!matchedExt || extToMime[matchedExt] !== contentType) {
         return reply
           .status(400)
-          .send({ error: "Only images (JPEG, PNG) and PDFs are allowed" });
+          .send({ error: "Only images (JPEG, PNG) and PDFs with matching content types are allowed" });
       }
 
-      // Security: Strip dangerous path traversal characters
+      // Security: Strip dangerous path traversal characters and use unpredictable UUID prefix
       const cleanFileName = path
         .basename(fileName)
         .replace(/[^a-zA-Z0-9._-]/g, "_");
-      const filePath = `public/${request.userId}/${Date.now()}-${cleanFileName}`;
+      const filePath = `public/${request.userId}/${crypto.randomUUID()}-${cleanFileName}`;
 
       const { data, error } = await supabaseAdmin.storage
         .from(targetBucket)
@@ -183,6 +192,71 @@ export default async function uploadRoutes(fastify: FastifyInstance) {
         path: filePath,
         publicUrl,
         token: data.token,
+      });
+    },
+  );
+
+  // Authenticated short-lived signed download URL issuer for private uploads bucket
+  server.get<{ Querystring: Static<typeof SignedDownloadQuery> }>(
+    "/signed-url",
+    {
+      preHandler: [authenticate, costGuard("upload.presign")],
+      schema: { querystring: SignedDownloadQuery },
+    },
+    async (request, reply) => {
+      const objectPath = extractUploadsObjectPath(request.query.url);
+      if (!objectPath) {
+        return reply.status(403).send({ error: "Asset URL is not allowed" });
+      }
+
+      // Enforce ownership/workspace authorization for secure/<ownerUserId>/... objects
+      if (objectPath.startsWith("secure/")) {
+        const segments = objectPath.split("/");
+        const ownerUserId = segments[1] || "";
+        const isOwner = ownerUserId === request.userId;
+        const isSuperAdmin = request.globalUserRole === "SUPER_ADMIN";
+
+        if (!isOwner && !isSuperAdmin) {
+          // Allow workspace managers/landlords who share a workspace with the asset owner
+          const sharedWorkspace = await prisma.workspaceMember.findFirst({
+            where: {
+              userId: request.userId!,
+              role: { in: ["PROPERTY_MANAGER", "LANDLORD"] },
+              workspace: {
+                members: {
+                  some: { userId: ownerUserId },
+                },
+              },
+            },
+            select: { id: true },
+          });
+
+          if (!sharedWorkspace) {
+            return reply
+              .status(403)
+              .send({ error: "Not authorized to access this document" });
+          }
+        }
+      }
+
+      const { data, error } = await supabaseAdmin.storage
+        .from("uploads")
+        .createSignedUrl(objectPath, SIGNED_DOWNLOAD_TTL_SECONDS);
+
+      if (error || !data?.signedUrl) {
+        request.log.error(
+          { err: error, objectPath },
+          "Failed to create signed download URL",
+        );
+        return reply
+          .status(404)
+          .send({ error: "Document could not be retrieved" });
+      }
+
+      return reply.send({
+        signedUrl: data.signedUrl,
+        expiresIn: SIGNED_DOWNLOAD_TTL_SECONDS,
+        path: objectPath,
       });
     },
   );

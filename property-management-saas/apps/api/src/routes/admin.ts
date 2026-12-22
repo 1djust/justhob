@@ -3,10 +3,10 @@ import { prisma } from "../lib/database";
 import {
   authenticate,
   requireSuperAdmin,
-  verifiedAdminTokens,
   authCache,
   tokenHash,
 } from "../lib/middleware";
+import { saveVerifiedAdminToken } from "../lib/admin-token-store";
 import { SESSION_COOKIE_NAME } from "../lib/session";
 import { SecurityService } from "../services/security";
 import { Type, Static } from "@sinclair/typebox";
@@ -80,7 +80,11 @@ export default async function adminRoutes(fastify: FastifyInstance) {
         (request.cookies as Record<string, string> | undefined)?.[SESSION_COOKIE_NAME];
       if (token) {
         const hashed = tokenHash(token);
-        verifiedAdminTokens.set(hashed, Date.now() + 2 * 60 * 60 * 1000); // 2 hours
+        await saveVerifiedAdminToken(
+          hashed,
+          request.userId!,
+          Date.now() + 2 * 60 * 60 * 1000, // 2 hours
+        );
         // Force update of in-memory authCache
         const cached = authCache.get(hashed);
         if (cached) {

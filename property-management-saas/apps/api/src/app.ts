@@ -1,10 +1,12 @@
 import "dotenv/config";
+import crypto from "node:crypto";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
+import { AppError } from "./lib/errors";
 import errorLoggerPlugin from "./plugins/error-logger";
 import securityFirewallPlugin from "./plugins/security-firewall";
 import csrfProtectionPlugin from "./plugins/csrf-protection";
@@ -50,6 +52,7 @@ interface FastifyErrorWithMeta extends Error {
 export function buildApp() {
   const fastify = Fastify({
     logger: true,
+    genReqId: () => crypto.randomUUID(),
     trustProxy: (_address: string, hop: number) => hop < 1, // Trust single reverse proxy hop (0-indexed in proxy-addr) to prevent X-Forwarded-For spoofing
     bodyLimit: 10 * 1024 * 1024, // 10MB for image uploads
   }).withTypeProvider<TypeBoxTypeProvider>();
@@ -66,9 +69,13 @@ export function buildApp() {
       }
       try {
         return done(null, JSON.parse(body));
-      } catch (err: any) {
-        err.statusCode = 400;
-        return done(err, undefined);
+      } catch {
+        const parseErr: FastifyErrorWithMeta = new Error(
+          "Invalid JSON request body.",
+        );
+        parseErr.statusCode = 400;
+        parseErr.code = "INVALID_JSON";
+        return done(parseErr, undefined);
       }
     },
   );
@@ -77,7 +84,6 @@ export function buildApp() {
   // In development: dynamically allow any localhost, 127.0.0.1, or local emulator origins
   const isProd = process.env.NODE_ENV === "production";
   const allowedOrigins = [
-    "https://justhob.vercel.app",
     "https://propertystack.vercel.app",
     process.env.FRONTEND_URL,
   ].filter(Boolean) as string[];
@@ -230,16 +236,26 @@ export function buildApp() {
     }
   });
 
+  // Custom 404 Handler — prevents Fastify fingerprinting and raw URL reflection
+  fastify.setNotFoundHandler((_request, reply) => {
+    return reply.status(404).send({
+      success: false,
+      error: {
+        message: "The requested resource was not found.",
+        code: "NOT_FOUND",
+      },
+    });
+  });
+
   // Global Error Handler
   fastify.setErrorHandler((error, request, reply) => {
     const err = error as FastifyErrorWithMeta;
-    // Determine status code
     const statusCode = err.statusCode || err.status || 500;
+    const isProdRuntime = process.env.NODE_ENV === "production";
 
-    // Extract error details safely
     let errorMessage = err.message || "Internal Server Error";
 
-    // Sanitize raw Prisma and database connection errors for the frontend
+    // Sanitize raw Prisma and database connection errors across all status codes
     if (
       errorMessage.includes("Can't reach database server") ||
       errorMessage.includes("PrismaClientInitializationError") ||
@@ -248,36 +264,54 @@ export function buildApp() {
       errorMessage.includes("PrismaClientRustPanicError") ||
       errorMessage.includes("ConnectorError")
     ) {
-      errorMessage =
-        "Unable to connect to the database. Please check your internet connection and try again.";
+      errorMessage = isProdRuntime
+        ? "An unexpected server error occurred. Please contact support if the issue persists."
+        : "Unable to connect to the database. Please check your internet connection and try again.";
     } else if (
       (errorMessage.includes("\n") && errorMessage.includes("invocation in")) ||
       errorMessage.includes("Raw query failed") ||
       errorMessage.includes("syntax error at or near")
     ) {
-      // Hide raw Prisma stack traces and database schema details
-      errorMessage =
-        "An unexpected database error occurred. Please try again later.";
+      errorMessage = isProdRuntime
+        ? "An unexpected server error occurred. Please contact support if the issue persists."
+        : "An unexpected database error occurred. Please try again later.";
     } else if (
       errorMessage.includes("must match pattern") &&
       errorMessage.includes("newPassword")
     ) {
       errorMessage =
         "Password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, one number, and one special character.";
-    } else if (statusCode >= 500 && process.env.NODE_ENV === "production") {
-      // In production, mask unhandled 500 errors to prevent system information disclosure
+    } else if (statusCode >= 500 && isProdRuntime) {
+      // In production, mask all unhandled 500 errors to prevent system information disclosure
       errorMessage =
         "An unexpected server error occurred. Please contact support if the issue persists.";
     }
 
-    const errorCode =
-      err.code || (statusCode >= 500 ? "INTERNAL_SERVER_ERROR" : "BAD_REQUEST");
+    const rawCode = typeof err.code === "string" ? err.code : "";
+    let errorCode: string;
+    if (statusCode >= 500 && isProdRuntime) {
+      // Never expose Prisma (P2xxx), Node (ECONNREFUSED/ERR_*), or driver error codes on 500s
+      errorCode = "INTERNAL_SERVER_ERROR";
+    } else if (rawCode === "FST_ERR_VALIDATION") {
+      errorCode = "VALIDATION_ERROR";
+    } else if (rawCode.startsWith("FST_ERR_")) {
+      errorCode = statusCode >= 500 ? "INTERNAL_SERVER_ERROR" : "BAD_REQUEST";
+    } else {
+      errorCode =
+        rawCode || (statusCode >= 500 ? "INTERNAL_SERVER_ERROR" : "BAD_REQUEST");
+    }
 
-    // Mask internal error details for 500s to avoid leaking server internals
+    // Only include structured details on <500 intentional AppError instances in production
     const errorDetails =
-      statusCode >= 500 ? undefined : err.details || undefined;
+      statusCode >= 500
+        ? undefined
+        : isProdRuntime
+          ? err instanceof AppError
+            ? err.details
+            : undefined
+          : err.details || undefined;
 
-    // Log the error safely
+    // Log the error safely server-side
     if (statusCode === 400) {
       const sanitizedBody =
         request.body && typeof request.body === "object"
@@ -291,28 +325,34 @@ export function buildApp() {
         delete (sanitizedBody as Record<string, unknown>).secretKey;
       }
 
-      console.error(`[400 Error] ${request.method} ${request.url}:`, {
-        message: err.message,
-        body: sanitizedBody,
-        params: request.params,
-        query: request.query,
-      });
+      request.log.warn(
+        {
+          errMessage: err.message,
+          body: sanitizedBody,
+          params: request.params,
+          query: request.query,
+        },
+        `[400 Error] ${request.method} ${request.url}`,
+      );
     } else {
-      console.error({
-        err: error,
-        requestId: request.id,
-        url: request.url,
-        method: request.method,
-      });
+      request.log.error(
+        {
+          err: error,
+          requestId: request.id,
+          url: request.url,
+          method: request.method,
+        },
+        "[Unhandled Request Error]",
+      );
     }
 
-    // Send structured response
+    // Send structured response — never includes stack traces or internal settings
     return reply.status(statusCode).send({
       success: false,
       error: {
         message: errorMessage,
         code: String(errorCode),
-        details: errorDetails,
+        ...(errorDetails !== undefined ? { details: errorDetails } : {}),
         requestId: request.id,
       },
     });
@@ -323,8 +363,6 @@ export function buildApp() {
       name: "PropertyStack API",
       status: "online",
       health: "/health",
-      version: "0.3.2",
-      docs: "Fastify API running on port 3002",
     };
   });
 
@@ -344,7 +382,7 @@ export function buildApp() {
       latestBuildNumber: 20,
       isMandatory: true,
       downloadUrl:
-        "https://justhob.vercel.app/downloads/justhub-tenant.apk",
+        "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
       releaseNotes:
         "• Fixed Property Manager login workspace auto-assignment\n• Production release API routing enabled\n• Full-stack security hardening & CSP protection enabled",
     };

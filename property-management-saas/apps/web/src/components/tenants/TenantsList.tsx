@@ -20,6 +20,7 @@ import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { useRealtime } from "@/components/providers/RealtimeProvider";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { sanitizeUrl } from "@/lib/sanitize-url";
+import { openSignedAsset, useSignedAssetUrl } from "@/lib/signed-asset";
 import { LeaseForm } from "./LeaseForm";
 import { TenantDrawerForm } from "./TenantDrawerForm";
 import { TenantSettingsModal } from "./TenantSettingsModal";
@@ -77,6 +78,32 @@ interface TenantProps {
   onLeasesLoaded?: (leases: Lease[]) => void;
   managerName?: string;
   canRequestLegalDraft?: boolean;
+}
+
+function SignedAssetFrame({
+  url,
+  title,
+  className,
+}: {
+  url: string;
+  title: string;
+  className: string;
+}): React.JSX.Element {
+  const resolved = useSignedAssetUrl(url, { proxy: true });
+  return <iframe src={resolved} title={title} className={className} />;
+}
+
+function SignedAssetImage({
+  url,
+  alt,
+  className,
+}: {
+  url: string;
+  alt: string;
+  className: string;
+}): React.JSX.Element {
+  const resolved = useSignedAssetUrl(url);
+  return <img src={resolved} alt={alt} className={className} />;
 }
 
 export function TenantsList({
@@ -848,8 +875,8 @@ export function TenantsList({
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex items-center gap-3">
                         {t.passportPhotoUrl || primary?.passportPhotoUrl ? (
-                          <img
-                            src={sanitizeUrl(t.passportPhotoUrl || primary?.passportPhotoUrl)}
+                          <SignedAssetImage
+                            url={(t.passportPhotoUrl || primary?.passportPhotoUrl)!}
                             alt={t.name}
                             className="w-10 h-10 rounded-full object-cover border border-zinc-200 dark:border-zinc-700 shadow-xs"
                           />
@@ -1300,8 +1327,8 @@ export function TenantsList({
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-3">
                               {t.passportPhotoUrl || t.leases?.[0]?.passportPhotoUrl ? (
-                                <img
-                                  src={sanitizeUrl(t.passportPhotoUrl || t.leases?.[0]?.passportPhotoUrl)}
+                                <SignedAssetImage
+                                  url={(t.passportPhotoUrl || t.leases?.[0]?.passportPhotoUrl)!}
                                   alt={t.name}
                                   className="w-9 h-9 rounded-full object-cover border border-zinc-200 dark:border-zinc-700 shadow-xs"
                                 />
@@ -1766,6 +1793,12 @@ export function TenantsList({
                       )}`
                 }
                 download
+                onClick={(e) => {
+                  if (!viewingLease.legalDocUrl?.startsWith("data:")) {
+                    e.preventDefault();
+                    void openSignedAsset(viewingLease.legalDocUrl!);
+                  }
+                }}
                 className="px-3 py-1.5 rounded-lg border border-zinc-700 hover:bg-zinc-800 text-zinc-200 text-xs font-semibold transition-colors"
               >
                 Download
@@ -1785,22 +1818,16 @@ export function TenantsList({
             {/^data:image\/|\.(jpe?g|png|webp)(\?|$)/i.test(
               viewingLease.legalDocUrl,
             ) ? (
-              <img
-                src={sanitizeUrl(viewingLease.legalDocUrl)}
+              <SignedAssetImage
+                url={viewingLease.legalDocUrl}
                 alt="Lease Agreement Document"
                 className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
               />
             ) : /^data:application\/pdf|\.pdf(\?|$)/i.test(
                 viewingLease.legalDocUrl,
               ) ? (
-              <iframe
-                src={
-                  viewingLease.legalDocUrl.startsWith("data:")
-                    ? sanitizeUrl(viewingLease.legalDocUrl)
-                    : `/api/documents/proxy?url=${encodeURIComponent(
-                        sanitizeUrl(viewingLease.legalDocUrl),
-                      )}`
-                }
+              <SignedAssetFrame
+                url={viewingLease.legalDocUrl}
                 title="Lease Agreement PDF"
                 className="w-full h-full max-w-5xl rounded-lg border border-zinc-800 bg-white shadow-2xl"
               />
@@ -1862,8 +1889,8 @@ export function TenantsList({
 
               {viewingLease.passportPhotoUrl && (
                 <div className="bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center gap-4">
-                  <img
-                    src={sanitizeUrl(viewingLease.passportPhotoUrl)}
+                  <SignedAssetImage
+                    url={viewingLease.passportPhotoUrl}
                     alt="Tenant Passport"
                     className="w-16 h-16 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700 shadow-sm"
                   />

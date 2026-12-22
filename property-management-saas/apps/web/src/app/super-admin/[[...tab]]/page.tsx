@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { IdleTimeoutProvider } from "@/components/auth/IdleTimeoutProvider";
 import {
   buildSuperAdminHref,
   isPlainLeftClick,
@@ -161,7 +162,8 @@ export default function SuperAdminPage(): React.JSX.Element {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50/70 dark:bg-zinc-950 text-foreground flex flex-col transition-colors duration-200">
+    <IdleTimeoutProvider redirectTo="/admin/login">
+      <div className="min-h-screen bg-zinc-50/70 dark:bg-zinc-950 text-foreground flex flex-col transition-colors duration-200">
       {/* Top God-Mode Command Bar */}
       <header className="h-16 border-b border-border/80 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-50 transition-colors duration-200">
         <Link
@@ -383,6 +385,7 @@ export default function SuperAdminPage(): React.JSX.Element {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </IdleTimeoutProvider>
   );
 }

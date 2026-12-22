@@ -61,6 +61,39 @@ export function isAllowedSupabaseAssetUrl(rawUrl: string): boolean {
 }
 
 /**
+ * Extracts the sanitized relative object path inside the `uploads` Supabase Storage
+ * bucket from a validated project asset URL (public, signed, or authenticated).
+ * Returns null if the URL fails origin, protocol, bucket, or traversal checks.
+ */
+export function extractUploadsObjectPath(rawUrl: string): string | null {
+  if (!isAllowedSupabaseAssetUrl(rawUrl)) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const decodedPath = decodeURIComponent(parsed.pathname);
+    const prefixes = [
+      "/storage/v1/object/public/uploads/",
+      "/storage/v1/object/sign/uploads/",
+      "/storage/v1/object/authenticated/uploads/",
+    ];
+    const matchedPrefix = prefixes.find((prefix) =>
+      decodedPath.startsWith(prefix),
+    );
+    if (!matchedPrefix) return null;
+
+    const objectPath = decodedPath.slice(matchedPrefix.length).replace(/^\/+/, "");
+    if (!objectPath || objectPath.includes("..") || objectPath.includes("\\")) {
+      return null;
+    }
+    return objectPath;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Safely fetches a remote asset only if it passes the Supabase Storage allowlist,
  * refusing redirects and enforcing a maximum byte size.
  */

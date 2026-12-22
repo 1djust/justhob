@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Image as ImageIcon, X, Landmark } from "lucide-react";
 import { Button } from "@/components/shared/Button";
-import { sanitizeUrl } from "@/lib/sanitize-url";
+import { useSignedAssetUrl } from "@/lib/signed-asset";
 import { resolveBankName, type RentCollectionAccount } from "@/lib/nigerian-banks";
 import type { Payment } from "./types";
 
@@ -25,6 +25,7 @@ export function ProofViewerModal({
   receivingAccount,
   onClose,
 }: ProofViewerModalProps) {
+  const signedProofUrl = useSignedAssetUrl(payment.proofUrl);
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -107,7 +108,7 @@ export function ProofViewerModal({
         <div className="p-6 flex-1 flex items-center justify-center overflow-auto bg-slate-100/70 dark:bg-[#060B19]">
           {payment.proofUrl ? (
             <img
-              src={sanitizeUrl(payment.proofUrl)}
+              src={signedProofUrl}
               alt="Proof of payment"
               className="max-w-full max-h-[58vh] rounded-lg object-contain border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1829]"
             />

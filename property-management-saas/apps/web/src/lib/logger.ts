@@ -1,28 +1,40 @@
+import { API_BASE_URL } from "@/lib/api";
+
+function sanitizeClientStack(error: unknown): string | undefined {
+  if (!(error instanceof Error) || typeof error.stack !== "string") {
+    return undefined;
+  }
+  // Normalize bundler relative dot-segments (e.g. webpack-internal:///../../)
+  // so legitimate client error reports never trip API path-traversal WAF rules.
+  return error.stack.replace(/\.\.[\\/]/g, "[up]/").slice(0, 4500);
+}
+
 /**
  * Client-side Logger Utility.
  *
- * Reports errors and warnings to our custom Supabase-backed API ingestion route.
+ * Reports errors and warnings to the backend API ingestion route without
+ * leaking stack traces or internal failures into production visitor consoles.
  */
 export const logger = {
   async error(
     message: string,
     error?: unknown,
     context?: Record<string, unknown>,
-  ) {
+  ): Promise<void> {
     if (process.env.NODE_ENV === "development") {
       console.error(message, error, context);
     }
 
     try {
-      await fetch("/api/public/logs", {
+      await fetch(`${API_BASE_URL}/api/public/logs`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
           level: "error",
-          message,
-          stack: error instanceof Error ? error.stack : undefined,
+          message: message.slice(0, 1800),
+          stack: sanitizeClientStack(error),
           source: "web",
           context: {
             ...context,
@@ -34,25 +46,29 @@ export const logger = {
         }),
       });
     } catch (reportError) {
-      // If logging itself fails, just log to console so we don't crash
-      console.error("Failed to report error to API:", reportError);
+      if (process.env.NODE_ENV === "development") {
+        console.error("Failed to report error to API:", reportError);
+      }
     }
   },
 
-  async warn(message: string, context?: Record<string, unknown>) {
+  async warn(
+    message: string,
+    context?: Record<string, unknown>,
+  ): Promise<void> {
     if (process.env.NODE_ENV === "development") {
       console.warn(message, context);
     }
 
     try {
-      await fetch("/api/public/logs", {
+      await fetch(`${API_BASE_URL}/api/public/logs`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
           level: "warn",
-          message,
+          message: message.slice(0, 1800),
           source: "web",
           context: {
             ...context,
@@ -64,7 +80,9 @@ export const logger = {
         }),
       });
     } catch (reportError) {
-      console.error("Failed to report warning to API:", reportError);
+      if (process.env.NODE_ENV === "development") {
+        console.error("Failed to report warning to API:", reportError);
+      }
     }
   },
 };

@@ -1169,7 +1169,13 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
                     throw new Error("AUTH_ERR:Could not find existing account");
                   }
                 } else {
-                  throw new Error(`AUTH_ERR:${authError.message}`);
+                  request.log.error(
+                    { err: authError },
+                    "[CreateTenant] Supabase invite link generation failed",
+                  );
+                  throw new Error(
+                    "AUTH_ERR:Unable to provision tenant authentication account. Please verify the email address and try again.",
+                  );
                 }
               } else {
                 supabaseUserId = linkDataAny.user.id;
@@ -1185,8 +1191,12 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
                     email_confirm: true,
                   });
                 if (updateError) {
+                  request.log.error(
+                    { err: updateError },
+                    "[CreateTenant] Failed to initialize tenant credentials",
+                  );
                   throw new Error(
-                    `AUTH_ERR:Failed to set tenant credentials: ${updateError.message}`,
+                    "AUTH_ERR:Unable to initialize tenant credentials. Please try again.",
                   );
                 }
               }
@@ -1256,7 +1266,10 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
             };
           }
           if (errorMsg?.startsWith("AUTH_ERR:")) {
-            throw { statusCode: 400, message: errorMsg.split(":")[1] };
+            throw {
+              statusCode: 400,
+              message: errorMsg.slice("AUTH_ERR:".length),
+            };
           }
           throw err;
         });

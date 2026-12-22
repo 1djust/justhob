@@ -2517,7 +2517,7 @@ export default async function superAdminRoutes(
       process.env.PUBLIC_FRONTEND_URL ||
       (process.env.FRONTEND_URL && !process.env.FRONTEND_URL.includes("localhost")
         ? process.env.FRONTEND_URL
-        : "https://justhob.vercel.app");
+        : "https://propertystack.vercel.app");
 
     let notifiedCount = 0;
 

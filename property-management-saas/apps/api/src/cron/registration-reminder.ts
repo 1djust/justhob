@@ -164,7 +164,7 @@ export async function processRegistrationReminders(
   } = options;
 
   const frontendUrl =
-    process.env.FRONTEND_URL || "https://justhob.vercel.app";
+    process.env.FRONTEND_URL || "https://propertystack.vercel.app";
 
   const result: ReminderExecutionResult = {
     totalUnconfirmedEvaluated: 0,
@@ -449,7 +449,7 @@ export async function processOnboardingReminders(
     process.env.PUBLIC_FRONTEND_URL ||
     (process.env.FRONTEND_URL && !process.env.FRONTEND_URL.includes("localhost")
       ? process.env.FRONTEND_URL
-      : "https://justhob.vercel.app");
+      : "https://propertystack.vercel.app");
 
   const result: OnboardingReminderResult = {
     totalEvaluated: 0,

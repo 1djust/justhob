@@ -3,6 +3,14 @@ import { prisma } from "./database";
 import { supabaseAdmin } from "./supabase";
 import { createHash } from "crypto";
 import { SESSION_COOKIE_NAME } from "./session";
+import {
+  verifiedAdminTokens,
+  isAdminTokenVerified,
+  deleteVerifiedAdminToken,
+  deleteVerifiedAdminTokensForUser,
+} from "./admin-token-store";
+
+export { verifiedAdminTokens };
 
 // Security (C-4): Hash JWT tokens before using as cache keys to prevent
 // token leakage in logs/memory dumps and reduce memory footprint.
@@ -23,7 +31,6 @@ interface CachedAuth {
 }
 
 export const authCache = new Map<string, CachedAuth>();
-export const verifiedAdminTokens = new Map<string, number>();
 
 interface CachedWorkspaceAccess {
   role: string;
@@ -36,7 +43,7 @@ export function invalidateAuthCacheForToken(token: string): void {
   const hashed = tokenHash(token);
   authCache.delete(hashed);
   authCache.delete(token);
-  verifiedAdminTokens.delete(hashed);
+  void deleteVerifiedAdminToken(hashed);
   verifiedAdminTokens.delete(token);
 }
 
@@ -47,6 +54,7 @@ export function invalidateAuthCacheForUser(userId: string): void {
       verifiedAdminTokens.delete(key);
     }
   }
+  void deleteVerifiedAdminTokensForUser(userId);
   for (const key of workspaceAccessCache.keys()) {
     if (key.startsWith(`${userId}:`)) {
       workspaceAccessCache.delete(key);
@@ -105,17 +113,19 @@ export const authenticate = async (
   const cached = authCache.get(hashedToken) || authCache.get(token);
   if (cached && cached.expiresAt > now) {
     if (cached.globalUserRole === "SUPER_ADMIN") {
-      const verifiedExpiry =
-        verifiedAdminTokens.get(hashedToken) ||
-        verifiedAdminTokens.get(token);
-      const isStillVerified = Boolean(
-        cached.isAdminVerified || (verifiedExpiry && verifiedExpiry > now),
-      );
+      const legacyVerifiedExpiry = verifiedAdminTokens.get(token);
+      const isStillVerified =
+        Boolean(cached.isAdminVerified) ||
+        Boolean(legacyVerifiedExpiry && legacyVerifiedExpiry > now) ||
+        (await isAdminTokenVerified(hashedToken, now));
       if (!isStillVerified && !isVerifyRoute) {
         return reply.status(401).send({
           error: "Admin Security Key verification required.",
           code: "ADMIN_KEY_REQUIRED",
         });
+      }
+      if (isStillVerified) {
+        cached.isAdminVerified = true;
       }
     }
     request.userId = cached.userId;
@@ -153,10 +163,10 @@ export const authenticate = async (
   let isAAL2 = false;
   let isAdminVerified = false;
   if (dbUser.role === "SUPER_ADMIN") {
-    const verifiedExpiry =
-      verifiedAdminTokens.get(hashedToken) ||
-      verifiedAdminTokens.get(token);
-    isAdminVerified = Boolean(verifiedExpiry && verifiedExpiry > now);
+    const legacyVerifiedExpiry = verifiedAdminTokens.get(token);
+    isAdminVerified =
+      Boolean(legacyVerifiedExpiry && legacyVerifiedExpiry > now) ||
+      (await isAdminTokenVerified(hashedToken, now));
     if (!isAdminVerified && !isVerifyRoute) {
       return reply.status(401).send({
         error: "Admin Security Key verification required.",

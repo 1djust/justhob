@@ -390,15 +390,20 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
 
         return reply.send({ triage: triageResult });
       } catch (err: unknown) {
-        const message = (err as Error).message || "AI triage failed";
-        if (message.startsWith("SECURITY_VIOLATION")) {
+        const rawMessage = err instanceof Error ? err.message : "";
+        if (rawMessage.startsWith("SECURITY_VIOLATION")) {
+          request.log.warn({ err }, "[AiTriage] Content safety policy violation");
           return reply.status(400).send({
             error: "Security Violation",
             code: "PROMPT_INJECTION_DETECTED",
-            message,
+            message: "Request blocked by content safety policy.",
           });
         }
-        return reply.status(500).send({ error: message });
+        request.log.error({ err }, "[AiTriage] Unexpected failure");
+        return reply.status(500).send({
+          error:
+            "Unable to process maintenance triage right now. Please try again later.",
+        });
       }
     },
   );

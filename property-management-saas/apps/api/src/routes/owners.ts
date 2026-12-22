@@ -389,7 +389,7 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
           process.env.PUBLIC_FRONTEND_URL ||
           (process.env.FRONTEND_URL && !process.env.FRONTEND_URL.includes("localhost")
             ? process.env.FRONTEND_URL
-            : "https://justhob.vercel.app");
+            : "https://propertystack.vercel.app");
 
         if (!user) {
           // Security: Always generate temp password server-side; only assign to brand-new accounts
@@ -958,7 +958,7 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
           process.env.PUBLIC_FRONTEND_URL ||
           (process.env.FRONTEND_URL && !process.env.FRONTEND_URL.includes("localhost")
             ? process.env.FRONTEND_URL
-            : "https://justhob.vercel.app");
+            : "https://propertystack.vercel.app");
 
         let inviteLink: string | null = null;
         try {

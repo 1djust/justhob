@@ -131,14 +131,14 @@ export class SecurityService {
       };
     }
 
-    // Check Account/Email lockout
-    const emailLockoutExpiry = this.activeLockouts.get(`email:${cleanEmail}`);
-    if (emailLockoutExpiry && emailLockoutExpiry > now) {
-      const remainingSeconds = Math.ceil((emailLockoutExpiry - now) / 1000);
+    // Check IP+Email pair lockout (prevents global DoS lockout of a victim's email from foreign IPs)
+    const pairLockoutExpiry = this.activeLockouts.get(`pair:${ipAddress}:${cleanEmail}`);
+    if (pairLockoutExpiry && pairLockoutExpiry > now) {
+      const remainingSeconds = Math.ceil((pairLockoutExpiry - now) / 1000);
       return {
         isLocked: true,
         remainingSeconds,
-        reason: `Account temporarily locked due to consecutive failed login attempts. Try again in ${Math.ceil(remainingSeconds / 60)} minutes or reset your password.`,
+        reason: `Too many failed login attempts for this account from your network. Try again in ${Math.ceil(remainingSeconds / 60)} minutes or reset your password.`,
       };
     }
 
@@ -186,19 +186,19 @@ export class SecurityService {
     ipRecord.lastAttemptAt = now;
     this.failedLogins.set(ipKey, ipRecord);
 
-    // 2. Update Email tracking
-    const emailKey = `email:${cleanEmail}`;
-    const emailRecord = this.failedLogins.get(emailKey) || { count: 0, firstAttemptAt: now, lastAttemptAt: now };
-    if (now - emailRecord.firstAttemptAt > this.LOGIN_WINDOW_MS) {
-      emailRecord.count = 1;
-      emailRecord.firstAttemptAt = now;
+    // 2. Update IP+Email pair tracking (prevents cross-IP targeted lockout DoS on victim emails)
+    const pairKey = `pair:${ipAddress}:${cleanEmail}`;
+    const pairRecord = this.failedLogins.get(pairKey) || { count: 0, firstAttemptAt: now, lastAttemptAt: now };
+    if (now - pairRecord.firstAttemptAt > this.LOGIN_WINDOW_MS) {
+      pairRecord.count = 1;
+      pairRecord.firstAttemptAt = now;
     } else {
-      emailRecord.count += 1;
+      pairRecord.count += 1;
     }
-    emailRecord.lastAttemptAt = now;
-    this.failedLogins.set(emailKey, emailRecord);
+    pairRecord.lastAttemptAt = now;
+    this.failedLogins.set(pairKey, pairRecord);
 
-    const maxCount = Math.max(ipRecord.count, emailRecord.count);
+    const maxCount = Math.max(ipRecord.count, pairRecord.count);
     const isLocked = maxCount >= this.MAX_FAILED_LOGINS;
     const attemptsRemaining = Math.max(0, this.MAX_FAILED_LOGINS - maxCount);
 
@@ -206,7 +206,7 @@ export class SecurityService {
     await this.logEvent(ipAddress, isLocked ? "ACCOUNT_LOCKED_OUT" : "FAILED_LOGIN", {
       email: cleanEmail,
       ipAttempts: ipRecord.count,
-      emailAttempts: emailRecord.count,
+      pairAttempts: pairRecord.count,
       reason,
       locked: isLocked,
       client: details?.client || "unknown",
@@ -219,8 +219,8 @@ export class SecurityService {
       if (ipRecord.count >= this.MAX_FAILED_LOGINS) {
         this.activeLockouts.set(ipKey, lockoutExpiry);
       }
-      if (emailRecord.count >= this.MAX_FAILED_LOGINS) {
-        this.activeLockouts.set(emailKey, lockoutExpiry);
+      if (pairRecord.count >= this.MAX_FAILED_LOGINS) {
+        this.activeLockouts.set(pairKey, lockoutExpiry);
       }
 
       // Send critical lockout alert email to Super Admins (non-blocking)
@@ -229,12 +229,12 @@ export class SecurityService {
       // Create in-app notification for Super Admins
       await this.notifySuperAdmins(
         `🛑 Account/IP Locked Out: ${cleanEmail}`,
-        `Account ${cleanEmail} and IP ${ipAddress} have been temporarily locked for 3 hours after ${maxCount} consecutive failed login attempts.`,
+        `Access to ${cleanEmail} from IP ${ipAddress} has been temporarily locked for 3 hours after ${maxCount} consecutive failed login attempts.`,
         "SECURITY_LOCKOUT",
       );
 
       // Clear alert debounce so next wave after lockout triggers fresh alerts
-      this.alertDebounces.delete(emailKey);
+      this.alertDebounces.delete(pairKey);
       this.alertDebounces.delete(ipKey);
     } else {
       // Check debouncing for failed login alerts:
@@ -275,9 +275,9 @@ export class SecurityService {
   static recordSuccessfulLogin(email: string, ipAddress: string, details?: { userAgent?: string; client?: string }): void {
     const cleanEmail = email.toLowerCase().trim();
     this.failedLogins.delete(`ip:${ipAddress}`);
-    this.failedLogins.delete(`email:${cleanEmail}`);
+    this.failedLogins.delete(`pair:${ipAddress}:${cleanEmail}`);
     this.activeLockouts.delete(`ip:${ipAddress}`);
-    this.activeLockouts.delete(`email:${cleanEmail}`);
+    this.activeLockouts.delete(`pair:${ipAddress}:${cleanEmail}`);
     this.alertDebounces.delete(`alert:${cleanEmail}:${ipAddress}`);
 
     // Fire and forget audit logging

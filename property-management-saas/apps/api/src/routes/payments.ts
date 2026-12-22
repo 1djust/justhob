@@ -212,15 +212,34 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
           }
         }
 
+        const initialStatus = status || "PENDING";
+        const numericAmount = Number(amount);
         const result = await prisma.payment.create({
           data: {
             leaseId,
             workspaceId,
-            amount: Number(amount),
+            amount: numericAmount,
+            amountPaid: initialStatus === "PAID" ? numericAmount : 0,
             dueDate: new Date(dueDate),
-            paidDate: paidDate ? new Date(paidDate) : null,
-            status: status || "PENDING",
+            paidDate:
+              initialStatus === "PAID"
+                ? paidDate
+                  ? new Date(paidDate)
+                  : new Date()
+                : null,
+            status: initialStatus,
             note,
+            ...(initialStatus === "PAID"
+              ? {
+                  transactions: {
+                    create: {
+                      amount: numericAmount,
+                      status: "COMPLETED",
+                      note: "Recorded as paid on invoice creation",
+                    },
+                  },
+                }
+              : {}),
           },
           include: {
             lease: {
@@ -282,11 +301,33 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
         if (!existingPayment)
           return reply.status(404).send({ error: "Payment not found" });
 
-        // Calculate amount to settle based on manager's approval or full amount
+        if (existingPayment.status === "PAID") {
+          return reply
+            .status(400)
+            .send({ error: "This payment has already been settled." });
+        }
+
+        const remainingBalance = Math.max(
+          0,
+          existingPayment.amount - (existingPayment.amountPaid || 0),
+        );
+        if (approvedAmountPaid !== undefined) {
+          if (
+            !Number.isFinite(approvedAmountPaid) ||
+            approvedAmountPaid <= 0 ||
+            approvedAmountPaid > remainingBalance
+          ) {
+            return reply.status(400).send({
+              error: `Approved amount must be greater than 0 and cannot exceed the remaining balance (₦${remainingBalance.toLocaleString()}).`,
+            });
+          }
+        }
+
+        // Calculate amount to settle based on manager's approval or full remaining balance
         const amountReceived =
           approvedAmountPaid !== undefined
             ? approvedAmountPaid
-            : existingPayment.amount - (existingPayment.amountPaid || 0);
+            : remainingBalance;
         const newTotalAmountPaid =
           (existingPayment.amountPaid || 0) + amountReceived;
 
@@ -594,6 +635,28 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
       let updatedPayment;
 
       if (status === "PAID") {
+        if (payment.status === "PAID") {
+          return reply
+            .status(400)
+            .send({ error: "This payment has already been settled." });
+        }
+
+        const remainingBalance = Math.max(
+          0,
+          payment.amount - (payment.amountPaid || 0),
+        );
+        if (approvedAmountPaid !== undefined) {
+          if (
+            !Number.isFinite(approvedAmountPaid) ||
+            approvedAmountPaid <= 0 ||
+            approvedAmountPaid > remainingBalance
+          ) {
+            return reply.status(400).send({
+              error: `Approved amount must be greater than 0 and cannot exceed the remaining balance (₦${remainingBalance.toLocaleString()}).`,
+            });
+          }
+        }
+
         const receiptId =
           `RCPT-${Date.now()}-${id.substring(0, 4)}`.toUpperCase();
 
@@ -601,7 +664,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
         const amountReceived =
           approvedAmountPaid !== undefined
             ? approvedAmountPaid
-            : payment.amount - (payment.amountPaid || 0);
+            : remainingBalance;
         const newTotalAmountPaid = (payment.amountPaid || 0) + amountReceived; // Add the newly received amount to the previously paid amount
 
         const isPartial = newTotalAmountPaid < payment.amount;

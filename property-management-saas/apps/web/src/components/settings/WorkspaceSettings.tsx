@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { Button } from "../shared/Button";
+import { openSignedAsset } from "@/lib/signed-asset";
 import { toast } from "sonner";
 import { sanitizeUrl } from "@/lib/sanitize-url";
 import {
@@ -1434,7 +1435,11 @@ export function WorkspaceSettings({
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className="text-[10px] text-zinc-500 underline hover:text-zinc-600 font-semibold pointer-events-auto"
-                                      onClick={(e) => e.stopPropagation()}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        e.preventDefault();
+                                        void openSignedAsset(proofUrl);
+                                      }}
                                     >
                                       Preview Receipt
                                     </a>

@@ -3,6 +3,7 @@
   "latestBuildNumber": 2028,
   "isMandatory": true,
   "downloadUrl": "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
+  "sha256": "e5eff0ba675a6a8a97acfe2ae7feb80dc75d8c51a11be6711483296022515b0d",
   "releaseNotes": "A new update is available with 4-digit PIN quick unlock, subscription & billing management, real-time workspace sync, and security improvements. Please update now to continue using PropertyStack.",
   "highlights": [
     "🔢 4-Digit PIN Quick Unlock: Returning users can unlock their account in seconds with a secure 4-digit PIN or biometrics.",

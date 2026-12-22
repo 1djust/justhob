@@ -47,7 +47,6 @@ export const csrfProtectionPlugin: FastifyPluginAsync = async (fastify) => {
 
   const configuredAllowedOrigins = [
     ...(isProd ? [] : ["http://localhost:3000", "http://127.0.0.1:3000"]),
-    "https://justhob.vercel.app",
     "https://propertystack.vercel.app",
     process.env.FRONTEND_URL,
   ].filter(Boolean) as string[];
@@ -106,7 +105,7 @@ export const csrfProtectionPlugin: FastifyPluginAsync = async (fastify) => {
           origin: originHeader,
           url: rawUrl,
           method,
-        }).catch(() => {});
+        }).catch(() => { });
 
         return reply.status(403).send({
           success: false,
@@ -125,7 +124,7 @@ export const csrfProtectionPlugin: FastifyPluginAsync = async (fastify) => {
             referer: request.headers.referer,
             url: rawUrl,
             method,
-          }).catch(() => {});
+          }).catch(() => { });
 
           return reply.status(403).send({
             success: false,
@@ -165,7 +164,7 @@ export const csrfProtectionPlugin: FastifyPluginAsync = async (fastify) => {
           hasSessionCookie,
           hasCookieToken: Boolean(cookieCsrfToken),
           hasHeaderToken: Boolean(headerCsrfToken),
-        }).catch(() => {});
+        }).catch(() => { });
 
         return reply.status(403).send({
           success: false,
@@ -187,7 +186,7 @@ export const csrfProtectionPlugin: FastifyPluginAsync = async (fastify) => {
         await SecurityService.logEvent(request.ip, "CSRF_TOKEN_MISMATCH", {
           url: rawUrl,
           method,
-        }).catch(() => {});
+        }).catch(() => { });
 
         return reply.status(403).send({
           success: false,

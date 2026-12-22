@@ -17,6 +17,7 @@ import '../data/tenants_repository.dart';
 import '../domain/tenant_model.dart';
 import 'tenants_notifier.dart';
 import '../../../../core/services/lifecycle_service.dart';
+import '../../../../core/utils/signed_asset_url.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
 
 class TenantsScreen extends ConsumerStatefulWidget {
@@ -2514,7 +2515,8 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                     icon: const Icon(Icons.download_rounded, color: Colors.white),
                     tooltip: 'Download / Open Externally',
                     onPressed: () async {
-                      final uri = Uri.parse(raw);
+                      final signed = await resolveSignedAssetUrl(raw);
+                      final uri = Uri.parse(signed);
                       if (await canLaunchUrl(uri)) {
                         await launchUrl(uri, mode: LaunchMode.externalApplication);
                       }
@@ -2533,8 +2535,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         final commaIdx = raw.indexOf(',');
                         return base64Decode(commaIdx != -1 ? raw.substring(commaIdx + 1) : raw);
                       }
+                      final signed = await resolveSignedAssetUrl(raw);
                       final res = await Dio().get<List<int>>(
-                        raw,
+                        signed,
                         options: Options(responseType: ResponseType.bytes),
                       );
                       return Uint8List.fromList(res.data ?? const []);
@@ -2566,7 +2569,8 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
     }
 
     if (raw.startsWith('http')) {
-      final uri = Uri.parse(raw);
+      final signed = await resolveSignedAssetUrl(raw);
+      final uri = Uri.parse(signed);
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       }

@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { API_BASE_URL } from "@/lib/api";
+import { apiFetch, API_BASE_URL } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 import { sanitizeUrl } from "@/lib/sanitize-url";
 
 interface MaintenanceRequest {
@@ -99,15 +101,37 @@ export default function TenantPortalPage() {
   const tenantId = params.tenantId as string;
   const queryClient = useQueryClient();
 
+  const [authChecked, setAuthChecked] = React.useState(false);
+  const [isAuthenticated, setIsAuthenticated] = React.useState(false);
+
+  React.useEffect(() => {
+    let mounted = true;
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!mounted) return;
+        setIsAuthenticated(Boolean(data?.session?.access_token));
+        setAuthChecked(true);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setIsAuthenticated(false);
+        setAuthChecked(true);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const { data: tenant, isLoading: loading } = useQuery<PortalTenant>({
     queryKey: ["tenant", tenantId],
     queryFn: async () => {
-      const res = await fetch(`${API_BASE_URL}/api/public/tenants/${tenantId}`);
-      if (!res.ok) throw new Error("Failed to fetch tenant details");
-      const data = await res.json();
+      const data = await apiFetch(`${API_BASE_URL}/api/public/tenants/${tenantId}`, {
+        silent: true,
+      });
       return data.tenant;
     },
-    enabled: !!tenantId,
+    enabled: Boolean(tenantId) && isAuthenticated,
   });
 
   // Form State
@@ -151,11 +175,10 @@ export default function TenantPortalPage() {
         const file = fileInput.files?.[0];
 
         if (file) {
-          const presignedRes = await fetch(
+          const { signedUrl, publicUrl } = await apiFetch(
             `${API_BASE_URL}/api/uploads/public/presigned-url`,
             {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 fileName: file.name,
                 contentType: file.type,
@@ -163,9 +186,6 @@ export default function TenantPortalPage() {
               }),
             },
           );
-
-          if (!presignedRes.ok) throw new Error("Failed to get upload URL");
-          const { signedUrl, publicUrl } = await presignedRes.json();
 
           const uploadRes = await fetch(signedUrl, {
             method: "PUT",
@@ -178,11 +198,10 @@ export default function TenantPortalPage() {
         }
       }
 
-      const res = await fetch(
+      return await apiFetch(
         `${API_BASE_URL}/api/public/tenants/${tenantId}/maintenance`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             propertyId,
             description,
@@ -190,12 +209,6 @@ export default function TenantPortalPage() {
           }),
         },
       );
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error?.message || "Failed to submit request");
-      }
-      return res.json();
     },
     onSuccess: () => {
       setSuccess(true);
@@ -219,10 +232,29 @@ export default function TenantPortalPage() {
     submitMutation.mutate();
   };
 
-  if (loading) {
+  if (!authChecked || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background px-6">
+        <div className="text-center max-w-md space-y-4">
+          <h2 className="text-2xl font-bold">Sign In Required</h2>
+          <p className="text-muted-foreground text-sm">
+            Please sign in to access your tenant portal and submit maintenance requests.
+          </p>
+          <Link
+            href="/login"
+            className="inline-flex items-center justify-center px-6 py-3 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity"
+          >
+            Go to Sign In
+          </Link>
+        </div>
       </div>
     );
   }

@@ -4,6 +4,7 @@ import * as React from "react";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { toast } from "sonner";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
+import { resolveSignedAssetProxyUrl } from "@/lib/signed-asset";
 
 interface DocumentSignatureEditorModalProps {
   docUrl: string;
@@ -121,22 +122,24 @@ export function DocumentSignatureEditorModal({
   >(null);
 
   const isPdf = /^data:application\/pdf|\.pdf(\?|$)/i.test(docUrl);
-
-  const fetchDocUrl = React.useMemo(
-    () =>
-      docUrl.startsWith("data:")
-        ? docUrl
-        : `/api/documents/proxy?url=${encodeURIComponent(docUrl)}`,
-    [docUrl],
+  const [resolvedDocUrl, setResolvedDocUrl] = React.useState<string>(() =>
+    docUrl.startsWith("data:")
+      ? docUrl
+      : `/api/documents/proxy?url=${encodeURIComponent(docUrl)}`,
   );
 
-  // Load document bytes once
+  // Load document bytes once (resolving a short-lived signed URL when available)
   React.useEffect(() => {
     let cancelled = false;
     (async () => {
       setLoadingDoc(true);
       try {
-        const res = await fetch(fetchDocUrl);
+        const targetUrl = docUrl.startsWith("data:")
+          ? docUrl
+          : await resolveSignedAssetProxyUrl(docUrl);
+        if (cancelled) return;
+        setResolvedDocUrl(targetUrl);
+        const res = await fetch(targetUrl);
         if (!res.ok) throw new Error("Unable to load document.");
         const bytes = new Uint8Array(await res.arrayBuffer());
         if (cancelled) return;
@@ -166,7 +169,7 @@ export function DocumentSignatureEditorModal({
     return () => {
       cancelled = true;
     };
-  }, [fetchDocUrl, isPdf]);
+  }, [docUrl, isPdf]);
 
   // Render current PDF page onto pageCanvasRef
   React.useEffect(() => {
@@ -1062,7 +1065,7 @@ export function DocumentSignatureEditorModal({
                 />
               ) : (
                 <img
-                  src={fetchDocUrl}
+                  src={resolvedDocUrl}
                   alt="Document page"
                   onLoad={() => {
                     if (stageRef.current) {

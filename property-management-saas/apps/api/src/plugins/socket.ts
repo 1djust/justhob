@@ -7,7 +7,6 @@ import { prisma } from "../lib/database";
 const socketPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   const isProd = process.env.NODE_ENV === "production";
   const allowedOrigins = [
-    "https://justhob.vercel.app",
     "https://propertystack.vercel.app",
     process.env.FRONTEND_URL,
   ].filter(Boolean) as string[];

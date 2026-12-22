@@ -261,13 +261,12 @@ export default async function webhookRoutes(fastify: FastifyInstance) {
           });
         }
 
-        // Locate pending payment by transaction reference or matching invoice
+        // Locate pending payment strictly by verified gateway reference (never internal UUID)
         const payment = await prisma.payment.findFirst({
           where: {
             OR: [
               { transactionId: reference },
               { rrr: reference },
-              { id: reference },
             ],
           },
         });
@@ -321,7 +320,14 @@ export default async function webhookRoutes(fastify: FastifyInstance) {
               data: {
                 source: "PAYSTACK",
                 eventId: `paystack_${reference}`,
-                payload: body,
+                payload: {
+                  event,
+                  reference,
+                  status: data.status,
+                  currency: data.currency || "NGN",
+                  amountKobo,
+                  channel,
+                },
                 status: "PROCESSED",
               },
             });
@@ -331,12 +337,19 @@ export default async function webhookRoutes(fastify: FastifyInstance) {
             `[Paystack Webhook] Payment ${payment.id} marked as PAID (Ref: ${reference})`,
           );
         } else {
-          // Log unassociated/already paid event
+          // Log minimal non-PII event metadata for idempotency
           await prisma.webhookEvent.create({
             data: {
               source: "PAYSTACK",
               eventId: `paystack_${reference}`,
-              payload: body,
+              payload: {
+                event,
+                reference,
+                status: data.status,
+                currency: data.currency || "NGN",
+                amountKobo,
+                channel,
+              },
               status: "PROCESSED",
             },
           });

@@ -45,6 +45,7 @@ import { MobileReleasesTab } from "./MobileReleasesTab";
 import { useRealtime } from "@/components/providers/RealtimeProvider";
 import { supabase } from "@/lib/supabase";
 import { sanitizeUrl } from "@/lib/sanitize-url";
+import { openSignedAsset } from "@/lib/signed-asset";
 import { QRCodeSVG } from "qrcode.react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -5013,6 +5014,10 @@ function LegalLeaseRequestsTab() {
                               target="_blank"
                               rel="noopener noreferrer"
                               download
+                              onClick={(e) => {
+                                e.preventDefault();
+                                void openSignedAsset(req.lease.executedDocUrl!);
+                              }}
                               className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg text-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
                               title="Download Final Executed Agreement (Signed by Landlord & Tenant)"
                             >
@@ -5026,6 +5031,10 @@ function LegalLeaseRequestsTab() {
                                 href={sanitizeUrl(req.lease.legalDocUrl)}
                                 target="_blank"
                                 rel="noopener noreferrer"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  void openSignedAsset(req.lease.legalDocUrl!);
+                                }}
                                 className="p-1.5 hover:bg-muted rounded-lg text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
                                 title="View Delivered Legal Agreement"
                               >

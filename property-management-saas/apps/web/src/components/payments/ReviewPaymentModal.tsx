@@ -9,7 +9,7 @@ import {
   ThumbsUp,
 } from "lucide-react";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
-import { sanitizeUrl } from "@/lib/sanitize-url";
+import { useSignedAssetUrl } from "@/lib/signed-asset";
 import { Button } from "@/components/shared/Button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Payment, PaymentTransaction } from "./types";
@@ -35,6 +35,7 @@ export function ReviewPaymentModal({
   onComplete,
 }: ReviewPaymentModalProps) {
   const queryClient = useQueryClient();
+  const signedProofUrl = useSignedAssetUrl(payment.proofUrl);
   const [action, setAction] = React.useState<"approve" | "reject" | null>(null);
   const [rejectionReason, setRejectionReason] = React.useState("");
 
@@ -210,7 +211,7 @@ export function ReviewPaymentModal({
           {payment.proofUrl && (
             <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-[#060B19] p-2">
               <img
-                src={sanitizeUrl(payment.proofUrl)}
+                src={signedProofUrl}
                 alt="Proof of payment"
                 className="w-full max-h-[220px] object-contain rounded"
               />

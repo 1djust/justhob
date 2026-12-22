@@ -124,13 +124,16 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Invalid url path" }, { status: 400 });
   }
 
-  // Security: Pin strictly to our own Supabase project host and public uploads bucket
+  // Security: Pin strictly to our own Supabase project host and uploads bucket (public or signed URLs)
+  const isAllowedBucketPath =
+    decodedPathname.startsWith("/storage/v1/object/public/uploads/") ||
+    decodedPathname.startsWith("/storage/v1/object/sign/uploads/");
   if (
     parsed.protocol !== "https:" ||
     parsed.username ||
     parsed.password ||
     parsed.hostname.toLowerCase() !== allowedHost ||
-    !decodedPathname.startsWith("/storage/v1/object/public/uploads/") ||
+    !isAllowedBucketPath ||
     decodedPathname.includes("..") ||
     decodedPathname.includes("\\")
   ) {
