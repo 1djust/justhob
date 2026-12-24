@@ -63,6 +63,8 @@ interface CachedUserSummary {
 
 const MAX_USER_CACHE_ENTRIES = 2_000;
 const USER_CACHE_TTL_MS = 2 * 60 * 1000;
+const USER_LOOKUP_TIMEOUT_MS = 6_000;
+const ERROR_WRITE_TIMEOUT_MS = 8_000;
 const userSummaryCache = new Map<string, CachedUserSummary>();
 
 export function sanitizeControlChars(input: string): string {
@@ -188,7 +190,7 @@ export async function lookupUserSummaryById(
         where: { id: userId },
         select: { id: true, email: true, name: true, role: true },
       }),
-      1_500,
+      USER_LOOKUP_TIMEOUT_MS,
     );
 
     if (dbUser) {
@@ -237,7 +239,7 @@ export async function resolveUserFromToken(
   try {
     const { data, error } = await withTimeout(
       supabaseAdmin.auth.getUser(trimmed),
-      1_500,
+      USER_LOOKUP_TIMEOUT_MS,
     );
     if (error || !data?.user) {
       return null;
@@ -406,7 +408,7 @@ export async function recordServerError(
         context: rawContext as Prisma.InputJsonValue,
       },
     }),
-    2_000,
+    ERROR_WRITE_TIMEOUT_MS,
   );
 
   return created.id;

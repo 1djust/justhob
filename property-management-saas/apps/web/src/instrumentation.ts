@@ -91,6 +91,7 @@ export const onRequestError: Instrumentation.onRequestError = async (
     const serverLogSecret = (
       process.env.SERVER_LOG_SECRET ||
       process.env.CRON_SECRET ||
+      process.env.MAIL_RELAY_SECRET ||
       ""
     ).trim();
 
@@ -146,7 +147,7 @@ export const onRequestError: Instrumentation.onRequestError = async (
           ...(userAgent ? { userAgent } : {}),
         },
       }),
-      signal: AbortSignal.timeout(3_500),
+      signal: AbortSignal.timeout(8_000),
     });
   } catch {
     // Fail silently so telemetry issues never cascade into user requests

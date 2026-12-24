@@ -376,7 +376,7 @@ export function buildApp() {
     checkedAt: number;
   } | null = null;
   const HEALTH_CACHE_TTL_MS = 10_000;
-  const HEALTH_DB_TIMEOUT_MS = 4_000;
+  const HEALTH_DB_TIMEOUT_MS = 8_000;
 
   async function probeDatabaseReadiness(): Promise<{
     isHealthy: boolean;

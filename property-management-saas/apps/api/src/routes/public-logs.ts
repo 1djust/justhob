@@ -77,14 +77,16 @@ function verifyServerLogSecret(
   providedSecret: string | undefined,
   requestIp: string | undefined,
 ): { allowed: boolean; statusCode?: number; error?: string } {
-  const expectedSecret = (
-    process.env.SERVER_LOG_SECRET ||
-    process.env.CRON_SECRET ||
-    ""
-  ).trim();
+  const configuredSecrets = [
+    process.env.SERVER_LOG_SECRET,
+    process.env.CRON_SECRET,
+    process.env.MAIL_RELAY_SECRET,
+  ]
+    .map((s) => (s || "").trim())
+    .filter((s) => s.length > 0);
   const isProd = process.env.NODE_ENV === "production";
 
-  if (!expectedSecret) {
+  if (configuredSecrets.length === 0) {
     if (isProd) {
       return {
         allowed: false,
@@ -99,13 +101,23 @@ function verifyServerLogSecret(
   }
 
   const cleanProvided = (providedSecret || "").trim();
-  const providedBuf = Buffer.from(cleanProvided);
-  const expectedBuf = Buffer.from(expectedSecret);
-  const isMatch =
-    providedBuf.length === expectedBuf.length &&
-    timingSafeEqual(providedBuf, expectedBuf);
+  if (!cleanProvided) {
+    return { allowed: false, statusCode: 401, error: "Unauthorized" };
+  }
 
-  if (!isMatch) {
+  const providedBuf = Buffer.from(cleanProvided);
+  let matched = false;
+  for (const expectedSecret of configuredSecrets) {
+    const expectedBuf = Buffer.from(expectedSecret);
+    if (
+      providedBuf.length === expectedBuf.length &&
+      timingSafeEqual(providedBuf, expectedBuf)
+    ) {
+      matched = true;
+    }
+  }
+
+  if (!matched) {
     return { allowed: false, statusCode: 401, error: "Unauthorized" };
   }
 
