@@ -428,4 +428,26 @@ describe("Server Error Logging (URL, User, Stack Trace), Admin Viewer API & Upti
       checks: { api: "up", database: "down" },
     });
   });
+
+  it("permits cross-origin DELETE preflight from propertystack.vercel.app for Super Admin error dismissal", async () => {
+    process.env.NODE_ENV = "production";
+
+    const preflightRes = await testApp.inject({
+      method: "OPTIONS",
+      url: "/api/super-admin/errors/err-row-1",
+      headers: {
+        origin: "https://propertystack.vercel.app",
+        "access-control-request-method": "DELETE",
+        "access-control-request-headers": "authorization,x-csrf-token,x-requested-with",
+      },
+    });
+
+    expect(preflightRes.statusCode).toBe(204);
+    expect(preflightRes.headers["access-control-allow-origin"]).toBe(
+      "https://propertystack.vercel.app",
+    );
+    expect(
+      String(preflightRes.headers["access-control-allow-methods"]),
+    ).toContain("DELETE");
+  });
 });

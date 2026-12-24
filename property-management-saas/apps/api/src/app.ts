@@ -118,6 +118,7 @@ export function buildApp() {
 
       return cb(null, false);
     },
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     credentials: true,
   });
 
