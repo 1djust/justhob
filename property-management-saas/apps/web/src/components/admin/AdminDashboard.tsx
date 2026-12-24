@@ -42,6 +42,7 @@ import {
 import { SecurityLogs } from "./SecurityLogs";
 import { AuditTrail } from "./AuditTrail";
 import { MobileReleasesTab } from "./MobileReleasesTab";
+import { SystemErrorLogs } from "./SystemErrorLogs";
 import { useRealtime } from "@/components/providers/RealtimeProvider";
 import { supabase } from "@/lib/supabase";
 import { sanitizeUrl } from "@/lib/sanitize-url";
@@ -123,14 +124,6 @@ interface WorkspaceAudit {
     units: number;
     payments: number;
   };
-}
-
-interface ErrorLogEntry {
-  id: string;
-  level: string;
-  message: string;
-  source: string;
-  createdAt: string;
 }
 
 interface PaymentEntry {
@@ -436,7 +429,7 @@ export function AdminDashboard({
         {activeTab === "overview" && <OverviewTab />}
         {activeTab === "workspaces" && <WorkspacesTab />}
         {activeTab === "upgrades" && <UpgradeRequestsTab />}
-        {activeTab === "errors" && <ErrorsTab />}
+        {activeTab === "errors" && <SystemErrorLogs />}
         {activeTab === "payments" && <PaymentsTab />}
         {activeTab === "security" && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
@@ -1977,179 +1970,6 @@ function WorkspacesTab() {
               </button>
             </div>
           </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ===========================
-// Error Logs Tab
-// ===========================
-function ErrorsTab() {
-  const [page, setPage] = React.useState(1);
-  const [level, setLevel] = React.useState("");
-  const [expandedLogId, setExpandedLogId] = React.useState<string | null>(null);
-
-  const { data, isLoading } = useQuery({
-    queryKey: ["super-admin-errors", page, level],
-    queryFn: () => {
-      const params = new URLSearchParams();
-      params.set("page", String(page));
-      params.set("limit", "30");
-      if (level) params.set("level", level);
-      return apiFetch(
-        `${API_BASE_URL}/api/super-admin/errors?${params.toString()}`,
-      );
-    },
-  });
-
-  const errors: ErrorLogEntry[] = data?.errors || [];
-  const totalPages = data?.totalPages || 1;
-
-  const levelColors: Record<string, string> = {
-    error:
-      "bg-rose-50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-400 border-rose-200/40",
-    warn: "bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border-amber-200/40",
-    info: "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-700/60",
-  };
-
-  const handleCopyMessage = (message: string) => {
-    navigator.clipboard.writeText(message);
-    toast.success("Error logs detail copied to clipboard");
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <select
-          value={level}
-          onChange={(e) => {
-            setLevel(e.target.value);
-            setPage(1);
-          }}
-          className="px-4 py-3 rounded-xl bg-card border border-border text-sm text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary shadow-sm cursor-pointer"
-        >
-          <option value="">All Severity Levels</option>
-          <option value="error">Error</option>
-          <option value="warn">Warning</option>
-          <option value="info">Info</option>
-        </select>
-      </div>
-
-      {isLoading ? (
-        <LoadingSpinner />
-      ) : (
-        <div className="space-y-4">
-          {errors.map((err) => {
-            const isExpanded = expandedLogId === err.id;
-            return (
-              <div
-                key={err.id}
-                className="rounded-2xl border border-border/85 bg-card p-5 flex flex-col gap-3.5 hover:shadow-sm transition-all"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/50 pb-3">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span
-                      className={cn(
-                        "px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border",
-                        levelColors[err.level] ||
-                        "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 border-zinc-200/80",
-                      )}
-                    >
-                      {err.level}
-                    </span>
-                    <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                      Source: {err.source}
-                    </span>
-                  </div>
-                  <span className="text-xs font-semibold text-muted-foreground">
-                    {new Date(err.createdAt).toLocaleString()}
-                  </span>
-                </div>
-
-                {/* Collapsible Error Panel */}
-                <div className="relative">
-                  <div
-                    className={cn(
-                      "p-4 bg-muted/65 dark:bg-zinc-950/50 border border-border/50 rounded-xl text-xs font-mono text-foreground break-all leading-relaxed whitespace-pre-wrap transition-all duration-300 overflow-hidden",
-                      !isExpanded && "max-h-20 mask-bottom",
-                    )}
-                  >
-                    {err.message}
-                  </div>
-
-                  {/* Action buttons */}
-                  <div className="flex items-center gap-3.5 mt-3 pt-2">
-                    <button
-                      onClick={() =>
-                        setExpandedLogId(isExpanded ? null : err.id)
-                      }
-                      className="text-xs font-bold text-primary hover:underline"
-                    >
-                      {isExpanded ? "Hide Details" : "Show Details"}
-                    </button>
-                    <button
-                      onClick={() => handleCopyMessage(err.message)}
-                      className="text-xs font-bold text-muted-foreground hover:text-foreground flex items-center gap-1.5"
-                    >
-                      <Copy className="w-3.5 h-3.5" /> Copy Log
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-
-          {errors.length === 0 && (
-            <div className="p-12 text-center bg-card border border-dashed border-border/80 rounded-2xl shadow-sm flex flex-col items-center justify-center gap-3">
-              <div className="p-3 bg-emerald-500/10 text-emerald-500 rounded-2xl">
-                <CheckCircle2 className="w-10 h-10" />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-foreground">
-                  {level
-                    ? `No ${level.toUpperCase()} Log Entries`
-                    : "All Systems Operational"}
-                </h4>
-                <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-                  {level
-                    ? `There are currently no platform log occurrences matching the "${level}" severity filter.`
-                    : "No unhandled server errors or performance bottlenecks have been recorded recently."}
-                </p>
-              </div>
-              {level && (
-                <button
-                  onClick={() => setLevel("")}
-                  className="mt-1 px-4 py-2 bg-muted hover:bg-muted/80 text-foreground font-semibold text-xs rounded-xl transition-all cursor-pointer border border-border/60"
-                >
-                  Clear Severity Filter
-                </button>
-              )}
-            </div>
-          )}
-
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-4 pt-4">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="p-2 rounded-xl bg-card border border-border disabled:opacity-30 hover:bg-muted text-muted-foreground hover:text-foreground transition-all shadow-sm cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="text-xs font-bold text-muted-foreground">
-                Page {page} of {totalPages}
-              </span>
-              <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-                className="p-2 rounded-xl bg-card border border-border disabled:opacity-30 hover:bg-muted text-muted-foreground hover:text-foreground transition-all shadow-sm cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          )}
         </div>
       )}
     </div>

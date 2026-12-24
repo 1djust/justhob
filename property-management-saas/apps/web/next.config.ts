@@ -122,6 +122,11 @@ const nextConfig: NextConfig = {
         destination: "/dashboard/settings",
         permanent: false,
       },
+      {
+        source: "/admin/errors",
+        destination: "/super-admin/errors",
+        permanent: false,
+      },
     ];
   },
   async headers() {

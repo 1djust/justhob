@@ -67,6 +67,10 @@ const start = async () => {
   // Dynamically import app and prisma after setting environment variables
   const { app } = await import("./app");
   const { prisma, Prisma } = await import("./lib/database");
+  const { installProcessErrorHandlers } = await import(
+    "./plugins/error-logger"
+  );
+  installProcessErrorHandlers(app.log);
 
   try {
     const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 3001;

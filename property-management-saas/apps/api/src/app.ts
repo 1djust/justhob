@@ -7,6 +7,7 @@ import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { AppError } from "./lib/errors";
+import { prisma } from "./lib/database";
 import errorLoggerPlugin from "./plugins/error-logger";
 import securityFirewallPlugin from "./plugins/security-firewall";
 import csrfProtectionPlugin from "./plugins/csrf-protection";
@@ -249,6 +250,9 @@ export function buildApp() {
 
   // Global Error Handler
   fastify.setErrorHandler((error, request, reply) => {
+    if (request._capturedError === undefined) {
+      request._capturedError = error;
+    }
     const err = error as FastifyErrorWithMeta;
     const statusCode = err.statusCode || err.status || 500;
     const isProdRuntime = process.env.NODE_ENV === "production";
@@ -366,11 +370,107 @@ export function buildApp() {
     };
   });
 
+  let cachedDbHealth: {
+    isHealthy: boolean;
+    latencyMs: number;
+    checkedAt: number;
+  } | null = null;
+  const HEALTH_CACHE_TTL_MS = 10_000;
+  const HEALTH_DB_TIMEOUT_MS = 4_000;
+
+  async function probeDatabaseReadiness(): Promise<{
+    isHealthy: boolean;
+    latencyMs: number;
+  }> {
+    const now = Date.now();
+    const isTestEnv =
+      process.env.NODE_ENV === "test" || Boolean(process.env.VITEST);
+    if (
+      !isTestEnv &&
+      cachedDbHealth?.isHealthy &&
+      now - cachedDbHealth.checkedAt < HEALTH_CACHE_TTL_MS
+    ) {
+      return {
+        isHealthy: cachedDbHealth.isHealthy,
+        latencyMs: cachedDbHealth.latencyMs,
+      };
+    }
+
+    const startedAt = Date.now();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          reject(new Error("DB health check timed out"));
+        }, HEALTH_DB_TIMEOUT_MS);
+        timer.unref?.();
+        prisma.$queryRaw`SELECT 1`.then(
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          (err: unknown) => {
+            clearTimeout(timer);
+            reject(err);
+          },
+        );
+      });
+      const latencyMs = Date.now() - startedAt;
+      cachedDbHealth = { isHealthy: true, latencyMs, checkedAt: Date.now() };
+      return { isHealthy: true, latencyMs };
+    } catch {
+      const latencyMs = Date.now() - startedAt;
+      cachedDbHealth = null;
+      return { isHealthy: false, latencyMs };
+    }
+  }
+
   fastify.get(
     "/health",
     { schema: {}, config: { rateLimit: false } },
-    async () => {
-      return { status: "ok" };
+    async (request, reply) => {
+      const query = request.query as Record<string, unknown> | undefined;
+      const wantsDeepCheck = query?.deep === "1" || query?.deep === "true";
+      if (!wantsDeepCheck) {
+        return { status: "ok" };
+      }
+
+      reply.header("Cache-Control", "no-store");
+      const dbProbe = await probeDatabaseReadiness();
+      if (!dbProbe.isHealthy) {
+        return reply.status(503).send({
+          status: "degraded",
+          checks: { api: "up", database: "down" },
+          timestamp: new Date().toISOString(),
+        });
+      }
+      return {
+        status: "ok",
+        checks: { api: "up", database: "up" },
+        latencyMs: dbProbe.latencyMs,
+        timestamp: new Date().toISOString(),
+      };
+    },
+  );
+
+  fastify.get(
+    "/health/ready",
+    { schema: {}, config: { rateLimit: false } },
+    async (_request, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const dbProbe = await probeDatabaseReadiness();
+      if (!dbProbe.isHealthy) {
+        return reply.status(503).send({
+          status: "degraded",
+          checks: { api: "up", database: "down" },
+          timestamp: new Date().toISOString(),
+        });
+      }
+      return {
+        status: "ok",
+        checks: { api: "up", database: "up" },
+        latencyMs: dbProbe.latencyMs,
+        timestamp: new Date().toISOString(),
+      };
     },
   );
 

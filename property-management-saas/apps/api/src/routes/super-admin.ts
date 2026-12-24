@@ -160,6 +160,13 @@ const VALID_PAYMENT_STATUSES = [
   "PARTIALLY_PAID",
 ] as const;
 const VALID_LOG_LEVELS = ["error", "warn", "info"] as const;
+const VALID_LOG_SOURCES = [
+  "server",
+  "api",
+  "web-server",
+  "web",
+  "mobile",
+] as const;
 
 const WorkspaceFilterQuery = Type.Object({
   page: Type.Optional(Type.Number({ minimum: 1 })),
@@ -178,6 +185,10 @@ const ErrorLogQuery = Type.Object({
   level: Type.Optional(
     Type.Union(VALID_LOG_LEVELS.map((s) => Type.Literal(s))),
   ),
+  source: Type.Optional(
+    Type.Union(VALID_LOG_SOURCES.map((s) => Type.Literal(s))),
+  ),
+  search: Type.Optional(Type.String({ maxLength: 200 })),
 });
 
 const PaymentsQuery = Type.Object({
@@ -1525,7 +1536,7 @@ export default async function superAdminRoutes(
   );
 
   // =====================================================================
-  // GET /errors — System error log viewer
+  // GET /errors — System error log viewer (URL, User, Stack Trace, Search)
   // =====================================================================
   server.get<{ Querystring: Static<typeof ErrorLogQuery> }>(
     "/errors",
@@ -1533,45 +1544,115 @@ export default async function superAdminRoutes(
       schema: { querystring: ErrorLogQuery },
     },
     async (request) => {
-      const { page = 1, limit = 50, level } = request.query;
+      const { page = 1, limit = 50, level, source, search } = request.query;
       const skip = (page - 1) * limit;
 
-      const where: Record<string, unknown> = {};
+      const where: Prisma.ErrorLogWhereInput = {};
       if (level) where.level = level;
+      if (source === "server") {
+        where.source = { in: ["api", "web-server"] };
+      } else if (source) {
+        where.source = source;
+      }
 
-      const [errors, total] = await Promise.all([
-        prisma.errorLog.findMany({
-          where,
-          skip,
-          take: limit,
-          orderBy: { createdAt: "desc" },
-          select: {
-            id: true,
-            level: true,
-            message: true,
-            source: true,
-            createdAt: true,
-            // Security: Context is fetched but sanitized below before returning
-            context: true,
-          },
-        }),
-        prisma.errorLog.count({ where }),
-      ]);
+      const trimmedSearch = search?.trim();
+      if (trimmedSearch) {
+        try {
+          const likePattern = `%${trimmedSearch}%`;
+          const matchedRows = await prisma.$queryRaw<Array<{ id: string }>>(
+            Prisma.sql`
+              SELECT "id"
+              FROM "ErrorLog"
+              WHERE "message" ILIKE ${likePattern}
+                 OR COALESCE("stack", '') ILIKE ${likePattern}
+                 OR "source" ILIKE ${likePattern}
+                 OR COALESCE("context"::text, '') ILIKE ${likePattern}
+              ORDER BY "createdAt" DESC
+              LIMIT 500
+            `,
+          );
+          where.id = { in: matchedRows.map((r) => r.id) };
+        } catch {
+          where.OR = [
+            { message: { contains: trimmedSearch, mode: "insensitive" } },
+            { stack: { contains: trimmedSearch, mode: "insensitive" } },
+            { source: { contains: trimmedSearch, mode: "insensitive" } },
+          ];
+        }
+      }
 
-      // Security: Sanitize error messages AND context to remove potential secrets
-      const SECRET_PATTERNS = [
-        /Bearer\s+[A-Za-z0-9\-._~+/]+=*/g,
-        /password["\s:=]+[^\s,}"]+/gi,
-        /(?:api[_-]?key|secret|token|authorization)["\s:=]+[^\s,}"]+/gi,
-        /postgres(?:ql)?:\/\/[^\s"]+/gi,
-        /mongodb(?:\+srv)?:\/\/[^\s"]+/gi,
-        /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, // JWT tokens
+      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+      const [errors, total, serverErrors24h, recent24hLogs] = await Promise.all(
+        [
+          prisma.errorLog.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: { createdAt: "desc" },
+            select: {
+              id: true,
+              level: true,
+              message: true,
+              stack: true,
+              source: true,
+              createdAt: true,
+              context: true,
+            },
+          }),
+          prisma.errorLog.count({ where }),
+          prisma.errorLog.count({
+            where: {
+              level: "error",
+              source: { in: ["api", "web-server"] },
+              createdAt: { gte: twentyFourHoursAgo },
+            },
+          }),
+          prisma.errorLog.findMany({
+            where: {
+              level: "error",
+              createdAt: { gte: twentyFourHoursAgo },
+            },
+            take: 250,
+            orderBy: { createdAt: "desc" },
+            select: { context: true },
+          }),
+        ],
+      );
+
+      // Security: Sanitize error messages, stack traces, AND context to remove potential secrets
+      const SECRET_REPLACEMENTS: ReadonlyArray<{
+        pattern: RegExp;
+        replacement: string;
+      }> = [
+        {
+          pattern: /Bearer\s+[A-Za-z0-9\-._~+/]+=*/g,
+          replacement: "Bearer [REDACTED]",
+        },
+        {
+          pattern:
+            /([A-Za-z0-9_-]*(?:password|api[_-]?key|secret|token|authorization|security[_-]?key))(["'\s:=]+)(?!\[REDACTED\])([^\s,&}"']+)/gi,
+          replacement: "$1$2[REDACTED]",
+        },
+        {
+          pattern: /postgres(?:ql)?:\/\/[^\s"']+/gi,
+          replacement: "[REDACTED]",
+        },
+        {
+          pattern: /mongodb(?:\+srv)?:\/\/[^\s"']+/gi,
+          replacement: "[REDACTED]",
+        },
+        {
+          pattern:
+            /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?/g,
+          replacement: "[REDACTED]",
+        },
       ];
 
       const sanitizeString = (str: string): string => {
         let result = str;
-        for (const pattern of SECRET_PATTERNS) {
-          result = result.replace(pattern, "[REDACTED]");
+        for (const { pattern, replacement } of SECRET_REPLACEMENTS) {
+          result = result.replace(pattern, replacement);
         }
         return result;
       };
@@ -1582,9 +1663,8 @@ export default async function superAdminRoutes(
         if (ctx && typeof ctx === "object") {
           const result: Record<string, unknown> = {};
           for (const [key, value] of Object.entries(ctx)) {
-            // Completely redact keys that look like secrets
             if (
-              /(?:password|secret|token|key|authorization|credential)/i.test(
+              /(?:password|secret|token|key|authorization|credential|otp|cookie)/i.test(
                 key,
               )
             ) {
@@ -1598,11 +1678,108 @@ export default async function superAdminRoutes(
         return ctx;
       };
 
-      const sanitizedErrors = errors.map((err) => ({
-        ...err,
-        message: sanitizeString(err.message),
-        context: sanitizeContext(err.context),
-      }));
+      interface ExtractedErrorUser {
+        id: string;
+        email: string | null;
+        name: string | null;
+        role: string | null;
+      }
+
+      const extractRawUser = (ctx: unknown): ExtractedErrorUser | null => {
+        if (!ctx || typeof ctx !== "object") return null;
+        const obj = ctx as Record<string, unknown>;
+        if (obj.user && typeof obj.user === "object") {
+          const u = obj.user as Record<string, unknown>;
+          if (typeof u.id === "string" && u.id.trim()) {
+            return {
+              id: u.id,
+              email: typeof u.email === "string" ? u.email : null,
+              name: typeof u.name === "string" ? u.name : null,
+              role: typeof u.role === "string" ? u.role : null,
+            };
+          }
+        }
+        if (typeof obj.userId === "string" && obj.userId.trim()) {
+          return {
+            id: obj.userId,
+            email: typeof obj.userEmail === "string" ? obj.userEmail : null,
+            name: typeof obj.userName === "string" ? obj.userName : null,
+            role: typeof obj.userRole === "string" ? obj.userRole : null,
+          };
+        }
+        return null;
+      };
+
+      // Batch-enrich any user IDs that were recorded without email/name
+      const userIdsToEnrich = new Set<string>();
+      for (const err of errors) {
+        const rawUser = extractRawUser(err.context);
+        if (rawUser && (!rawUser.email || !rawUser.name)) {
+          userIdsToEnrich.add(rawUser.id);
+        }
+      }
+
+      const enrichedUsersMap = new Map<string, ExtractedErrorUser>();
+      if (userIdsToEnrich.size > 0) {
+        const dbUsers = await prisma.user.findMany({
+          where: { id: { in: Array.from(userIdsToEnrich) } },
+          select: { id: true, email: true, name: true, role: true },
+        });
+        for (const u of dbUsers) {
+          enrichedUsersMap.set(u.id, {
+            id: u.id,
+            email: u.email,
+            name: u.name,
+            role: u.role,
+          });
+        }
+      }
+
+      const affectedUserIds24h = new Set<string>();
+      for (const row of recent24hLogs) {
+        const u = extractRawUser(row.context);
+        if (u?.id) affectedUserIds24h.add(u.id);
+      }
+
+      const sanitizedErrors = errors.map((err) => {
+        const cleanContext = sanitizeContext(err.context);
+        const ctxRecord =
+          cleanContext && typeof cleanContext === "object"
+            ? (cleanContext as Record<string, unknown>)
+            : null;
+        const rawUser = extractRawUser(err.context);
+        const dbEnriched = rawUser ? enrichedUsersMap.get(rawUser.id) : null;
+        const finalUser: ExtractedErrorUser | null = rawUser
+          ? {
+              id: rawUser.id,
+              email: rawUser.email ?? dbEnriched?.email ?? null,
+              name: rawUser.name ?? dbEnriched?.name ?? null,
+              role: rawUser.role ?? dbEnriched?.role ?? null,
+            }
+          : null;
+
+        return {
+          ...err,
+          message: sanitizeString(err.message),
+          stack: typeof err.stack === "string" ? sanitizeString(err.stack) : null,
+          url:
+            typeof ctxRecord?.url === "string"
+              ? sanitizeString(ctxRecord.url)
+              : null,
+          method:
+            typeof ctxRecord?.method === "string" ? ctxRecord.method : null,
+          statusCode:
+            typeof ctxRecord?.statusCode === "number"
+              ? ctxRecord.statusCode
+              : null,
+          requestId:
+            typeof ctxRecord?.requestId === "string"
+              ? ctxRecord.requestId
+              : null,
+          user: finalUser,
+          context: cleanContext,
+        };
+      });
 
       return {
         errors: sanitizedErrors,
@@ -1610,7 +1787,45 @@ export default async function superAdminRoutes(
         page,
         limit,
         totalPages: Math.ceil(total / limit),
+        summary: {
+          totalMatching: total,
+          serverErrors24h,
+          affectedUsers24h: affectedUserIds24h.size,
+        },
       };
+    },
+  );
+
+  // =====================================================================
+  // DELETE /errors/:id — Dismiss / remove a single error log entry
+  // =====================================================================
+  server.delete<{ Params: { id: string } }>(
+    "/errors/:id",
+    { schema: {} },
+    async (request) => {
+      const { id } = request.params;
+      const existing = await prisma.errorLog.findUnique({
+        where: { id },
+        select: { id: true, level: true, source: true },
+      });
+      if (!existing) {
+        throw new NotFoundError("Error log entry not found");
+      }
+
+      await prisma.errorLog.delete({ where: { id } });
+
+      if (request.userId) {
+        await logAction({
+          userId: request.userId,
+          action: "DELETE_ERROR_LOG",
+          entityType: "ERROR_LOG",
+          entityId: id,
+          details: `Super Admin deleted ${existing.level} log entry (${id}) from source "${existing.source}".`,
+          req: request,
+        });
+      }
+
+      return { success: true, id };
     },
   );
 

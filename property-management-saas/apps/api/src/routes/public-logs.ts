@@ -1,13 +1,38 @@
+import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { prisma } from "../lib/database";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
+import {
+  recordServerError,
+  resolveRequestUser,
+  resolveUserFromToken,
+  sanitizeControlChars,
+  sanitizeFullUrl,
+  sanitizeLogContext,
+} from "../lib/error-reporter";
 
 const PublicLogBody = Type.Object({
   message: Type.String(),
   stack: Type.Optional(Type.String()),
   context: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
   source: Type.Union([Type.Literal("web"), Type.Literal("mobile")]),
+  level: Type.Optional(
+    Type.Union([
+      Type.Literal("error"),
+      Type.Literal("warn"),
+      Type.Literal("info"),
+    ]),
+  ),
+});
+
+const ServerLogBody = Type.Object({
+  message: Type.String(),
+  stack: Type.Optional(Type.String()),
+  url: Type.String(),
+  method: Type.Optional(Type.String()),
+  statusCode: Type.Optional(Type.Integer({ minimum: 100, maximum: 599 })),
+  forwardedAuthToken: Type.Optional(Type.String({ maxLength: 4096 })),
+  context: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
   level: Type.Optional(
     Type.Union([
       Type.Literal("error"),
@@ -38,18 +63,66 @@ function checkAndIncrementDailyPublicLogQuota(): boolean {
   return true;
 }
 
-function sanitizeControlChars(input: string): string {
-  // Strip ASCII control characters (except newline/tab) to prevent log forging
-  return input.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "").trim();
+function isLoopbackIp(ip: string | undefined): boolean {
+  if (!ip) return false;
+  return (
+    ip === "127.0.0.1" ||
+    ip === "::1" ||
+    ip === "::ffff:127.0.0.1" ||
+    ip === "localhost"
+  );
+}
+
+function verifyServerLogSecret(
+  providedSecret: string | undefined,
+  requestIp: string | undefined,
+): { allowed: boolean; statusCode?: number; error?: string } {
+  const expectedSecret = (
+    process.env.SERVER_LOG_SECRET ||
+    process.env.CRON_SECRET ||
+    ""
+  ).trim();
+  const isProd = process.env.NODE_ENV === "production";
+
+  if (!expectedSecret) {
+    if (isProd) {
+      return {
+        allowed: false,
+        statusCode: 503,
+        error: "Server log ingestion secret is not configured",
+      };
+    }
+    if (isLoopbackIp(requestIp)) {
+      return { allowed: true };
+    }
+    return { allowed: false, statusCode: 401, error: "Unauthorized" };
+  }
+
+  const cleanProvided = (providedSecret || "").trim();
+  const providedBuf = Buffer.from(cleanProvided);
+  const expectedBuf = Buffer.from(expectedSecret);
+  const isMatch =
+    providedBuf.length === expectedBuf.length &&
+    timingSafeEqual(providedBuf, expectedBuf);
+
+  if (!isMatch) {
+    return { allowed: false, statusCode: 401, error: "Unauthorized" };
+  }
+
+  return { allowed: true };
 }
 
 /**
- * Public Log Ingestion Routes.
+ * Public & Server-to-Server Log Ingestion Routes.
  *
- * Allows the Web frontend and Mobile app to report client errors to the database
- * with origin checks, control-char sanitization, and a daily anonymous write cap.
+ * - POST /logs: Browser & Mobile error boundary reporting with origin enforcement,
+ *   daily quota cap, secret redaction, and verified user attribution.
+ * - POST /logs/server: Authenticated Next.js SSR / Route Handler / Server Action
+ *   error ingestion (`source: "web-server"`).
  */
-export default async function publicLogRoutes(fastify: FastifyInstance) {
+export default async function publicLogRoutes(
+  fastify: FastifyInstance,
+): Promise<void> {
   const server = fastify.withTypeProvider<TypeBoxTypeProvider>();
 
   server.post<{ Body: Static<typeof PublicLogBody> }>(
@@ -82,7 +155,6 @@ export default async function publicLogRoutes(fastify: FastifyInstance) {
             .send({ error: "Message and source are required" });
         }
 
-        // Payload validation to prevent database exhaustion (DoS)
         if (message.length > 2000) {
           return reply.status(400).send({ error: "Message too long" });
         }
@@ -90,7 +162,6 @@ export default async function publicLogRoutes(fastify: FastifyInstance) {
           return reply.status(400).send({ error: "Stack trace too long" });
         }
 
-        // Security: Limit context object size to prevent database storage exhaustion
         const contextStr = context ? JSON.stringify(context) : null;
         if (contextStr && contextStr.length > 5000) {
           return reply.status(400).send({ error: "Context object too large" });
@@ -102,24 +173,122 @@ export default async function publicLogRoutes(fastify: FastifyInstance) {
         }
         const cleanStack = stack ? sanitizeControlChars(stack) : undefined;
 
-        const log = await prisma.errorLog.create({
-          data: {
-            level: level || "error",
-            message: cleanMessage,
-            stack: cleanStack,
-            source,
-            context: {
-              ...(context || {}),
-              ip: request.ip,
-              userAgent: request.headers["user-agent"],
-            } as import("@prisma/client").Prisma.InputJsonValue,
+        const safeIncomingContext =
+          context && typeof context === "object"
+            ? { ...(sanitizeLogContext(context) as Record<string, unknown>) }
+            : {};
+        // Security: Never trust unverified client-supplied user attribution
+        delete safeIncomingContext.user;
+
+        const rawUrl =
+          typeof safeIncomingContext.url === "string"
+            ? safeIncomingContext.url
+            : request.headers.referer || undefined;
+        delete safeIncomingContext.url;
+
+        const verifiedUser = await resolveRequestUser(request);
+
+        const logId = await recordServerError({
+          level: level || "error",
+          message: cleanMessage,
+          stack: cleanStack,
+          source,
+          url: rawUrl ? sanitizeFullUrl(rawUrl) : undefined,
+          user: verifiedUser,
+          ip: request.ip,
+          headers: {
+            "user-agent": request.headers["user-agent"],
+          },
+          extraContext: {
+            ...safeIncomingContext,
+            userAgent: request.headers["user-agent"],
           },
         });
 
-        return reply.status(201).send({ success: true, id: log.id });
-      } catch (error) {
+        return reply.status(201).send({ success: true, id: logId });
+      } catch (error: unknown) {
         fastify.log.error({ err: error }, "Log ingestion failed");
         return reply.status(500).send({ error: "Failed to save log" });
+      }
+    },
+  );
+
+  server.post<{ Body: Static<typeof ServerLogBody> }>(
+    "/logs/server",
+    {
+      schema: { body: ServerLogBody },
+      config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
+    },
+    async (request, reply) => {
+      const providedSecret =
+        typeof request.headers["x-server-log-secret"] === "string"
+          ? request.headers["x-server-log-secret"]
+          : undefined;
+      const authResult = verifyServerLogSecret(providedSecret, request.ip);
+      if (!authResult.allowed) {
+        return reply
+          .status(authResult.statusCode || 401)
+          .send({ error: authResult.error || "Unauthorized" });
+      }
+
+      try {
+        const {
+          message,
+          stack,
+          url,
+          method,
+          statusCode,
+          forwardedAuthToken,
+          context,
+          level,
+        } = request.body;
+
+        if (message.length > 3000) {
+          return reply.status(400).send({ error: "Message too long" });
+        }
+        if (stack && stack.length > 12_000) {
+          return reply.status(400).send({ error: "Stack trace too long" });
+        }
+        const contextStr = context ? JSON.stringify(context) : null;
+        if (contextStr && contextStr.length > 8_000) {
+          return reply.status(400).send({ error: "Context object too large" });
+        }
+
+        const cleanMessage = sanitizeControlChars(message);
+        if (!cleanMessage) {
+          return reply.status(400).send({ error: "Message is empty" });
+        }
+
+        const resolvedUser = forwardedAuthToken
+          ? await resolveUserFromToken(forwardedAuthToken)
+          : await resolveRequestUser(request);
+
+        const safeExtra =
+          context && typeof context === "object"
+            ? { ...(sanitizeLogContext(context) as Record<string, unknown>) }
+            : {};
+        delete safeExtra.user;
+
+        const logId = await recordServerError({
+          level: level || "error",
+          source: "web-server",
+          message: cleanMessage,
+          stack: stack ? sanitizeControlChars(stack) : undefined,
+          url: sanitizeFullUrl(url),
+          method: method || "GET",
+          statusCode: statusCode ?? 500,
+          user: resolvedUser,
+          ip:
+            typeof safeExtra.clientIp === "string"
+              ? safeExtra.clientIp
+              : request.ip,
+          extraContext: safeExtra,
+        });
+
+        return reply.status(201).send({ success: true, id: logId });
+      } catch (error: unknown) {
+        fastify.log.error({ err: error }, "Server log ingestion failed");
+        return reply.status(500).send({ error: "Failed to save server log" });
       }
     },
   );
