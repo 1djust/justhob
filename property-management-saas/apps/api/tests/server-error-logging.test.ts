@@ -10,7 +10,9 @@ import {
 } from "vitest";
 import { buildApp } from "../src/app";
 import { prisma } from "../src/lib/database";
+import { resetErrorAlertThrottleForTesting } from "../src/lib/error-reporter";
 import { ValidationError } from "../src/lib/errors";
+import * as mailer from "../src/lib/mailer";
 import { authCache, tokenHash } from "../src/lib/middleware";
 import { SecurityService } from "../src/services/security";
 
@@ -26,6 +28,7 @@ describe("Server Error Logging (URL, User, Stack Trace), Admin Viewer API & Upti
 
   let testApp: ReturnType<typeof buildApp>;
   let createErrorLogSpy: ReturnType<typeof vi.spyOn>;
+  let sendEmailSpy: ReturnType<typeof vi.spyOn>;
 
   beforeAll(async () => {
     process.env.COOKIE_SECRET =
@@ -86,6 +89,10 @@ describe("Server Error Logging (URL, User, Stack Trace), Admin Viewer API & Upti
       expiresAt: Date.now() + 60 * 60 * 1000,
     });
 
+    sendEmailSpy = vi
+      .spyOn(mailer, "sendEmail")
+      .mockResolvedValue({ messageId: "mock-alert-msg-id", provider: "mock" });
+
     createErrorLogSpy = vi
       .spyOn(prisma.errorLog, "create")
       .mockResolvedValue({
@@ -127,6 +134,8 @@ describe("Server Error Logging (URL, User, Stack Trace), Admin Viewer API & Upti
 
   beforeEach(() => {
     createErrorLogSpy.mockClear();
+    sendEmailSpy.mockClear();
+    resetErrorAlertThrottleForTesting();
   });
 
   afterEach(() => {
@@ -449,5 +458,82 @@ describe("Server Error Logging (URL, User, Stack Trace), Admin Viewer API & Upti
     expect(
       String(preflightRes.headers["access-control-allow-methods"]),
     ).toContain("DELETE");
+  });
+
+  it("emails propertystackapp@gmail.com on 5xx server errors with URL, user, and scrubbed stack, throttles duplicates, and never emails on public client logs", async () => {
+    const savedAdminEmail = process.env.ADMIN_EMAIL;
+    process.env.ADMIN_EMAIL = "propertystackapp@gmail.com";
+    process.env.NODE_ENV = "production";
+
+    try {
+      // 1. First 500 server crash triggers email alert to propertystackapp@gmail.com
+      const firstCrash = await testApp.inject({
+        method: "GET",
+        url: "/__probe/server-throw?workspaceId=ws-42&resetToken=SensitiveUrlSecret",
+        headers: {
+          authorization: `Bearer ${managerToken}`,
+        },
+      });
+      expect(firstCrash.statusCode).toBe(500);
+
+      await vi.waitFor(() => {
+        expect(sendEmailSpy).toHaveBeenCalledTimes(1);
+      });
+
+      const [to, subject, plainText, html, , options] =
+        sendEmailSpy.mock.calls[0] as [
+          string,
+          string,
+          string,
+          string,
+          unknown,
+          { category?: string },
+        ];
+      expect(to).toBe("propertystackapp@gmail.com");
+      expect(subject).toContain("Fastify API Server 500 on GET /__probe/server-throw");
+      expect(plainText).toContain(
+        "/__probe/server-throw?workspaceId=ws-42&resetToken=[REDACTED]",
+      );
+      expect(plainText).toContain("Ada Manager (ada.manager@propertystack.com)");
+      expect(plainText).not.toContain("LeakSecret99");
+      expect(plainText).not.toContain("SensitiveUrlSecret");
+      expect(html).toContain("SERVER ERROR ALERT");
+      expect(html).toContain("Open Error Flight Recorder");
+      expect(html).not.toContain("LeakSecret99");
+      expect(options).toEqual({ category: "security_alert" });
+
+      // 2. Identical crash immediately after is deduplicated within 5-minute cooldown
+      const duplicateCrash = await testApp.inject({
+        method: "GET",
+        url: "/__probe/server-throw?workspaceId=ws-99&resetToken=AnotherSecret",
+        headers: {
+          authorization: `Bearer ${managerToken}`,
+        },
+      });
+      expect(duplicateCrash.statusCode).toBe(500);
+      expect(createErrorLogSpy).toHaveBeenCalledTimes(2);
+      expect(sendEmailSpy).toHaveBeenCalledTimes(1);
+
+      // 3. Public unauthenticated browser client log (/api/public/logs) must NEVER trigger inbox email spam
+      const publicBrowserLog = await testApp.inject({
+        method: "POST",
+        url: "/api/public/logs",
+        headers: { origin: "https://propertystack.vercel.app" },
+        payload: {
+          level: "error",
+          source: "web",
+          message: "Visitor browser error",
+          stack: "Error: Visitor browser error",
+        },
+      });
+      expect(publicBrowserLog.statusCode).toBe(201);
+      expect(sendEmailSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      if (savedAdminEmail === undefined) {
+        delete process.env.ADMIN_EMAIL;
+      } else {
+        process.env.ADMIN_EMAIL = savedAdminEmail;
+      }
+    }
   });
 });

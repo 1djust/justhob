@@ -1,7 +1,7 @@
 # Server Error Logging, Admin Error Viewer & Uptime Health Check (`server-error-logging-and-admin-viewer.md`)
 
 ## Goal
-Capture every server error across the Fastify API and Next.js server with its sanitized full URL, authenticated user identity, and stack trace in `ErrorLog`, expose a single Super Admin page (`/super-admin/errors`) to inspect/filter/manage them, and harden `/health` for external uptime monitoring.
+Capture every server error across the Fastify API and Next.js server with its sanitized full URL, authenticated user identity, and stack trace in `ErrorLog`, send throttled real-time email alerts for `5xx` server errors to `propertystackapp@gmail.com`, expose a single Super Admin page (`/super-admin/errors`) to inspect/filter/manage them, and harden `/health/ready` for external uptime monitoring.
 
 ## Tasks
 - [x] **Task 1 (User-Aware Server Error Reporter & Fastify Hook Upgrade — `backend-specialist` + `security-auditor`)**:
@@ -18,8 +18,11 @@ Capture every server error across the Fastify API and Next.js server with its sa
 - [x] **Task 5 (Automated Tests, Typecheck & Lint — `test-engineer` + `security-auditor`)**:
   - Added Vitest tests in `property-management-saas/apps/api/tests/server-error-logging.test.ts` verifying thrown `500`s, caught `500`s, `4xx` non-pollution, full URL query redaction, authenticated user capture, Next.js `web-server` ingestion, stack trace delivery + secret scrubbing on `GET /api/super-admin/errors`, and `GET /health/ready` `200`/`503` behavior.
   - Verified `tsc --noEmit`, `eslint`, `pnpm build`, and Vitest suites across `apps/api` and `apps/web`.
+- [x] **Task 6 (Throttled Server Error Email Alerts to `propertystackapp@gmail.com` — `backend-specialist` + `security-auditor`)**:
+  - Extended `recordServerError` in `property-management-saas/apps/api/src/lib/error-reporter.ts` (`dispatchServerErrorEmailAlert`) to email `process.env.ADMIN_EMAIL || "propertystackapp@gmail.com"` via `sendEmail(..., { category: "security_alert" })` whenever a verified server crash (`source === "api" || source === "web-server"`, `level === "error"`) occurs.
+  - Enforced 5-minute per-fingerprint deduplication (reporting suppressed duplicate count on next send), 12-alert/hour burst cap, `DailySpendLedger` `email_alert` metering, secret scrubbing (`[REDACTED]`), mail-relay recursion guard, and zero email dispatch on unauthenticated public client logs (`web`/`mobile`).
 
 ## Done When
-- [x] Every `5xx` server error (thrown or caught in Fastify, process-level, and Next.js server `onRequestError`) is saved with its sanitized full URL, resolved user, and stack trace.
+- [x] Every `5xx` server error (thrown or caught in Fastify, process-level, and Next.js server `onRequestError`) is saved with its sanitized full URL, resolved user, and stack trace, and triggers a throttled alert email to `propertystackapp@gmail.com`.
 - [x] `/super-admin/errors` (and `/admin/errors`) lets a Super Admin search, filter, and read the URL, user, and full stack trace of every logged error.
 - [x] `/health/ready` (API) and `/api/health` (Web) work cleanly for external uptime monitors, and all tests, typechecks, and linters pass.

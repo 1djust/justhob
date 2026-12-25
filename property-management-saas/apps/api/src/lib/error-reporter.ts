@@ -1,9 +1,28 @@
 import type { FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./database";
+import { escapeHtml, renderEmailLayout } from "./email-template";
+import { sendEmail } from "./mailer";
 import { authCache, tokenHash } from "./middleware";
 import { SESSION_COOKIE_NAME } from "./session";
 import { supabaseAdmin } from "./supabase";
+
+const OFFICIAL_ALERT_EMAIL = "propertystackapp@gmail.com";
+const ERROR_ALERT_COOLDOWN_MS = 5 * 60 * 1000; // 5-minute dedupe per unique crash signature
+const MAX_ERROR_ALERTS_PER_HOUR = 12;
+
+interface ErrorAlertThrottleEntry {
+  lastSentAt: number;
+  suppressedCount: number;
+}
+
+const errorAlertFingerprints = new Map<string, ErrorAlertThrottleEntry>();
+let hourlyAlertWindow = { windowStart: 0, sentCount: 0 };
+
+export function resetErrorAlertThrottleForTesting(): void {
+  errorAlertFingerprints.clear();
+  hourlyAlertWindow = { windowStart: 0, sentCount: 0 };
+}
 
 export type ErrorLogSource = "api" | "web-server" | "web" | "mobile";
 export type ErrorLogLevel = "error" | "warn" | "info";
@@ -411,5 +430,226 @@ export async function recordServerError(
     ERROR_WRITE_TIMEOUT_MS,
   );
 
+  // Dispatch throttled email alert to propertystackapp@gmail.com for real server errors only
+  if (shouldAlertOnServerError(input.level ?? "error", input.source, safeMessage, safeUrl)) {
+    void dispatchServerErrorEmailAlert({
+      errorId: created.id,
+      source: input.source,
+      statusCode: input.statusCode ?? 500,
+      method: input.method ?? "GET",
+      url: safeUrl ?? "(no URL recorded)",
+      message: safeMessage,
+      stack: safeStack ?? null,
+      user: input.user ?? null,
+      ip: input.ip ?? null,
+      requestId: input.requestId ?? null,
+    }).catch((mailErr: unknown) => {
+      console.warn(
+        "[ErrorReporter] Failed to dispatch server error alert email:",
+        mailErr instanceof Error ? mailErr.message : mailErr,
+      );
+    });
+  }
+
   return created.id;
+}
+
+function shouldAlertOnServerError(
+  level: ErrorLogLevel,
+  source: string,
+  safeMessage: string,
+  safeUrl: string | undefined,
+): boolean {
+  if (level !== "error") return false;
+  // Security: Only alert on verified server sources ("api" and "web-server"),
+  // never on unauthenticated public client logs ("web"/"mobile") to prevent inbox spam.
+  if (source !== "api" && source !== "web-server") return false;
+
+  // Prevent recursion if the error itself originated inside mail delivery
+  const lowerMsg = safeMessage.toLowerCase();
+  const lowerUrl = (safeUrl || "").toLowerCase();
+  if (
+    lowerUrl.includes("/api/mail/relay") ||
+    lowerMsg.includes("[mailer:") ||
+    lowerMsg.includes("all delivery channels for @gmail.com sender failed")
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+function buildErrorFingerprint(params: {
+  source: string;
+  method: string;
+  url: string;
+  message: string;
+}): string {
+  const pathname = params.url.split("?")[0] || "/";
+  const normalizedMsg = params.message
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ":uuid")
+    .slice(0, 140);
+  return `${params.source}|${params.method.toUpperCase()}|${pathname}|${normalizedMsg}`;
+}
+
+export async function dispatchServerErrorEmailAlert(params: {
+  errorId: string;
+  source: string;
+  statusCode: number;
+  method: string;
+  url: string;
+  message: string;
+  stack: string | null;
+  user: ResolvedErrorUser | null;
+  ip: string | null;
+  requestId: string | null;
+}): Promise<boolean> {
+  const now = Date.now();
+
+  // Garbage-collect expired fingerprint entries when map grows
+  if (errorAlertFingerprints.size > 500) {
+    for (const [k, v] of errorAlertFingerprints.entries()) {
+      if (now - v.lastSentAt > ERROR_ALERT_COOLDOWN_MS * 2) {
+        errorAlertFingerprints.delete(k);
+      }
+    }
+  }
+
+  const fingerprint = buildErrorFingerprint(params);
+  const existing = errorAlertFingerprints.get(fingerprint);
+  if (existing && now - existing.lastSentAt < ERROR_ALERT_COOLDOWN_MS) {
+    existing.suppressedCount += 1;
+    return false;
+  }
+
+  // Enforce hourly burst cap in addition to DailySpendLedger email_alert cap
+  if (now - hourlyAlertWindow.windowStart > 60 * 60 * 1000) {
+    hourlyAlertWindow = { windowStart: now, sentCount: 0 };
+  }
+  if (hourlyAlertWindow.sentCount >= MAX_ERROR_ALERTS_PER_HOUR) {
+    return false;
+  }
+
+  const priorSuppressed = existing?.suppressedCount ?? 0;
+  errorAlertFingerprints.set(fingerprint, {
+    lastSentAt: now,
+    suppressedCount: 0,
+  });
+  hourlyAlertWindow.sentCount += 1;
+
+  const recipientEmail =
+    (process.env.ADMIN_EMAIL || OFFICIAL_ALERT_EMAIL).trim() ||
+    OFFICIAL_ALERT_EMAIL;
+  const frontendBase =
+    process.env.FRONTEND_URL &&
+    !process.env.FRONTEND_URL.includes("localhost") &&
+    !process.env.FRONTEND_URL.includes("127.0.0.1")
+      ? process.env.FRONTEND_URL.replace(/\/$/, "")
+      : "https://propertystack.vercel.app";
+  const viewerUrl = `${frontendBase}/super-admin/errors`;
+
+  const sourceLabel =
+    params.source === "web-server" ? "Next.js Server" : "Fastify API Server";
+  const shortPath = (params.url.split("?")[0] || "/").slice(0, 64);
+  const subject = `[Critical Alert] ${sourceLabel} ${params.statusCode} on ${params.method.toUpperCase()} ${shortPath}`;
+
+  const userDisplay = params.user
+    ? `${params.user.name || "Unnamed User"} (${params.user.email || "no-email"}) [${params.user.role || "USER"}] — ID: ${params.user.id}`
+    : `Unauthenticated / Anonymous${params.ip ? ` (IP: ${params.ip})` : ""}`;
+
+  const stackPreview = (params.stack || "(No stack trace captured)").slice(
+    0,
+    3_500,
+  );
+  const timestampIso = new Date(now).toISOString();
+
+  const suppressedBannerHtml =
+    priorSuppressed > 0
+      ? `<div style="margin: 0 0 16px 0; padding: 10px 14px; background-color: #FEF3C7; border-left: 4px solid #D97706; border-radius: 6px; font-size: 13px; color: #92400E; font-weight: 600;">Note: ${priorSuppressed} identical occurrence(s) were suppressed during the previous 5-minute cooldown window.</div>`
+      : "";
+
+  const bodyHtml = `
+    <div style="margin: 0 0 18px 0; padding: 12px 16px; background-color: #FEF2F2; border-left: 4px solid #E11D48; border-radius: 6px;">
+      <div style="font-size: 11px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: #BE123C;">
+        ${escapeHtml(sourceLabel)} &bull; HTTP ${escapeHtml(String(params.statusCode))}
+      </div>
+      <div style="margin-top: 4px; font-size: 15px; font-weight: 700; color: #0F172A; word-break: break-word;">
+        ${escapeHtml(params.message)}
+      </div>
+    </div>
+
+    ${suppressedBannerHtml}
+
+    <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin: 0 0 20px 0; border: 1px solid #E2E8F0; border-radius: 8px; overflow: hidden; font-size: 13px;">
+      <tr style="background-color: #F8FAFC;">
+        <td style="padding: 10px 14px; font-weight: 700; color: #475569; width: 110px; border-bottom: 1px solid #E2E8F0;">URL</td>
+        <td style="padding: 10px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #0F172A; word-break: break-all; border-bottom: 1px solid #E2E8F0;">
+          <strong>${escapeHtml(params.method.toUpperCase())}</strong> ${escapeHtml(params.url)}
+        </td>
+      </tr>
+      <tr>
+        <td style="padding: 10px 14px; font-weight: 700; color: #475569; border-bottom: 1px solid #E2E8F0;">User</td>
+        <td style="padding: 10px 14px; color: #0F172A; word-break: break-word; border-bottom: 1px solid #E2E8F0;">
+          ${escapeHtml(userDisplay)}
+        </td>
+      </tr>
+      <tr style="background-color: #F8FAFC;">
+        <td style="padding: 10px 14px; font-weight: 700; color: #475569; border-bottom: 1px solid #E2E8F0;">Timestamp</td>
+        <td style="padding: 10px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #334155; border-bottom: 1px solid #E2E8F0;">
+          ${escapeHtml(timestampIso)}
+        </td>
+      </tr>
+      <tr>
+        <td style="padding: 10px 14px; font-weight: 700; color: #475569;">Log / Req ID</td>
+        <td style="padding: 10px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #334155;">
+          ${escapeHtml(params.errorId)}${params.requestId ? ` &bull; req:${escapeHtml(params.requestId)}` : ""}
+        </td>
+      </tr>
+    </table>
+
+    <div style="margin: 0 0 8px 0; font-size: 11px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: #475569;">
+      Sanitized Stack Trace
+    </div>
+    <pre style="margin: 0 0 24px 0; padding: 14px; background-color: #09090B; color: #F4F4F5; border-radius: 8px; border-left: 3px solid #E11D48; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; overflow-x: auto;">${escapeHtml(stackPreview)}</pre>
+
+    <div style="text-align: center; margin: 8px 0 4px 0;">
+      <a href="${escapeHtml(viewerUrl)}" style="display: inline-block; padding: 12px 26px; background-color: #0066FF; color: #FFFFFF; font-size: 14px; font-weight: 700; text-decoration: none; border-radius: 8px;">
+        Open Error Flight Recorder
+      </a>
+    </div>
+  `.trim();
+
+  const html = renderEmailLayout({
+    title: subject,
+    badge: "SERVER ERROR ALERT",
+    recipientEmail,
+    preheader: `${params.method.toUpperCase()} ${shortPath} — ${params.message.slice(0, 90)}`,
+    footerNote: `Automated PropertyStack operational alert sent to ${recipientEmail}. Identical errors are throttled for 5 minutes.`,
+    bodyHtml,
+  });
+
+  const plainText = [
+    `PropertyStack Server Error Alert (${sourceLabel} - HTTP ${params.statusCode})`,
+    `Timestamp: ${timestampIso}`,
+    `Log ID: ${params.errorId}`,
+    `URL: ${params.method.toUpperCase()} ${params.url}`,
+    `User: ${userDisplay}`,
+    ...(priorSuppressed > 0
+      ? [`Suppressed duplicates (last 5m): ${priorSuppressed}`]
+      : []),
+    ``,
+    `Error Message:`,
+    params.message,
+    ``,
+    `Stack Trace:`,
+    stackPreview,
+    ``,
+    `View in Admin Flight Recorder: ${viewerUrl}`,
+  ].join("\n");
+
+  await sendEmail(recipientEmail, subject, plainText, html, undefined, {
+    category: "security_alert",
+  });
+
+  return true;
 }
