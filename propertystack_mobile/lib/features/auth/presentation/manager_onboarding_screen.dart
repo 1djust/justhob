@@ -74,9 +74,13 @@ class _ManagerOnboardingScreenState
   Widget build(BuildContext context) {
     final user = ref.watch(authStateProvider).valueOrNull;
     final theme = Theme.of(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final cobalt = AppTheme.cobalt(context);
+    final hairline = AppTheme.hairlineBorder(context);
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
+      backgroundColor: AppTheme.scaffoldColor(context),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -85,19 +89,19 @@ class _ManagerOnboardingScreenState
             Image.asset(
               'assets/images/app_logo.png',
               height: 28,
-              errorBuilder: (_, __, ___) => const Icon(
+              errorBuilder: (_, __, ___) => Icon(
                 Icons.apartment_rounded,
-                color: AppTheme.primaryColor,
+                color: cobalt,
                 size: 28,
               ),
             ),
             const SizedBox(width: 8),
-            const Text(
+            Text(
               'PropertyStack',
               style: TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 18,
-                color: AppTheme.textPrimary,
+                color: inkPrimary,
               ),
             ),
           ],
@@ -108,7 +112,7 @@ class _ManagerOnboardingScreenState
             icon: const Icon(Icons.logout_rounded, size: 18),
             label: const Text('Sign Out'),
             style: TextButton.styleFrom(
-              foregroundColor: AppTheme.textSecondary,
+              foregroundColor: inkSecondary,
             ),
           ),
           const SizedBox(width: 8),
@@ -127,16 +131,16 @@ class _ManagerOnboardingScreenState
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                    color: AppTheme.softTint(context, AppTheme.brandCobalt),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.verified_user_rounded,
                         size: 16,
-                        color: AppTheme.primaryColor,
+                        color: cobalt,
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -144,7 +148,7 @@ class _ManagerOnboardingScreenState
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.primaryColor,
+                          color: cobalt,
                           letterSpacing: 0.5,
                         ),
                       ),
@@ -157,7 +161,7 @@ class _ManagerOnboardingScreenState
                   'Set Up Your Portfolio',
                   style: theme.textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
+                    color: inkPrimary,
                     letterSpacing: -0.5,
                   ),
                 ),
@@ -165,7 +169,7 @@ class _ManagerOnboardingScreenState
                 Text(
                   'Welcome, ${user?.name ?? user?.email ?? "Manager"}! Create your workspace portfolio to start adding properties, inviting tenants, and managing leases.',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppTheme.textSecondary,
+                    color: inkSecondary,
                     height: 1.5,
                   ),
                 ),
@@ -175,20 +179,25 @@ class _ManagerOnboardingScreenState
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: Colors.red.shade50,
+                      color: AppTheme.statusBg(context, AppTheme.dangerColor),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.red.shade200),
+                      border: Border.all(
+                        color: AppTheme.statusBorder(context, AppTheme.dangerColor),
+                      ),
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.error_outline,
-                            color: Colors.red.shade700, size: 20),
+                        Icon(
+                          Icons.error_outline,
+                          color: AppTheme.dangerInk(context),
+                          size: 20,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             _errorMessage!,
                             style: TextStyle(
-                              color: Colors.red.shade900,
+                              color: AppTheme.dangerInk(context),
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
                             ),
@@ -204,16 +213,10 @@ class _ManagerOnboardingScreenState
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppTheme.surfaceColor(context),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppTheme.borderColor),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+                    border: Border.all(color: hairline),
+                    boxShadow: AppTheme.cardShadow(context),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,23 +226,23 @@ class _ManagerOnboardingScreenState
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                              color: AppTheme.softTint(context, AppTheme.brandCobalt),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.business_rounded,
-                              color: AppTheme.primaryColor,
+                              color: cobalt,
                               size: 22,
                             ),
                           ),
                           const SizedBox(width: 12),
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               'Company / Portfolio Details',
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
-                                color: AppTheme.textPrimary,
+                                color: inkPrimary,
                               ),
                             ),
                           ),
@@ -252,7 +255,7 @@ class _ManagerOnboardingScreenState
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
-                          color: AppTheme.textPrimary,
+                          color: inkPrimary,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -272,12 +275,12 @@ class _ManagerOnboardingScreenState
                       ),
                       const SizedBox(height: 16),
 
-                      const Text(
+                      Text(
                         'Current House Address *',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
-                          color: AppTheme.textPrimary,
+                          color: inkPrimary,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -297,12 +300,12 @@ class _ManagerOnboardingScreenState
                       ),
                       const SizedBox(height: 16),
 
-                      const Text(
+                      Text(
                         'Occupation *',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
-                          color: AppTheme.textPrimary,
+                          color: inkPrimary,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -327,7 +330,7 @@ class _ManagerOnboardingScreenState
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
-                          color: AppTheme.textPrimary,
+                          color: inkPrimary,
                         ),
                       ),
                       const SizedBox(height: 6),

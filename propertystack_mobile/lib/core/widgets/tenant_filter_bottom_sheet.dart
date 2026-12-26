@@ -69,9 +69,9 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceColor(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: EdgeInsets.only(
         top: 20,
@@ -79,28 +79,29 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
         right: 20,
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           // Header: "Filters" + Close button (X)
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Filters',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.brandNavy,
+                  color: AppTheme.inkPrimary(context),
                   letterSpacing: -0.4,
                 ),
               ),
               GestureDetector(
                 onTap: () => Navigator.of(context).pop(),
-                child: const Icon(
+                child: Icon(
                   Icons.close_rounded,
-                  color: Color(0xFF64748B),
+                  color: AppTheme.inkSecondary(context),
                   size: 22,
                 ),
               ),
@@ -109,12 +110,12 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
           const SizedBox(height: 20),
 
           // 1. TYPE SECTION
-          const Text(
+          Text(
             'TYPE',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF64748B),
+              color: AppTheme.inkSecondary(context),
               letterSpacing: 0.8,
             ),
           ),
@@ -123,9 +124,9 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
           // Custom Select Dropdown for TYPE
           Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppTheme.elevatedSurfaceColor(context),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppTheme.hairlineBorder(context)),
             ),
             child: Column(
               children: [
@@ -144,17 +145,17 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                       children: [
                         Text(
                           _selectedType,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: AppTheme.brandNavy,
+                            color: AppTheme.inkPrimary(context),
                           ),
                         ),
                         Icon(
                           _isTypeExpanded
                               ? Icons.keyboard_arrow_up_rounded
                               : Icons.keyboard_arrow_down_rounded,
-                          color: const Color(0xFF64748B),
+                          color: AppTheme.inkSecondary(context),
                           size: 20,
                         ),
                       ],
@@ -165,9 +166,9 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                 // Expanded Dropdown List
                 if (_isTypeExpanded)
                   Container(
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       border: Border(
-                        top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
+                        top: BorderSide(color: AppTheme.hairlineBorder(context), width: 1),
                       ),
                     ),
                     child: Column(
@@ -182,9 +183,11 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                             decoration: BoxDecoration(
-                              color: isSelected ? const Color(0xFFEFF6FF) : Colors.transparent,
-                              border: const Border(
-                                bottom: BorderSide(color: Color(0xFFF1F5F9), width: 0.5),
+                              color: isSelected
+                                  ? AppTheme.statusBg(context, AppTheme.brandCobalt)
+                                  : Colors.transparent,
+                              border: Border(
+                                bottom: BorderSide(color: AppTheme.hairlineBorder(context), width: 0.5),
                               ),
                             ),
                             child: Row(
@@ -195,13 +198,13 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                    color: isSelected ? AppTheme.brandCobalt : const Color(0xFF334155),
+                                    color: isSelected ? AppTheme.cobalt(context) : AppTheme.inkPrimary(context),
                                   ),
                                 ),
                                 if (isSelected)
-                                  const Icon(
+                                  Icon(
                                     Icons.check_rounded,
-                                    color: AppTheme.brandCobalt,
+                                    color: AppTheme.cobalt(context),
                                     size: 18,
                                   ),
                               ],
@@ -217,16 +220,16 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
           const SizedBox(height: 20),
 
           // Divider line
-          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          Divider(height: 1, color: AppTheme.hairlineBorder(context)),
           const SizedBox(height: 20),
 
           // 2. LOCATION SECTION
-          const Text(
+          Text(
             'LOCATION',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF64748B),
+              color: AppTheme.inkSecondary(context),
               letterSpacing: 0.8,
             ),
           ),
@@ -235,9 +238,9 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
           // Custom Select Dropdown for LOCATION
           Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppTheme.elevatedSurfaceColor(context),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppTheme.hairlineBorder(context)),
             ),
             child: Column(
               children: [
@@ -256,17 +259,17 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                       children: [
                         Text(
                           _selectedLocation,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: AppTheme.brandNavy,
+                            color: AppTheme.inkPrimary(context),
                           ),
                         ),
                         Icon(
                           _isLocationExpanded
                               ? Icons.keyboard_arrow_up_rounded
                               : Icons.keyboard_arrow_down_rounded,
-                          color: const Color(0xFF64748B),
+                          color: AppTheme.inkSecondary(context),
                           size: 20,
                         ),
                       ],
@@ -277,9 +280,9 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                 // Expanded Dropdown List
                 if (_isLocationExpanded)
                   Container(
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       border: Border(
-                        top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
+                        top: BorderSide(color: AppTheme.hairlineBorder(context), width: 1),
                       ),
                     ),
                     child: Column(
@@ -294,9 +297,11 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                             decoration: BoxDecoration(
-                              color: isSelected ? const Color(0xFFEFF6FF) : Colors.transparent,
-                              border: const Border(
-                                bottom: BorderSide(color: Color(0xFFF1F5F9), width: 0.5),
+                              color: isSelected
+                                  ? AppTheme.statusBg(context, AppTheme.brandCobalt)
+                                  : Colors.transparent,
+                              border: Border(
+                                bottom: BorderSide(color: AppTheme.hairlineBorder(context), width: 0.5),
                               ),
                             ),
                             child: Row(
@@ -308,16 +313,16 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                                     style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                      color: isSelected ? AppTheme.brandCobalt : const Color(0xFF334155),
+                                      color: isSelected ? AppTheme.cobalt(context) : AppTheme.inkPrimary(context),
                                     ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                                 if (isSelected)
-                                  const Icon(
+                                  Icon(
                                     Icons.check_rounded,
-                                    color: AppTheme.brandCobalt,
+                                    color: AppTheme.cobalt(context),
                                     size: 18,
                                   ),
                               ],
@@ -373,18 +378,19 @@ class _TenantFilterBottomSheetState extends State<TenantFilterBottomSheet> {
                   _selectedLocation = 'All';
                 });
               },
-              child: const Text(
+              child: Text(
                 'Reset Filters',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF64748B),
+                  color: AppTheme.inkSecondary(context),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 8),
         ],
+      ),
       ),
     );
   }

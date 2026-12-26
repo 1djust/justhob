@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/services/quick_unlock_service.dart';
+import '../../../core/theme/app_theme.dart';
 import '../domain/user.dart';
 import 'auth_notifier.dart';
 import 'widgets/pin_setup_sheet.dart';
@@ -90,7 +91,6 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Password updated successfully!'),
-          backgroundColor: Colors.black,
         ),
       );
 
@@ -154,16 +154,20 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authStateProvider).valueOrNull;
     final requiresCurrentPassword = !(user?.mustChangePassword ?? false);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final fieldFill = AppTheme.elevatedSurfaceColor(context);
+    final ctaColor = AppTheme.navyOrCobalt(context);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.scaffoldColor(context),
       appBar: AppBar(
         title: const Text('Security Setup', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         centerTitle: true,
         actions: [
           TextButton(
             onPressed: () => ref.read(authStateProvider.notifier).logout(),
-            child: const Text('Logout', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+            child: Text('Logout', style: TextStyle(color: inkPrimary, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -177,17 +181,17 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.lock_reset, size: 48, color: Colors.black),
+                    Icon(Icons.lock_reset, size: 48, color: inkPrimary),
               const SizedBox(height: 24),
-              const Text(
+              Text(
                 'Change Password',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -0.5),
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -0.5, color: inkPrimary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'For security, you must create a new password before accessing your dashboard.',
-                style: TextStyle(color: Colors.black54),
+                style: TextStyle(color: inkSecondary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),
@@ -197,18 +201,20 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                   padding: const EdgeInsets.all(12),
                   margin: const EdgeInsets.only(bottom: 24),
                   decoration: BoxDecoration(
-                    color: Colors.red.shade50,
+                    color: AppTheme.statusBg(context, AppTheme.dangerColor),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.red.shade200),
+                    border: Border.all(
+                      color: AppTheme.statusBorder(context, AppTheme.dangerColor),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.error_outline, color: Colors.red.shade700, size: 20),
+                      Icon(Icons.error_outline, color: AppTheme.dangerInk(context), size: 20),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           _error!,
-                          style: TextStyle(color: Colors.red.shade700, fontSize: 13, fontWeight: FontWeight.bold),
+                          style: TextStyle(color: AppTheme.dangerInk(context), fontSize: 13, fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],
@@ -227,7 +233,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                       borderSide: BorderSide.none,
                     ),
                     filled: true,
-                    fillColor: Colors.grey.shade100,
+                    fillColor: fieldFill,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -244,7 +250,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                     borderSide: BorderSide.none,
                   ),
                   filled: true,
-                  fillColor: Colors.grey.shade100,
+                  fillColor: fieldFill,
                 ),
               ),
               const SizedBox(height: 16),
@@ -259,14 +265,14 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                     borderSide: BorderSide.none,
                   ),
                   filled: true,
-                  fillColor: Colors.grey.shade100,
+                  fillColor: fieldFill,
                 ),
               ),
               const Spacer(),
               ElevatedButton(
                 onPressed: _isLoading ? null : _submit,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.black,
+                  backgroundColor: ctaColor,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(100)),

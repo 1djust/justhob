@@ -668,15 +668,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
     final isUnverified = _errorMessage!.toLowerCase().contains('verify') ||
         _errorMessage!.toLowerCase().contains('confirmation') ||
         _errorMessage!.toLowerCase().contains('otp');
+    final accentBase = isUnverified ? AppTheme.warningColor : AppTheme.dangerColor;
+    final accentInk = isUnverified
+        ? AppTheme.warningInk(context)
+        : AppTheme.dangerInk(context);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 24),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: isUnverified ? const Color(0xFFFFFBEB) : Colors.red.shade50,
+        color: AppTheme.statusBg(context, accentBase),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isUnverified ? const Color(0xFFFDE68A) : Colors.red.shade200,
+          color: AppTheme.statusBorder(context, accentBase),
         ),
       ),
       child: Column(
@@ -688,9 +692,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                 isUnverified
                     ? Icons.mark_email_unread_outlined
                     : Icons.error_outline_rounded,
-                color: isUnverified
-                    ? const Color(0xFFB45309)
-                    : Colors.red.shade700,
+                color: accentInk,
                 size: 20,
               ),
               const SizedBox(width: 12),
@@ -698,9 +700,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                 child: Text(
                   _errorMessage!,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: isUnverified
-                        ? const Color(0xFF92400E)
-                        : Colors.red.shade900,
+                    color: AppTheme.inkPrimary(context),
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -721,7 +721,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                   );
                 },
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFFB45309),
+                  foregroundColor: accentInk,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   visualDensity: VisualDensity.compact,
                 ),
@@ -763,8 +763,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
       );
     }
 
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final surface = AppTheme.surfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final cobalt = AppTheme.cobalt(context);
+    final ctaColor = AppTheme.navyOrCobalt(context);
+
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
+      backgroundColor: AppTheme.scaffoldColor(context),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 40.0),
@@ -798,7 +805,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                     'Welcome Back',
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.textPrimary,
+                      color: inkPrimary,
                       letterSpacing: -0.5,
                       fontSize: 28,
                     ),
@@ -808,7 +815,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                   Text(
                     'Sign in to your PropertyStack account',
                     style: theme.textTheme.bodyLarge?.copyWith(
-                      color: AppTheme.textSecondary,
+                      color: inkSecondary,
                       fontSize: 15,
                     ),
                     textAlign: TextAlign.center,
@@ -822,23 +829,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                         vertical: 14,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF0FDF4),
+                        color: AppTheme.statusBg(context, AppTheme.successColor),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFF86EFAC)),
+                        border: Border.all(
+                          color: AppTheme.statusBorder(
+                            context,
+                            AppTheme.successColor,
+                          ),
+                        ),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
                           Icon(
                             Icons.check_circle_outline_rounded,
-                            color: Color(0xFF15803D),
+                            color: AppTheme.successInk(context),
                             size: 22,
                           ),
-                          SizedBox(width: 12),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               'Workspace setup complete! Enter your password below to sign in.',
                               style: TextStyle(
-                                color: Color(0xFF166534),
+                                color: AppTheme.successInk(context),
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w600,
                                 height: 1.35,
@@ -854,25 +866,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                     controller: _emailController,
                     enabled: !isLoading,
                     onChanged: _onInputChanged,
-                    style: const TextStyle(color: AppTheme.textPrimary, fontSize: 15),
+                    style: TextStyle(color: inkPrimary, fontSize: 15),
                     decoration: InputDecoration(
                       hintText: 'Email Address',
-                      hintStyle: const TextStyle(color: AppTheme.textSecondary, fontSize: 15),
-                      prefixIcon: const Icon(Icons.mail_outline_rounded, color: AppTheme.textSecondary, size: 22),
+                      hintStyle: TextStyle(color: inkSecondary, fontSize: 15),
+                      prefixIcon: Icon(Icons.mail_outline_rounded, color: inkSecondary, size: 22),
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: surface,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: AppTheme.borderColor),
+                        borderSide: BorderSide(color: hairline),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: AppTheme.borderColor),
+                        borderSide: BorderSide(color: hairline),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: AppTheme.textPrimary, width: 1.5),
+                        borderSide: BorderSide(color: cobalt, width: 1.5),
                       ),
                     ),
                     keyboardType: TextInputType.emailAddress,
@@ -885,17 +897,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                     controller: _passwordController,
                     enabled: !isLoading,
                     onChanged: _onInputChanged,
-                    style: const TextStyle(color: AppTheme.textPrimary, fontSize: 15),
+                    style: TextStyle(color: inkPrimary, fontSize: 15),
                     decoration: InputDecoration(
                       hintText: 'Password',
-                      hintStyle: const TextStyle(color: AppTheme.textSecondary, fontSize: 15),
-                      prefixIcon: const Icon(Icons.lock_outline_rounded, color: AppTheme.textSecondary, size: 22),
+                      hintStyle: TextStyle(color: inkSecondary, fontSize: 15),
+                      prefixIcon: Icon(Icons.lock_outline_rounded, color: inkSecondary, size: 22),
                       suffixIcon: IconButton(
                         icon: Icon(
                           _obscurePassword
                               ? Icons.visibility_off_outlined
                               : Icons.visibility_outlined,
-                          color: AppTheme.textSecondary,
+                          color: inkSecondary,
                           size: 22,
                         ),
                         onPressed: isLoading
@@ -907,19 +919,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                               },
                       ),
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: surface,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: AppTheme.borderColor),
+                        borderSide: BorderSide(color: hairline),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: AppTheme.borderColor),
+                        borderSide: BorderSide(color: hairline),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: AppTheme.textPrimary, width: 1.5),
+                        borderSide: BorderSide(color: cobalt, width: 1.5),
                       ),
                     ),
                     obscureText: _obscurePassword,
@@ -932,7 +944,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                     child: TextButton(
                       onPressed: () => _showForgotPasswordDialog(context),
                       style: TextButton.styleFrom(
-                        foregroundColor: AppTheme.textPrimary,
+                        foregroundColor: inkPrimary,
                         minimumSize: const Size(88, 48),
                         tapTargetSize: MaterialTapTargetSize.padded,
                         textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -947,9 +959,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                     child: ElevatedButton(
                       onPressed: isLoading ? null : _handleLogin,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.textPrimary,
+                        backgroundColor: ctaColor,
                         foregroundColor: Colors.white,
-                        disabledBackgroundColor: AppTheme.textPrimary.withAlpha(150),
+                        disabledBackgroundColor: ctaColor.withValues(alpha: 0.6),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -977,10 +989,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                         crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 4,
                         children: [
-                          const Text(
+                          Text(
                             'Are you a Property Manager?',
                             style: TextStyle(
-                              color: AppTheme.textSecondary,
+                              color: inkSecondary,
                               fontSize: 14,
                             ),
                           ),
@@ -993,13 +1005,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                                       LegalUrls.registerFromMobile,
                                       launcher: widget.webLauncher,
                                     ),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
                                   horizontal: 6.0, vertical: 8.0),
                               child: Text(
                                 'Create Account',
                                 style: TextStyle(
-                                  color: AppTheme.primaryColor,
+                                  color: cobalt,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -1014,10 +1026,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                         crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 4,
                         children: [
-                          const Text(
+                          Text(
                             'Tenant or Landlord?',
                             style: TextStyle(
-                              color: AppTheme.textSecondary,
+                              color: inkSecondary,
                               fontSize: 13,
                             ),
                           ),
@@ -1033,13 +1045,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                                 ),
                               );
                             },
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
                                   horizontal: 6.0, vertical: 8.0),
                               child: Text(
                                 'Request invite from manager',
                                 style: TextStyle(
-                                  color: AppTheme.textPrimary,
+                                  color: inkPrimary,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -1062,7 +1074,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
                           child: Icon(
                             Icons.fingerprint,
                             size: 44,
-                            color: AppTheme.textSecondary,
+                            color: inkSecondary,
                           ),
                         ),
                       ),

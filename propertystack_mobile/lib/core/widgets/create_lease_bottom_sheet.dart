@@ -486,9 +486,9 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
         right: 24,
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceColor(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: SingleChildScrollView(
         child: Form(
@@ -500,12 +500,18 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Assign Lease to ${widget.tenantName}',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  Expanded(
+                    child: Text(
+                      'Assign Lease to ${widget.tenantName}',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.inkPrimary(context),
+                      ),
+                    ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close),
+                    icon: Icon(Icons.close, color: AppTheme.inkSecondary(context)),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -516,7 +522,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
               if (canRequestLegalDraft) ...[
                 Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
+                    color: AppTheme.elevatedSurfaceColor(context),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   padding: const EdgeInsets.all(4),
@@ -528,10 +534,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 9),
                             decoration: BoxDecoration(
-                              color: effectiveMode == 0 ? Colors.white : Colors.transparent,
+                              color: effectiveMode == 0
+                                  ? AppTheme.surfaceColor(context)
+                                  : Colors.transparent,
                               borderRadius: BorderRadius.circular(9),
                               boxShadow: effectiveMode == 0
-                                  ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 2))]
+                                  ? AppTheme.cardShadow(context)
                                   : null,
                             ),
                             alignment: Alignment.center,
@@ -540,7 +548,9 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: effectiveMode == 0 ? FontWeight.w700 : FontWeight.w500,
-                                color: effectiveMode == 0 ? AppTheme.brandNavy : const Color(0xFF64748B),
+                                color: effectiveMode == 0
+                                    ? AppTheme.inkPrimary(context)
+                                    : AppTheme.inkSecondary(context),
                               ),
                             ),
                           ),
@@ -552,10 +562,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 9),
                             decoration: BoxDecoration(
-                              color: effectiveMode == 1 ? Colors.white : Colors.transparent,
+                              color: effectiveMode == 1
+                                  ? AppTheme.surfaceColor(context)
+                                  : Colors.transparent,
                               borderRadius: BorderRadius.circular(9),
                               boxShadow: effectiveMode == 1
-                                  ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 2))]
+                                  ? AppTheme.cardShadow(context)
                                   : null,
                             ),
                             alignment: Alignment.center,
@@ -564,7 +576,9 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: effectiveMode == 1 ? FontWeight.w700 : FontWeight.w500,
-                                color: effectiveMode == 1 ? AppTheme.brandCobalt : const Color(0xFF64748B),
+                                color: effectiveMode == 1
+                                    ? AppTheme.cobalt(context)
+                                    : AppTheme.inkSecondary(context),
                               ),
                             ),
                           ),
@@ -581,7 +595,8 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                 const CircularProgressIndicator()
               else
                 DropdownButtonFormField<String>(
-                  value: _selectedPropertyId,
+                  initialValue: _selectedPropertyId,
+                  dropdownColor: AppTheme.surfaceColor(context),
                   decoration: const InputDecoration(
                     labelText: 'Select Property *',
                     border: OutlineInputBorder(),
@@ -600,7 +615,8 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
               // Unit Selector (Optional)
               if (_units.isNotEmpty) ...[
                 DropdownButtonFormField<String>(
-                  value: _selectedUnitId,
+                  initialValue: _selectedUnitId,
+                  dropdownColor: AppTheme.surfaceColor(context),
                   decoration: const InputDecoration(
                     labelText: 'Select Unit (Optional)',
                     border: OutlineInputBorder(),
@@ -692,44 +708,49 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppTheme.elevatedSurfaceColor(context),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: AppTheme.hairlineBorder(context)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
-                          Icon(Icons.description_outlined, size: 18, color: AppTheme.brandCobalt),
-                          SizedBox(width: 8),
+                          Icon(Icons.description_outlined, size: 18, color: AppTheme.cobalt(context)),
+                          const SizedBox(width: 8),
                           Text(
                             'Tenancy Agreement Terms',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.brandNavy,
+                              color: AppTheme.inkPrimary(context),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 6),
-                      const Text(
+                      Text(
                         'Terms below will be sent to the tenant to review, upload their passport photo, and digitally sign.',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        style: TextStyle(fontSize: 12, color: AppTheme.inkSecondary(context)),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
                         controller: _agreementTextController,
                         maxLines: 4,
-                        style: const TextStyle(fontSize: 13, height: 1.4),
+                        style: TextStyle(fontSize: 13, height: 1.4, color: AppTheme.inkPrimary(context)),
                         decoration: InputDecoration(
                           hintText: 'Enter agreement terms or clauses...',
-                          fillColor: Colors.white,
+                          hintStyle: TextStyle(color: AppTheme.inkSecondary(context)),
+                          fillColor: AppTheme.surfaceColor(context),
                           filled: true,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                            borderSide: BorderSide(color: AppTheme.hairlineBorder(context)),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: BorderSide(color: AppTheme.hairlineBorder(context)),
                           ),
                         ),
                       ),
@@ -740,23 +761,23 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDF4),
+                            color: AppTheme.statusBg(context, AppTheme.successColor),
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFBBF7D0)),
+                            border: Border.all(color: AppTheme.statusBorder(context, AppTheme.successColor)),
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 18),
+                              Icon(Icons.check_circle_rounded, color: AppTheme.successInk(context), size: 18),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   _attachedDocFileName ?? 'Agreement Document Attached',
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.successInk(context)),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.close_rounded, size: 16, color: Color(0xFFEF4444)),
+                                icon: Icon(Icons.close_rounded, size: 16, color: AppTheme.dangerInk(context)),
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(),
                                 onPressed: () {
@@ -774,18 +795,18 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEFF6FF),
+                            color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFBFDBFE)),
+                            border: Border.all(color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
                           ),
-                          child: const Row(
+                          child: Row(
                             children: [
-                              Icon(Icons.info_outline_rounded, color: AppTheme.brandCobalt, size: 16),
-                              SizedBox(width: 8),
+                              Icon(Icons.info_outline_rounded, color: AppTheme.cobalt(context), size: 16),
+                              const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   'Master Property Agreement attached automatically from building template.',
-                                  style: TextStyle(fontSize: 11, color: Color(0xFF1E40AF), fontWeight: FontWeight.w500),
+                                  style: TextStyle(fontSize: 11, color: AppTheme.infoInk(context), fontWeight: FontWeight.w500),
                                 ),
                               ),
                             ],
@@ -806,8 +827,8 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                               ),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: AppTheme.brandCobalt,
-                                side: const BorderSide(color: Color(0xFFBFDBFE)),
+                                foregroundColor: AppTheme.cobalt(context),
+                                side: BorderSide(color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                 padding: const EdgeInsets.symmetric(vertical: 10),
                               ),
@@ -820,8 +841,8 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                               icon: const Icon(Icons.camera_alt_outlined, size: 16),
                               label: const Text('Take Photo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFF475569),
-                                side: const BorderSide(color: Color(0xFFCBD5E1)),
+                                foregroundColor: AppTheme.inkPrimary(context),
+                                side: BorderSide(color: AppTheme.hairlineBorder(context)),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                 padding: const EdgeInsets.symmetric(vertical: 10),
                               ),
@@ -837,9 +858,9 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppTheme.elevatedSurfaceColor(context),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                    border: Border.all(color: AppTheme.hairlineBorder(context)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -849,23 +870,23 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                           Container(
                             padding: const EdgeInsets.all(6),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
+                              color: AppTheme.softTint(context, AppTheme.brandCobalt),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Icon(Icons.gavel_rounded, size: 18, color: AppTheme.brandCobalt),
+                            child: Icon(Icons.gavel_rounded, size: 18, color: AppTheme.cobalt(context)),
                           ),
                           const SizedBox(width: 10),
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   'Legal Drafting Service',
-                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.inkPrimary(context)),
                                 ),
                                 Text(
                                   'PropertyStack legal department will prepare an official tenancy contract.',
-                                  style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                  style: TextStyle(fontSize: 11, color: AppTheme.inkSecondary(context)),
                                 ),
                               ],
                             ),
@@ -881,20 +902,20 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                           return Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
+                              color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: const Color(0xFFBFDBFE)),
+                              border: Border.all(color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
                             ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
+                                Text(
                                   'Legal Fee (10%):',
-                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF1E40AF)),
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.infoInk(context)),
                                 ),
                                 Text(
                                   '₦${NumberFormat('#,##0.##').format(fee)}',
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF1E40AF)),
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.infoInk(context)),
                                 ),
                               ],
                             ),
@@ -906,12 +927,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       // Landlord Name
                       TextFormField(
                         controller: _landlordNameController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Landlord Name *',
                           hintText: 'e.g. Chief John Doe',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppTheme.surfaceColor(context),
                         ),
                         validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
                             ? 'Landlord name is required'
@@ -922,12 +943,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       // Landlord Address
                       TextFormField(
                         controller: _landlordAddressController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Landlord Address *',
                           hintText: 'e.g. 12 Marina Boulevard, Lagos',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppTheme.surfaceColor(context),
                         ),
                         validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
                             ? 'Landlord address is required'
@@ -938,12 +959,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       // Landlord Occupation
                       TextFormField(
                         controller: _landlordOccupationController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Landlord Occupation *',
                           hintText: 'e.g. Business Owner, Civil Engineer',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppTheme.surfaceColor(context),
                         ),
                         validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
                             ? 'Landlord occupation is required'
@@ -954,12 +975,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       // Tenant Current Address
                       TextFormField(
                         controller: _tenantAddressController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Tenant Current Address *',
                           hintText: 'e.g. Current residence or office',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppTheme.surfaceColor(context),
                         ),
                         validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
                             ? 'Tenant address is required'
@@ -972,13 +993,13 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                         controller: _peculiarClausesController,
                         maxLines: 3,
                         maxLength: 3000,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Peculiar Clauses (Optional)',
                           hintText:
                               'e.g. No pets, generator curfew, service charge or maintenance terms...',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppTheme.surfaceColor(context),
                           alignLabelWithHint: true,
                         ),
                       ),
@@ -988,19 +1009,19 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
+                          color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                          border: Border.all(color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
                         ),
-                        child: const Row(
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.verified_user_outlined, color: AppTheme.brandCobalt, size: 18),
-                            SizedBox(width: 8),
+                            Icon(Icons.verified_user_outlined, color: AppTheme.cobalt(context), size: 18),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 'You are automatically listed as the Landlord\'s Witness on this agreement. Please provide your current house address and upload your signature.',
-                                style: TextStyle(fontSize: 12, color: Color(0xFF1E3A8A), height: 1.35),
+                                style: TextStyle(fontSize: 12, color: AppTheme.inkPrimary(context), height: 1.35),
                               ),
                             ),
                           ],
@@ -1011,12 +1032,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       // Manager / Witness Full Name
                       TextFormField(
                         controller: _managerSignatureController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Manager / Witness Full Name *',
                           hintText: 'Type your full legal name',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppTheme.surfaceColor(context),
                         ),
                         validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
                             ? 'Witness full name is required'
@@ -1027,12 +1048,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       // Manager / Witness Current House Address
                       TextFormField(
                         controller: _managerAddressController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Your Current House Address *',
                           hintText: 'e.g. 15 Admiralty Way, Lekki, Lagos',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppTheme.surfaceColor(context),
                         ),
                         validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
                             ? 'Current house address is required'
@@ -1043,12 +1064,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       // Manager / Witness Occupation
                       TextFormField(
                         controller: _managerOccupationController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Your Occupation (Witness) *',
                           hintText: 'e.g. Property Manager, Estate Surveyor',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppTheme.surfaceColor(context),
                         ),
                         validator: (v) => effectiveMode == 1 && (v == null || v.trim().isEmpty)
                             ? 'Witness occupation is required'
@@ -1085,9 +1106,9 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                           return Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
+                              color: AppTheme.surfaceColor(context),
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFCBD5E1)),
+                              border: Border.all(color: AppTheme.hairlineBorder(context)),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1097,34 +1118,34 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                     Container(
                                       padding: const EdgeInsets.all(6),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFEFF6FF),
+                                        color: AppTheme.softTint(context, AppTheme.brandCobalt),
                                         borderRadius: BorderRadius.circular(8),
                                       ),
-                                      child: const Icon(Icons.account_balance_outlined, size: 16, color: AppTheme.brandCobalt),
+                                      child: Icon(Icons.account_balance_outlined, size: 16, color: AppTheme.cobalt(context)),
                                     ),
                                     const SizedBox(width: 8),
-                                    const Expanded(
+                                    Expanded(
                                       child: Text(
                                         'Payment Instructions',
-                                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
+                                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(context)),
                                       ),
                                     ),
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFEFF6FF),
+                                        color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                                         borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                                        border: Border.all(color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
                                       ),
                                       child: Text(
                                         '₦${NumberFormat('#,##0.##').format(fee)}',
-                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF1E40AF)),
+                                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.infoInk(context)),
                                       ),
                                     ),
                                   ],
                                 ),
                                 const SizedBox(height: 12),
-                                const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                                Divider(height: 1, color: AppTheme.hairlineBorder(context)),
                                 const SizedBox(height: 10),
 
                                 // Bank Name & Account Name
@@ -1134,14 +1155,14 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          const Text(
+                                          Text(
                                             'BANK NAME',
-                                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
+                                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTheme.inkSecondary(context), letterSpacing: 0.5),
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
                                             bankName,
-                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(context)),
                                           ),
                                         ],
                                       ),
@@ -1150,14 +1171,14 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          const Text(
+                                          Text(
                                             'ACCOUNT NAME',
-                                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
+                                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTheme.inkSecondary(context), letterSpacing: 0.5),
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
                                             accountName,
-                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(context)),
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ],
@@ -1171,26 +1192,26 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                   decoration: BoxDecoration(
-                                    color: Colors.white,
+                                    color: AppTheme.elevatedSurfaceColor(context),
                                     borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                                    border: Border.all(color: AppTheme.hairlineBorder(context)),
                                   ),
                                   child: Row(
                                     children: [
                                       Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          const Text(
+                                          Text(
                                             'ACCOUNT NUMBER',
-                                            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8), letterSpacing: 0.5),
+                                            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppTheme.inkSecondary(context), letterSpacing: 0.5),
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
                                             accountNumber,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 15,
                                               fontWeight: FontWeight.w800,
-                                              color: AppTheme.brandNavy,
+                                              color: AppTheme.inkPrimary(context),
                                               letterSpacing: 1.0,
                                             ),
                                           ),
@@ -1215,18 +1236,18 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                           child: Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                             decoration: BoxDecoration(
-                                              color: const Color(0xFFEFF6FF),
+                                              color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                                               borderRadius: BorderRadius.circular(6),
-                                              border: Border.all(color: const Color(0xFFBFDBFE)),
+                                              border: Border.all(color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
                                             ),
                                             child: Row(
                                               mainAxisSize: MainAxisSize.min,
-                                              children: const [
-                                                Icon(Icons.copy_rounded, size: 13, color: AppTheme.brandCobalt),
-                                                SizedBox(width: 4),
+                                              children: [
+                                                Icon(Icons.copy_rounded, size: 13, color: AppTheme.cobalt(context)),
+                                                const SizedBox(width: 4),
                                                 Text(
                                                   'Copy',
-                                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.brandCobalt),
+                                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.cobalt(context)),
                                                 ),
                                               ],
                                             ),
@@ -1239,13 +1260,13 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                                 const SizedBox(height: 8),
                                 Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: const [
-                                    Icon(Icons.info_outline_rounded, size: 13, color: Color(0xFF64748B)),
-                                    SizedBox(width: 5),
+                                  children: [
+                                    Icon(Icons.info_outline_rounded, size: 13, color: AppTheme.inkSecondary(context)),
+                                    const SizedBox(width: 5),
                                     Expanded(
                                       child: Text(
                                         'Make the transfer above, then upload your payment screenshot/receipt below.',
-                                        style: TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.25),
+                                        style: TextStyle(fontSize: 11, color: AppTheme.inkSecondary(context), height: 1.25),
                                       ),
                                     ),
                                   ],
@@ -1260,12 +1281,12 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                       // Transfer Reference (Optional)
                       TextFormField(
                         controller: _paymentReferenceController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Transfer Reference / Session ID (Optional)',
                           hintText: 'e.g. NIP/20261120/0048291',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppTheme.surfaceColor(context),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -1295,20 +1316,20 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: AppTheme.statusBg(context, AppTheme.dangerColor),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFECACA)),
+                    border: Border.all(color: AppTheme.statusBorder(context, AppTheme.dangerColor)),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.error_outline, color: Color(0xFFDC2626), size: 18),
+                      Icon(Icons.error_outline, color: AppTheme.dangerInk(context), size: 18),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           _submitError!,
-                          style: const TextStyle(
-                            color: Color(0xFFB91C1C),
+                          style: TextStyle(
+                            color: AppTheme.dangerInk(context),
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
                           ),
@@ -1362,7 +1383,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
     return [
       Text(
         title,
-        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(context)),
       ),
       const SizedBox(height: 6),
       if (isUploading)
@@ -1378,7 +1399,7 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
               const SizedBox(width: 10),
               Text(
                 uploadingText,
-                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 12, color: AppTheme.inkSecondary(context)),
               ),
             ],
           ),
@@ -1387,23 +1408,23 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: const Color(0xFFF0FDF4),
+            color: AppTheme.statusBg(context, AppTheme.successColor),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFBBF7D0)),
+            border: Border.all(color: AppTheme.statusBorder(context, AppTheme.successColor)),
           ),
           child: Row(
             children: [
-              const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 18),
+              Icon(Icons.check_circle_rounded, color: AppTheme.successInk(context), size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   uploadedFileName ?? defaultAttachedText,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.successInk(context)),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.close_rounded, size: 16, color: Color(0xFFEF4444)),
+                icon: Icon(Icons.close_rounded, size: 16, color: AppTheme.dangerInk(context)),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
                 onPressed: onClear,
@@ -1420,8 +1441,8 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                 icon: Icon(attachIcon, size: 16),
                 label: Text(attachButtonLabel, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.brandCobalt,
-                  side: const BorderSide(color: Color(0xFFBFDBFE)),
+                  foregroundColor: AppTheme.cobalt(context),
+                  side: BorderSide(color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   padding: const EdgeInsets.symmetric(vertical: 10),
                 ),
@@ -1434,8 +1455,8 @@ class _CreateLeaseBottomSheetState extends ConsumerState<CreateLeaseBottomSheet>
                 icon: const Icon(Icons.camera_alt_outlined, size: 16),
                 label: const Text('Take Photo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF475569),
-                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                  foregroundColor: AppTheme.inkPrimary(context),
+                  side: BorderSide(color: AppTheme.hairlineBorder(context)),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   padding: const EdgeInsets.symmetric(vertical: 10),
                 ),

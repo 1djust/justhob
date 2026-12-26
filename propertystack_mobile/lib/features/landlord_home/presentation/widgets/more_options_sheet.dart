@@ -16,10 +16,15 @@ class MoreOptionsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final surface = AppTheme.surfaceColor(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final hairline = AppTheme.hairlineBorder(context);
+
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: EdgeInsets.only(
         left: 20,
@@ -37,7 +42,7 @@ class MoreOptionsSheet extends StatelessWidget {
               width: 38,
               height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFFCBD5E1),
+                color: hairline,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -45,22 +50,22 @@ class MoreOptionsSheet extends StatelessWidget {
           const SizedBox(height: 16),
 
           // Sheet Title & Subtitle
-          const Text(
+          Text(
             'More Features',
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w900,
-              color: AppTheme.brandNavy,
+              color: inkPrimary,
               letterSpacing: -0.5,
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Management tools not on the main menu',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w500,
-              color: Color(0xFF64748B),
+              color: inkSecondary,
             ),
           ),
           const SizedBox(height: 20),
@@ -71,8 +76,8 @@ class MoreOptionsSheet extends StatelessWidget {
             title: 'Owners',
             subtitle: 'Manage property owners & payout strategies',
             icon: Icons.supervisor_account_rounded,
-            iconBgColor: const Color(0xFFEFF6FF),
-            iconColor: AppTheme.brandCobalt,
+            iconBgColor: AppTheme.statusBg(context, AppTheme.brandCobalt),
+            iconColor: AppTheme.cobalt(context),
             onTap: () {
               Navigator.pop(context);
               context.push('/landlord/owners');
@@ -86,8 +91,8 @@ class MoreOptionsSheet extends StatelessWidget {
             title: 'Occupancy',
             subtitle: 'View unit occupancy rates & analytics',
             icon: Icons.pie_chart_rounded,
-            iconBgColor: const Color(0xFFECFDF5),
-            iconColor: const Color(0xFF059669),
+            iconBgColor: AppTheme.statusBg(context, AppTheme.successColor),
+            iconColor: AppTheme.successInk(context),
             onTap: () {
               Navigator.pop(context);
               context.push('/landlord/occupancy');
@@ -101,8 +106,8 @@ class MoreOptionsSheet extends StatelessWidget {
             title: 'Maintenance',
             subtitle: 'Track work orders & tenant requests',
             icon: Icons.handyman_rounded,
-            iconBgColor: const Color(0xFFFFFBEB),
-            iconColor: const Color(0xFFD97706),
+            iconBgColor: AppTheme.statusBg(context, AppTheme.warningColor),
+            iconColor: AppTheme.warningInk(context),
             onTap: () {
               Navigator.pop(context);
               context.push('/landlord/maintenance');
@@ -110,7 +115,7 @@ class MoreOptionsSheet extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          const Divider(color: Color(0xFFF1F5F9), thickness: 1),
+          Divider(color: hairline, thickness: 1),
           const SizedBox(height: 8),
 
           // Profile / Account Settings quick link
@@ -123,20 +128,20 @@ class MoreOptionsSheet extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
               child: Row(
-                children: const [
-                  Icon(Icons.settings_outlined, color: Color(0xFF64748B), size: 20),
-                  SizedBox(width: 12),
+                children: [
+                  Icon(Icons.settings_outlined, color: inkSecondary, size: 20),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       'Account Settings & Profile',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF334155),
+                        color: inkPrimary,
                       ),
                     ),
                   ),
-                  Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8), size: 20),
+                  Icon(Icons.chevron_right_rounded, color: inkSecondary, size: 20),
                 ],
               ),
             ),
@@ -155,15 +160,21 @@ class MoreOptionsSheet extends StatelessWidget {
     required Color iconColor,
     required VoidCallback onTap,
   }) {
+    final isDark = AppTheme.isDark(context);
+    final tileColor = isDark ? AppTheme.darkSurfaceElevated : Colors.white;
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.all(14.0),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: tileColor,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: hairline),
         ),
         child: Row(
           children: [
@@ -184,27 +195,27 @@ class MoreOptionsSheet extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.brandNavy,
+                      color: inkPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
-                      color: Color(0xFF64748B),
+                      color: inkSecondary,
                     ),
                   ),
                 ],
               ),
             ),
-            const Icon(
+            Icon(
               Icons.chevron_right_rounded,
-              color: Color(0xFF94A3B8),
+              color: inkSecondary,
               size: 22,
             ),
           ],

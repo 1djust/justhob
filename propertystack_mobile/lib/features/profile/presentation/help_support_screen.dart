@@ -40,15 +40,15 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
+      backgroundColor: AppTheme.scaffoldColor(context),
       appBar: AppBar(
         title: const Text('Help & Support'),
-        backgroundColor: Colors.white,
+        backgroundColor: AppTheme.surfaceColor(context),
         elevation: 0,
         scrolledUnderElevation: 0,
-        iconTheme: const IconThemeData(color: AppTheme.textPrimary),
+        iconTheme: IconThemeData(color: AppTheme.inkPrimary(context)),
         titleTextStyle: theme.textTheme.titleLarge?.copyWith(
-          color: AppTheme.textPrimary,
+          color: AppTheme.inkPrimary(context),
           fontWeight: FontWeight.bold,
         ),
       ),
@@ -57,8 +57,9 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildSectionHeader('Contact Us'),
+            _buildSectionHeader(context, 'Contact Us'),
             _buildActionCard(
+              context: context,
               icon: Icons.support_agent_rounded,
               title: 'Contact Property Manager',
               subtitle: 'Send a message directly to your property management team.',
@@ -70,6 +71,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
             ),
             const SizedBox(height: 16),
             _buildActionCard(
+              context: context,
               icon: Icons.bug_report_outlined,
               title: 'Report an Issue',
               subtitle: 'Experiencing technical difficulties with the app?',
@@ -80,7 +82,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
               },
             ),
             const SizedBox(height: 32),
-            _buildSectionHeader('Resources'),
+            _buildSectionHeader(context, 'Resources'),
             ListTile(
               onTap: () {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -88,14 +90,18 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                 );
               },
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.help_outline_rounded, color: AppTheme.textPrimary),
-              title: const Text(
+              leading: Icon(Icons.help_outline_rounded, color: AppTheme.inkPrimary(context)),
+              title: Text(
                 'Frequently Asked Questions',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 16,
+                  color: AppTheme.inkPrimary(context),
+                ),
               ),
-              trailing: const Icon(Icons.chevron_right_rounded, color: AppTheme.textSecondary),
+              trailing: Icon(Icons.chevron_right_rounded, color: AppTheme.inkSecondary(context)),
             ),
-            const Divider(height: 32, color: AppTheme.borderColor),
+            Divider(height: 32, color: AppTheme.hairlineBorder(context)),
             ListTile(
               onTap: () {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -103,12 +109,16 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                 );
               },
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.menu_book_rounded, color: AppTheme.textPrimary),
-              title: const Text(
+              leading: Icon(Icons.menu_book_rounded, color: AppTheme.inkPrimary(context)),
+              title: Text(
                 'Tenant User Guide',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 16,
+                  color: AppTheme.inkPrimary(context),
+                ),
               ),
-              trailing: const Icon(Icons.chevron_right_rounded, color: AppTheme.textSecondary),
+              trailing: Icon(Icons.chevron_right_rounded, color: AppTheme.inkSecondary(context)),
             ),
             const SizedBox(height: 64),
             Center(
@@ -123,14 +133,14 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                     'PropertyStack Tenant App',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: Colors.grey.shade600,
+                      color: AppTheme.inkSecondary(context),
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Version $_appVersion',
                     style: TextStyle(
-                      color: Colors.grey.shade500,
+                      color: AppTheme.inkSecondary(context),
                       fontSize: 13,
                     ),
                   ),
@@ -143,15 +153,15 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionHeader(BuildContext context, String title) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Text(
         title.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.bold,
-          color: AppTheme.textSecondary,
+          color: AppTheme.inkSecondary(context),
           letterSpacing: 1.2,
         ),
       ),
@@ -159,13 +169,14 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
   }
 
   Widget _buildActionCard({
+    required BuildContext context,
     required IconData icon,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
   }) {
     return Material(
-      color: Colors.white,
+      color: AppTheme.surfaceColor(context),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -174,17 +185,17 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.borderColor),
+            border: Border.all(color: AppTheme.hairlineBorder(context)),
           ),
           child: Row(
             children: [
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF4F4F5),
+                  color: AppTheme.elevatedSurfaceColor(context),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: AppTheme.textPrimary, size: 28),
+                child: Icon(icon, color: AppTheme.inkPrimary(context), size: 28),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -193,25 +204,25 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimary,
+                        color: AppTheme.inkPrimary(context),
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       subtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: AppTheme.textSecondary,
+                        color: AppTheme.inkSecondary(context),
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right_rounded, color: AppTheme.textSecondary),
+              Icon(Icons.chevron_right_rounded, color: AppTheme.inkSecondary(context)),
             ],
           ),
         ),

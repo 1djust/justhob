@@ -29,9 +29,16 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
   Widget build(BuildContext context) {
     final ownersState = ref.watch(ownersProvider);
     final filteredOwners = ownersState.filteredOwners;
+    final surface = AppTheme.surfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final cobalt = AppTheme.cobalt(context);
+    final warningInk = AppTheme.warningInk(context);
+    final dangerInk = AppTheme.dangerInk(context);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppTheme.scaffoldColor(context),
       body: SafeArea(
         child: Column(
           children: [
@@ -50,23 +57,23 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
+                            children: [
                               Text(
                                 'Landlords',
                                 style: TextStyle(
                                   fontSize: 28,
                                   fontWeight: FontWeight.w900,
-                                  color: AppTheme.brandNavy,
+                                  color: inkPrimary,
                                   letterSpacing: -0.8,
                                 ),
                               ),
-                              SizedBox(height: 2),
+                              const SizedBox(height: 2),
                               Text(
                                 'Manage property owners and payouts',
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
-                                  color: Color(0xFF64748B),
+                                  color: inkSecondary,
                                 ),
                               ),
                             ],
@@ -82,21 +89,24 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                     Container(
                       height: 48,
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: surface,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: hairline),
                       ),
                       child: TextField(
                         controller: _searchController,
                         onChanged: (value) {
                           ref.read(ownersProvider.notifier).setSearchQuery(value);
                         },
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           hintText: 'Search owners...',
-                          hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                          prefixIcon: Icon(Icons.search_rounded, color: Color(0xFF94A3B8)),
+                          hintStyle: TextStyle(color: inkSecondary, fontSize: 14),
+                          prefixIcon: Icon(Icons.search_rounded, color: inkSecondary),
                           border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(vertical: 14),
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          filled: false,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 14),
                         ),
                       ),
                     ),
@@ -110,28 +120,28 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(16.0),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: surface,
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                              border: Border.all(color: hairline),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'Total Owners',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
-                                    color: Color(0xFF64748B),
+                                    color: inkSecondary,
                                   ),
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
                                   '${ownersState.totalOwners}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w900,
-                                    color: AppTheme.brandNavy,
+                                    color: inkPrimary,
                                   ),
                                 ),
                               ],
@@ -145,9 +155,9 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(16.0),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: surface,
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                              border: Border.all(color: hairline),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -155,19 +165,19 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Text(
+                                    Text(
                                       'Pending Setup',
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
-                                        color: Color(0xFF64748B),
+                                        color: inkSecondary,
                                       ),
                                     ),
                                     Container(
                                       width: 8,
                                       height: 8,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFFD97706),
+                                      decoration: BoxDecoration(
+                                        color: warningInk,
                                         shape: BoxShape.circle,
                                       ),
                                     ),
@@ -176,10 +186,10 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                                 const SizedBox(height: 8),
                                 Text(
                                   '${ownersState.pendingSetupCount}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w900,
-                                    color: AppTheme.brandNavy,
+                                    color: inkPrimary,
                                   ),
                                 ),
                               ],
@@ -192,10 +202,10 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
 
                     // Owner Cards List
                     if (ownersState.isLoading && filteredOwners.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 60.0),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 60.0),
                         child: Center(
-                          child: CircularProgressIndicator(color: AppTheme.brandCobalt),
+                          child: CircularProgressIndicator(color: cobalt),
                         ),
                       )
                     else if (ownersState.error != null && filteredOwners.isEmpty)
@@ -204,11 +214,11 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                         child: Center(
                           child: Column(
                             children: [
-                              const Icon(Icons.error_outline_rounded, color: Color(0xFFEF4444), size: 40),
+                              Icon(Icons.error_outline_rounded, color: dangerInk, size: 40),
                               const SizedBox(height: 12),
                               Text(
                                 ownersState.error!,
-                                style: const TextStyle(fontSize: 14, color: Color(0xFFEF4444)),
+                                style: TextStyle(fontSize: 14, color: dangerInk),
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: 16),
@@ -222,12 +232,12 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                         ),
                       )
                     else if (filteredOwners.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 40.0),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 40.0),
                         child: Center(
                           child: Text(
                             'No owners found.',
-                            style: TextStyle(fontSize: 14, color: Color(0xFF94A3B8)),
+                            style: TextStyle(fontSize: 14, color: inkSecondary),
                           ),
                         ),
                       )
@@ -265,19 +275,22 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
   Widget _buildOwnerCard(BuildContext context, OwnerModel owner) {
     final initialLetter = owner.name.isNotEmpty ? owner.name[0].toUpperCase() : 'O';
     final isConfigured = owner.setupStatus == 'Configured';
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final warningInk = AppTheme.warningInk(context);
+    final successInk = AppTheme.successInk(context);
 
-    Color avatarBg;
-    Color avatarText;
-    if (initialLetter == 'S') {
-      avatarBg = const Color(0xFFEFF6FF);
-      avatarText = AppTheme.brandCobalt;
-    } else if (initialLetter == 'J') {
-      avatarBg = const Color(0xFFFEF3C7);
-      avatarText = const Color(0xFFD97706);
-    } else {
-      avatarBg = const Color(0xFFFEF9C3);
-      avatarText = const Color(0xFFCA8A04);
-    }
+    final Color avatarBase = initialLetter == 'S'
+        ? AppTheme.brandCobalt
+        : AppTheme.warningColor;
+    final Color avatarBg = AppTheme.statusBg(context, avatarBase);
+    final Color avatarText = initialLetter == 'S'
+        ? AppTheme.cobalt(context)
+        : warningInk;
+
+    final badgeBase = owner.isInvitePending
+        ? AppTheme.warningColor
+        : AppTheme.successColor;
 
     return InkWell(
       onTap: () {
@@ -287,16 +300,10 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
       child: Container(
         padding: const EdgeInsets.all(16.0),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.surfaceColor(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.015),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: AppTheme.hairlineBorder(context)),
+          boxShadow: AppTheme.cardShadow(context),
         ),
         child: Row(
           children: [
@@ -327,19 +334,19 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                 children: [
                   Text(
                     owner.name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.brandNavy,
+                      color: inkPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     owner.email,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
-                      color: Color(0xFF64748B),
+                      color: inkSecondary,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -356,10 +363,10 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: owner.isInvitePending ? const Color(0xFFFEF3C7) : const Color(0xFFDCFCE7),
+                    color: AppTheme.statusBg(context, badgeBase),
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                      color: owner.isInvitePending ? const Color(0xFFFDE68A) : const Color(0xFFBBF7D0),
+                      color: AppTheme.statusBorder(context, badgeBase),
                       width: 0.8,
                     ),
                   ),
@@ -371,8 +378,8 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                           width: 5,
                           height: 5,
                           margin: const EdgeInsets.only(right: 4),
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFD97706),
+                          decoration: BoxDecoration(
+                            color: warningInk,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -381,7 +388,7 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
-                          color: owner.isInvitePending ? const Color(0xFFB45309) : const Color(0xFF16A34A),
+                          color: owner.isInvitePending ? warningInk : successInk,
                           letterSpacing: 0.3,
                         ),
                       ),
@@ -397,10 +404,8 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: owner.pendingBankChange != null
-                        ? const Color(0xFFD97706)
-                        : (isConfigured
-                            ? const Color(0xFF64748B)
-                            : const Color(0xFF94A3B8)),
+                        ? warningInk
+                        : inkSecondary,
                   ),
                 ),
               ],
@@ -408,9 +413,9 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
             const SizedBox(width: 6),
 
             // Chevron Icon
-            const Icon(
+            Icon(
               Icons.chevron_right_rounded,
-              color: Color(0xFF94A3B8),
+              color: inkSecondary,
               size: 22,
             ),
           ],

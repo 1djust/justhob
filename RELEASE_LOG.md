@@ -10,7 +10,7 @@ This log tracks production deployment history, build integrity checklist runs, a
 | :--- | :--- | :--- | :--- |
 | **API Backend** | `https://propertystack.onrender.com` | Subscription Expiry, Real-Time Sync & Hardening | Active & Validated |
 | **Frontend Web** | `https://propertystack.vercel.app` | Main branch deployment | Active & Validated |
-| **Mobile Unified App** | Android Signed Release APK | Build v0.3.12+30 (`versionCode 2030`) | Active & Validated |
+| **Mobile Unified App** | Android Signed Release APK | Build v0.3.13+31 (`versionCode 2031`) | Active & Validated |
 
 ---
 
@@ -51,6 +51,7 @@ Because mobile updates require users to download or install the APK, rollback is
 | **#8** | December 24, 2026 | `main` (Server Error Logging, Admin Viewer, Email Alerts & Readiness Probe) | ✅ All Checks Passed | User & Antigravity AI | Upgraded Fastify & Next.js (`instrumentation.ts`) server error logging with sanitized full URL, verified user attribution, and stack traces; added throttled `5xx` server error email alerts to `propertystackapp@gmail.com`; launched dedicated `/super-admin/errors` flight-recorder viewer; added `/health/ready` DB readiness probe for UptimeRobot. |
 | **#9** | December 26, 2026 | `main` (`v0.3.11+29` Optional In-App Update) | ✅ All Checks Passed | User & Antigravity AI | Published signed obfuscated ARM64 APK `v0.3.11+29` (`versionCode 2029`, `isMandatory: false`, `[skip-broadcast]`) with clearer offline/service-unavailability messages, structured API error parsing, and WAF-safe mobile crash telemetry wired to `/super-admin/errors`. |
 | **#10** | December 26, 2026 | `main` (`v0.3.12+30` In-App APK Updater & PIN/Biometric Hardening) | ✅ All Checks Passed | User & Antigravity AI | Published signed obfuscated ARM64 APK `v0.3.12+30` (`versionCode 2030`, `isMandatory: false`, `[skip-broadcast]`) with full-screen in-app Android APK updater (live progress, SHA-256 verification, FileProvider, Android 11+ cache reuse) and 12 returning-user PIN/biometric auth reliability & security fixes. |
+| **#11** | December 26, 2026 | `main` (`v0.3.13+31` Full Dark Mode Overhaul) | ✅ All Checks Passed | User & Antigravity AI | Published signed obfuscated ARM64 APK `v0.3.13+31` (`versionCode 2031`, `isMandatory: false`, `[skip-broadcast]`) with complete 3-phase OLED Brand Navy Dark Mode overhaul across all 22 routes, modals, bottom sheets, dropdowns, date pickers, and system UI chrome, verified with 162/162 passing tests including Light Mode regression checks. |
 
 ---
 

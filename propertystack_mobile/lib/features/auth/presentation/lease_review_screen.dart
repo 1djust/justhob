@@ -120,6 +120,7 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
   void _showImagePickerSheet() {
     showModalBottomSheet(
       context: context,
+      backgroundColor: AppTheme.surfaceColor(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -130,24 +131,24 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Text(
                   'Upload Passport Photograph',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: AppTheme.textPrimary,
+                    color: AppTheme.inkPrimary(ctx),
                   ),
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Text(
                   'Please provide a clear facial passport photograph (2x2 headshot) for verification and tenancy records.',
                   style: TextStyle(
                     fontSize: 13,
-                    color: AppTheme.textSecondary,
+                    color: AppTheme.inkSecondary(ctx),
                   ),
                 ),
               ),
@@ -156,12 +157,15 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                    color: AppTheme.softTint(ctx, AppTheme.brandCobalt),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.camera_alt_rounded, color: AppTheme.primaryColor),
+                  child: Icon(Icons.camera_alt_rounded, color: AppTheme.cobalt(ctx)),
                 ),
-                title: const Text('Take Photo with Camera', style: TextStyle(fontWeight: FontWeight.w600)),
+                title: Text(
+                  'Take Photo with Camera',
+                  style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.inkPrimary(ctx)),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickPassportImage(ImageSource.camera);
@@ -171,12 +175,18 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0284C7).withValues(alpha: 0.1),
+                    color: AppTheme.softTint(ctx, const Color(0xFF0284C7)),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.photo_library_rounded, color: Color(0xFF0284C7)),
+                  child: Icon(
+                    Icons.photo_library_rounded,
+                    color: AppTheme.isDark(ctx) ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                  ),
                 ),
-                title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w600)),
+                title: Text(
+                  'Choose from Gallery',
+                  style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.inkPrimary(ctx)),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickPassportImage(ImageSource.gallery);
@@ -194,9 +204,10 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
     if (url == null || url.isEmpty) {
       return Card(
         elevation: 0,
+        color: AppTheme.surfaceColor(context),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: Colors.grey.shade200),
+          side: BorderSide(color: AppTheme.hairlineBorder(context)),
         ),
         child: Padding(
           padding: const EdgeInsets.all(16.0),
@@ -205,10 +216,10 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
             child: SingleChildScrollView(
               child: Text(
                 agreementText,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   height: 1.5,
-                  color: AppTheme.textPrimary,
+                  color: AppTheme.inkPrimary(context),
                 ),
               ),
             ),
@@ -263,20 +274,20 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFFDCFCE7),
+                color: AppTheme.statusBg(context, AppTheme.successColor),
                 borderRadius: BorderRadius.circular(999),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.check_circle, size: 15, color: Color(0xFF15803D)),
-                  SizedBox(width: 6),
+                  Icon(Icons.check_circle, size: 15, color: AppTheme.successInk(context)),
+                  const SizedBox(width: 6),
                   Text(
                     'Signed & Ready to Submit',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF15803D),
+                      color: AppTheme.successInk(context),
                     ),
                   ),
                 ],
@@ -294,7 +305,7 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
             ),
             style: ElevatedButton.styleFrom(
               minimumSize: const Size(210, 44),
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: AppTheme.brandCobalt,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(22),
@@ -311,26 +322,27 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const Icon(
+            Icon(
               Icons.picture_as_pdf,
-              color: Colors.red,
+              color: AppTheme.dangerInk(context),
               size: 56,
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'Official Legal Lease Agreement',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
+                color: AppTheme.inkPrimary(context),
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Please open and review the drafted PDF lease document before signing.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
-                color: AppTheme.textSecondary,
+                color: AppTheme.inkSecondary(context),
               ),
             ),
             const SizedBox(height: 16),
@@ -338,20 +350,20 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
+                  color: AppTheme.statusBg(context, AppTheme.successColor),
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.check_circle, size: 15, color: Color(0xFF15803D)),
-                    SizedBox(width: 6),
+                    Icon(Icons.check_circle, size: 15, color: AppTheme.successInk(context)),
+                    const SizedBox(width: 6),
                     Text(
                       'Signed & Ready to Submit',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF15803D),
+                        color: AppTheme.successInk(context),
                       ),
                     ),
                   ],
@@ -369,7 +381,7 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
               ),
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(210, 44),
-                backgroundColor: AppTheme.primaryColor,
+                backgroundColor: AppTheme.brandCobalt,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(22),
@@ -392,9 +404,10 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
 
     return Card(
       elevation: 0,
+      color: AppTheme.surfaceColor(context),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(color: AppTheme.hairlineBorder(context)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -408,10 +421,11 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
 
     return Card(
       elevation: 0,
+      color: AppTheme.surfaceColor(context),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: hasPhoto ? const Color(0xFF10B981) : Colors.grey.shade300,
+          color: hasPhoto ? AppTheme.successColor : AppTheme.hairlineBorder(context),
           width: hasPhoto ? 1.5 : 1,
         ),
       ),
@@ -426,13 +440,13 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: hasPhoto
-                        ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                        : AppTheme.primaryColor.withValues(alpha: 0.1),
+                        ? AppTheme.softTint(context, AppTheme.successColor)
+                        : AppTheme.softTint(context, AppTheme.brandCobalt),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
                     hasPhoto ? Icons.verified_user_rounded : Icons.badge_outlined,
-                    color: hasPhoto ? const Color(0xFF059669) : AppTheme.primaryColor,
+                    color: hasPhoto ? AppTheme.successInk(context) : AppTheme.cobalt(context),
                     size: 20,
                   ),
                 ),
@@ -443,27 +457,27 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                     children: [
                       Row(
                         children: [
-                          const Text(
+                          Text(
                             'Passport Photograph',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
-                              color: AppTheme.textPrimary,
+                              color: AppTheme.inkPrimary(context),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                              color: AppTheme.statusBg(context, AppTheme.dangerColor),
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text(
+                            child: Text(
                               'REQUIRED',
                               style: TextStyle(
                                 fontSize: 9,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFFDC2626),
+                                color: AppTheme.dangerInk(context),
                                 letterSpacing: 0.5,
                               ),
                             ),
@@ -471,11 +485,11 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                         ],
                       ),
                       const SizedBox(height: 2),
-                      const Text(
+                      Text(
                         'Will be reflected on landlord and manager records',
                         style: TextStyle(
                           fontSize: 11,
-                          color: AppTheme.textSecondary,
+                          color: AppTheme.inkSecondary(context),
                         ),
                       ),
                     ],
@@ -488,9 +502,9 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDF4),
+                  color: AppTheme.statusBg(context, AppTheme.successColor),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                  border: Border.all(color: AppTheme.statusBorder(context, AppTheme.successColor)),
                 ),
                 child: Row(
                   children: [
@@ -512,35 +526,35 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-                            children: const [
-                              Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 16),
-                              SizedBox(width: 4),
+                            children: [
+                              Icon(Icons.check_circle_rounded, color: AppTheme.successInk(context), size: 16),
+                              const SizedBox(width: 4),
                               Text(
                                 'Photo Attached',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 13,
-                                  color: Color(0xFF15803D),
+                                  color: AppTheme.successInk(context),
                                 ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 4),
-                          const Text(
+                          Text(
                             'Ready to attach to your signed tenancy agreement.',
-                            style: TextStyle(fontSize: 11, color: Color(0xFF166534)),
+                            style: TextStyle(fontSize: 11, color: AppTheme.inkSecondary(context)),
                           ),
                           const SizedBox(height: 8),
                           Row(
                             children: [
                               InkWell(
                                 onTap: _showImagePickerSheet,
-                                child: const Text(
+                                child: Text(
                                   'Change Photo',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: AppTheme.primaryColor,
+                                    color: AppTheme.cobalt(context),
                                     decoration: TextDecoration.underline,
                                   ),
                                 ),
@@ -553,12 +567,12 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                     _passportPhotoBase64 = null;
                                   });
                                 },
-                                child: const Text(
+                                child: Text(
                                   'Remove',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: Color(0xFFDC2626),
+                                    color: AppTheme.dangerInk(context),
                                   ),
                                 ),
                               ),
@@ -578,10 +592,10 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppTheme.elevatedSurfaceColor(context),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: const Color(0xFFCBD5E1),
+                      color: AppTheme.hairlineBorder(context),
                       style: BorderStyle.solid,
                     ),
                   ),
@@ -590,30 +604,30 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppTheme.primaryColor.withValues(alpha: 0.08),
+                          color: AppTheme.softTint(context, AppTheme.brandCobalt),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.add_a_photo_outlined,
                           size: 28,
-                          color: AppTheme.primaryColor,
+                          color: AppTheme.cobalt(context),
                         ),
                       ),
                       const SizedBox(height: 10),
-                      const Text(
+                      Text(
                         'Tap to Upload Passport Photo',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
+                          color: AppTheme.inkPrimary(context),
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         'Take a photo or choose from gallery (JPG or PNG)',
                         style: TextStyle(
                           fontSize: 11,
-                          color: AppTheme.textSecondary,
+                          color: AppTheme.inkSecondary(context),
                         ),
                       ),
                     ],
@@ -686,9 +700,9 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Please provide a brief reason for rejecting the lease agreement terms. This will be shared with the manager.',
-              style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+              style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary(ctx)),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -806,10 +820,10 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                   children: [
                     if (isRejected) ...[
                       Card(
-                        color: Colors.red.shade50,
+                        color: AppTheme.statusBg(context, AppTheme.dangerColor),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(color: Colors.red.shade200),
+                          side: BorderSide(color: AppTheme.statusBorder(context, AppTheme.dangerColor)),
                         ),
                         child: Padding(
                           padding: const EdgeInsets.all(16.0),
@@ -818,12 +832,12 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                             children: [
                               Row(
                                 children: [
-                                  Icon(Icons.warning_amber_rounded, color: Colors.red.shade700),
+                                  Icon(Icons.warning_amber_rounded, color: AppTheme.dangerInk(context)),
                                   const SizedBox(width: 8),
                                   Text(
                                     'Lease Agreement Rejected',
                                     style: TextStyle(
-                                      color: Colors.red.shade900,
+                                      color: AppTheme.dangerInk(context),
                                       fontWeight: FontWeight.bold,
                                       fontSize: 15,
                                     ),
@@ -833,12 +847,12 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                               const SizedBox(height: 8),
                               Text(
                                 'You rejected the agreement. Your feedback was: "${activeLease.rejectionReason ?? 'None'}"',
-                                style: TextStyle(color: Colors.red.shade800, fontSize: 13),
+                                style: TextStyle(color: AppTheme.inkPrimary(context), fontSize: 13),
                               ),
                               const SizedBox(height: 8),
                               Text(
                                 'Waiting for the property manager to modify terms and resubmit a new lease draft.',
-                                style: TextStyle(color: Colors.red.shade900, fontSize: 13, fontWeight: FontWeight.w500),
+                                style: TextStyle(color: AppTheme.inkSecondary(context), fontSize: 13, fontWeight: FontWeight.w500),
                               ),
                             ],
                           ),
@@ -850,9 +864,10 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                     const SizedBox(height: 16),
                     Card(
                       elevation: 0,
+                      color: AppTheme.surfaceColor(context),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(color: Colors.grey.shade200),
+                        side: BorderSide(color: AppTheme.hairlineBorder(context)),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(16.0),
@@ -865,12 +880,12 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      const Text(
+                                      Text(
                                         'MANAGER (WITNESS)',
                                         style: TextStyle(
                                           fontSize: 9,
                                           fontWeight: FontWeight.bold,
-                                          color: AppTheme.textSecondary,
+                                          color: AppTheme.inkSecondary(context),
                                         ),
                                       ),
                                       const SizedBox(height: 6),
@@ -878,21 +893,21 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                           activeLease.managerSignature!.isNotEmpty)
                                         Text(
                                           activeLease.managerSignature!,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontFamily: 'Caveat',
                                             fontSize: 20,
                                             fontStyle: FontStyle.italic,
-                                            color: AppTheme.primaryColor,
+                                            color: AppTheme.cobalt(context),
                                             fontWeight: FontWeight.w500,
                                           ),
                                         )
                                       else
-                                        const Text(
+                                        Text(
                                           'Not Signed',
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontStyle: FontStyle.italic,
-                                            color: Colors.grey,
+                                            color: AppTheme.inkSecondary(context),
                                           ),
                                         ),
                                     ],
@@ -901,19 +916,19 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                 Container(
                                   width: 1,
                                   height: 40,
-                                  color: Colors.grey.shade200,
+                                  color: AppTheme.hairlineBorder(context),
                                   margin: const EdgeInsets.symmetric(horizontal: 12),
                                 ),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      const Text(
+                                      Text(
                                         'LANDLORD',
                                         style: TextStyle(
                                           fontSize: 9,
                                           fontWeight: FontWeight.bold,
-                                          color: AppTheme.textSecondary,
+                                          color: AppTheme.inkSecondary(context),
                                         ),
                                       ),
                                       const SizedBox(height: 6),
@@ -921,40 +936,40 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                           activeLease.landlordSignature!.trim().isNotEmpty)
                                         (activeLease.landlordSignature!.startsWith('http') ||
                                                 activeLease.landlordSignature!.startsWith('data:'))
-                                            ? const Text(
+                                            ? Text(
                                                 'Signed on Document',
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   fontWeight: FontWeight.w600,
-                                                  color: Color(0xFF059669),
+                                                  color: AppTheme.successInk(context),
                                                 ),
                                               )
                                             : Text(
                                                 activeLease.landlordSignature!,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontFamily: 'Caveat',
                                                   fontSize: 20,
                                                   fontStyle: FontStyle.italic,
-                                                  color: AppTheme.primaryColor,
+                                                  color: AppTheme.cobalt(context),
                                                   fontWeight: FontWeight.w500,
                                                 ),
                                               )
                                       else if (activeLease.landlordSignedAt != null)
-                                        const Text(
+                                        Text(
                                           'Signed',
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w600,
-                                            color: Color(0xFF059669),
+                                            color: AppTheme.successInk(context),
                                           ),
                                         )
                                       else
-                                        const Text(
+                                        Text(
                                           'Pending Landlord Signature',
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontStyle: FontStyle.italic,
-                                            color: Colors.grey,
+                                            color: AppTheme.inkSecondary(context),
                                           ),
                                         ),
                                     ],
@@ -962,13 +977,13 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                 ),
                               ],
                             ),
-                            Divider(height: 24, color: Colors.grey.shade200),
-                            const Text(
+                            Divider(height: 24, color: AppTheme.hairlineBorder(context)),
+                            Text(
                               'TENANT',
                               style: TextStyle(
                                 fontSize: 9,
                                 fontWeight: FontWeight.bold,
-                                color: AppTheme.textSecondary,
+                                color: AppTheme.inkSecondary(context),
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -976,21 +991,21 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                 activeLease.signatureUrl!.isNotEmpty)
                               Text(
                                 activeLease.signatureUrl!,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: 'Caveat',
                                   fontSize: 22,
                                   fontStyle: FontStyle.italic,
-                                  color: AppTheme.primaryColor,
+                                  color: AppTheme.cobalt(context),
                                   fontWeight: FontWeight.w500,
                                 ),
                               )
                             else
-                              const Text(
+                              Text(
                                 'Pending Signature',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontStyle: FontStyle.italic,
-                                  color: Colors.grey,
+                                  color: AppTheme.inkSecondary(context),
                                 ),
                               ),
                           ],
@@ -1005,18 +1020,18 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
                           decoration: BoxDecoration(
-                            color: Colors.red.shade50,
+                            color: AppTheme.statusBg(context, AppTheme.dangerColor),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.red.shade200),
+                            border: Border.all(color: AppTheme.statusBorder(context, AppTheme.dangerColor)),
                           ),
                           child: Row(
                             children: [
-                              Icon(Icons.error_outline, color: Colors.red.shade700, size: 18),
+                              Icon(Icons.error_outline, color: AppTheme.dangerInk(context), size: 18),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   _errorMessage!,
-                                  style: TextStyle(color: Colors.red.shade800, fontSize: 12),
+                                  style: TextStyle(color: AppTheme.dangerInk(context), fontSize: 12),
                                 ),
                               ),
                             ],
@@ -1028,21 +1043,22 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                           activeLease.legalDocUrl!.isEmpty) ...[
                         Card(
                           elevation: 0,
+                          color: AppTheme.surfaceColor(context),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
-                            side: BorderSide(color: Colors.grey.shade200),
+                            side: BorderSide(color: AppTheme.hairlineBorder(context)),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.all(16.0),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'Type Full Name to Sign Digitally',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
-                                    color: AppTheme.textSecondary,
+                                    color: AppTheme.inkSecondary(context),
                                   ),
                                 ),
                                 const SizedBox(height: 8),
@@ -1061,18 +1077,18 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                     width: double.infinity,
                                     padding: const EdgeInsets.all(12),
                                     decoration: BoxDecoration(
-                                      color: Colors.grey.shade50,
+                                      color: AppTheme.elevatedSurfaceColor(context),
                                       borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: Colors.grey.shade200),
+                                      border: Border.all(color: AppTheme.hairlineBorder(context)),
                                     ),
                                     alignment: Alignment.center,
                                     child: Text(
                                       _signatureController.text,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontFamily: 'Caveat',
                                         fontSize: 22,
                                         fontStyle: FontStyle.italic,
-                                        color: AppTheme.primaryColor,
+                                        color: AppTheme.cobalt(context),
                                         fontWeight: FontWeight.w500,
                                       ),
                                     ),
@@ -1107,21 +1123,21 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                     vertical: 10,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFF8FAFC),
+                                    color: AppTheme.elevatedSurfaceColor(context),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: Colors.grey.shade300,
+                                      color: AppTheme.hairlineBorder(context),
                                     ),
                                   ),
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      const Text(
+                                      Text(
                                         'Complete before approving:',
                                         style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w700,
-                                          color: AppTheme.textSecondary,
+                                          color: AppTheme.inkSecondary(context),
                                         ),
                                       ),
                                       const SizedBox(height: 4),
@@ -1133,8 +1149,8 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                                 : Icons.radio_button_unchecked,
                                             size: 14,
                                             color: isAgreementSigned
-                                                ? const Color(0xFF16A34A)
-                                                : Colors.grey,
+                                                ? AppTheme.successInk(context)
+                                                : AppTheme.inkSecondary(context),
                                           ),
                                           const SizedBox(width: 6),
                                           Text(
@@ -1144,8 +1160,8 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                             style: TextStyle(
                                               fontSize: 11,
                                               color: isAgreementSigned
-                                                  ? const Color(0xFF15803D)
-                                                  : AppTheme.textSecondary,
+                                                  ? AppTheme.successInk(context)
+                                                  : AppTheme.inkSecondary(context),
                                             ),
                                           ),
                                         ],
@@ -1159,8 +1175,8 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                                 : Icons.radio_button_unchecked,
                                             size: 14,
                                             color: isPassportUploaded
-                                                ? const Color(0xFF16A34A)
-                                                : Colors.grey,
+                                                ? AppTheme.successInk(context)
+                                                : AppTheme.inkSecondary(context),
                                           ),
                                           const SizedBox(width: 6),
                                           Text(
@@ -1168,8 +1184,8 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                             style: TextStyle(
                                               fontSize: 11,
                                               color: isPassportUploaded
-                                                  ? const Color(0xFF15803D)
-                                                  : AppTheme.textSecondary,
+                                                  ? AppTheme.successInk(context)
+                                                  : AppTheme.inkSecondary(context),
                                             ),
                                           ),
                                         ],
@@ -1187,8 +1203,8 @@ class _LeaseReviewScreenState extends ConsumerState<LeaseReviewScreen> {
                                           ? null
                                           : () => _handleReject(activeLease.id),
                                       style: OutlinedButton.styleFrom(
-                                        side: const BorderSide(color: Colors.red),
-                                        foregroundColor: Colors.red,
+                                        side: BorderSide(color: AppTheme.dangerInk(context)),
+                                        foregroundColor: AppTheme.dangerInk(context),
                                         minimumSize: const Size.fromHeight(56),
                                         shape: RoundedRectangleBorder(
                                           borderRadius: BorderRadius.circular(12),

@@ -89,28 +89,32 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
+      builder: (dialogCtx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
-          children: const [
-            Icon(Icons.mark_email_read_rounded, color: Color(0xFF16A34A), size: 28),
-            SizedBox(width: 10),
+          children: [
+            Icon(Icons.mark_email_read_rounded, color: AppTheme.successInk(dialogCtx), size: 28),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Landlord Added!',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.inkPrimary(dialogCtx),
+                ),
               ),
             ),
           ],
         ),
         content: Text(
           'Onboarding and sign-in instructions have been sent securely to $recipientEmail.',
-          style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.5),
+          style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary(dialogCtx), height: 1.5),
         ),
         actions: [
           ElevatedButton(
             onPressed: () {
-              Navigator.pop(context);
+              Navigator.pop(dialogCtx);
               if (mounted) context.pop();
             },
             style: ElevatedButton.styleFrom(backgroundColor: AppTheme.brandCobalt),
@@ -121,37 +125,90 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
     );
   }
 
+  InputDecoration _fieldDecoration(
+    BuildContext context, {
+    required String hintText,
+    String? counterText,
+    Widget? suffixIcon,
+  }) {
+    final hairline = AppTheme.hairlineBorder(context);
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: TextStyle(color: AppTheme.inkSecondary(context).withValues(alpha: 0.7), fontSize: 14),
+      fillColor: AppTheme.surfaceColor(context),
+      filled: true,
+      counterText: counterText,
+      suffixIcon: suffixIcon,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: hairline),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: hairline),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: AppTheme.cobalt(context), width: 1.5),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const infoText =
         'Tenants assigned to this landlord\'s properties will transfer rent to the bank account provided here (or your workspace default account). You confirm receipt and approve payments.';
+    final scaffold = AppTheme.scaffoldColor(context);
+    final surface = AppTheme.surfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final cobalt = AppTheme.cobalt(context);
+
+    final labelStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w700,
+      color: inkPrimary,
+    );
+    final smallLabelStyle = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: inkPrimary,
+    );
+    final sectionStyle = TextStyle(
+      fontSize: 11,
+      fontWeight: FontWeight.w900,
+      color: inkSecondary,
+      letterSpacing: 1.1,
+    );
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: scaffold,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: scaffold,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.brandNavy),
+          icon: Icon(Icons.arrow_back_rounded, color: inkPrimary),
           onPressed: () => context.pop(),
         ),
         title: Column(
-          children: const [
+          children: [
             Text(
               'New Landlord',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.brandNavy,
+                color: inkPrimary,
               ),
             ),
-            SizedBox(height: 2),
+            const SizedBox(height: 2),
             Text(
               'Configure owner details and payment agreements',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF64748B),
+                color: inkSecondary,
               ),
             ),
           ],
@@ -168,170 +225,65 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Section 1: OWNER IDENTITY
-                const Text(
-                  'OWNER IDENTITY',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF94A3B8),
-                    letterSpacing: 1.1,
-                  ),
-                ),
+                Text('OWNER IDENTITY', style: sectionStyle),
                 const SizedBox(height: 12),
 
                 // Full Name
-                const Text(
-                  'Full Name',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF334155),
-                  ),
-                ),
+                Text('Full Name', style: labelStyle),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _nameController,
-                  decoration: InputDecoration(
-                    hintText: 'e.g. Johnathan Doe',
-                    hintStyle: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
-                    fillColor: Colors.white,
-                    filled: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                  ),
+                  decoration: _fieldDecoration(context, hintText: 'e.g. Johnathan Doe'),
                 ),
                 const SizedBox(height: 16),
 
                 // Communication Email
-                const Text(
-                  'Communication Email',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF334155),
-                  ),
-                ),
+                Text('Communication Email', style: labelStyle),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(
-                    hintText: 'landlord@example.com',
-                    hintStyle: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
-                    fillColor: Colors.white,
-                    filled: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                  ),
+                  decoration: _fieldDecoration(context, hintText: 'landlord@example.com'),
                 ),
                 const SizedBox(height: 16),
 
-                // Temporary Password
-                const Text(
+                Text(
                   'Residential / House Address (Optional — landlord completes on 1st login if blank)',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF334155),
-                  ),
+                  style: smallLabelStyle,
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _addressController,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    hintText: 'e.g. 12 Marina Boulevard, Lagos',
-                    hintStyle: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
-                    fillColor: Colors.white,
-                    filled: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                  ),
+                  decoration: _fieldDecoration(context, hintText: 'e.g. 12 Marina Boulevard, Lagos'),
                 ),
                 const SizedBox(height: 16),
 
-                const Text(
+                Text(
                   'Occupation (Optional — landlord completes on 1st login if blank)',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF334155),
-                  ),
+                  style: smallLabelStyle,
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _occupationController,
                   textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                    hintText: 'e.g. Business Owner, Civil Engineer',
-                    hintStyle: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
-                    fillColor: Colors.white,
-                    filled: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                  ),
+                  decoration: _fieldDecoration(context, hintText: 'e.g. Business Owner, Civil Engineer'),
                 ),
                 const SizedBox(height: 16),
 
                 // Temporary Password
-                const Text(
-                  'Temporary Password',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF334155),
-                  ),
-                ),
+                Text('Temporary Password', style: labelStyle),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
-                  decoration: InputDecoration(
+                  decoration: _fieldDecoration(
+                    context,
                     hintText: '••••••••',
-                    hintStyle: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
-                    fillColor: Colors.white,
-                    filled: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
                     suffixIcon: IconButton(
                       icon: Icon(
                         _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                        color: const Color(0xFF94A3B8),
+                        color: inkSecondary,
                         size: 20,
                       ),
                       onPressed: () {
@@ -341,50 +293,24 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Leave blank to auto-generate a secure password and email it to the landlord.',
-                  style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                  style: TextStyle(fontSize: 11, color: inkSecondary),
                 ),
                 const SizedBox(height: 28),
 
                 // Section 2: RENT PAYMENT BANK ACCOUNT
-                const Text(
-                  'RENT PAYMENT BANK ACCOUNT',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF94A3B8),
-                    letterSpacing: 1.1,
-                  ),
-                ),
+                Text('RENT PAYMENT BANK ACCOUNT', style: sectionStyle),
                 const SizedBox(height: 12),
 
                 // Receiving Bank
-                const Text(
-                  'Receiving Bank',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF334155),
-                  ),
-                ),
+                Text('Receiving Bank', style: labelStyle),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   value: _selectedBankCode,
-                  hint: const Text('Select bank...', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14)),
-                  decoration: InputDecoration(
-                    fillColor: Colors.white,
-                    filled: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                  ),
+                  dropdownColor: AppTheme.isDark(context) ? AppTheme.darkSurfaceElevated : Colors.white,
+                  hint: Text('Select bank...', style: TextStyle(color: inkSecondary, fontSize: 14)),
+                  decoration: _fieldDecoration(context, hintText: 'Select bank...'),
                   items: nigerianBankMap.entries
                       .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
                       .toList(),
@@ -395,65 +321,26 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
                 const SizedBox(height: 16),
 
                 // NUBAN Account Number
-                const Text(
-                  'NUBAN Account Number',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF334155),
-                  ),
-                ),
+                Text('NUBAN Account Number', style: labelStyle),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _accountNumberController,
                   keyboardType: TextInputType.number,
                   maxLength: 10,
-                  decoration: InputDecoration(
+                  decoration: _fieldDecoration(
+                    context,
                     hintText: '0000000000',
-                    hintStyle: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
-                    fillColor: Colors.white,
-                    filled: true,
                     counterText: '',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
 
                 // Account Holder Name
-                const Text(
-                  'Account Holder Name',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF334155),
-                  ),
-                ),
+                Text('Account Holder Name', style: labelStyle),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _accountNameController,
-                  decoration: InputDecoration(
-                    hintText: 'As seen on bank records',
-                    hintStyle: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
-                    fillColor: Colors.white,
-                    filled: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                  ),
+                  decoration: _fieldDecoration(context, hintText: 'As seen on bank records'),
                 ),
                 const SizedBox(height: 24),
 
@@ -461,22 +348,22 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
+                    color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFF93C5FD)),
+                    border: Border.all(color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.info_outline_rounded, color: AppTheme.brandCobalt, size: 20),
+                      Icon(Icons.info_outline_rounded, color: cobalt, size: 20),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           infoText,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w500,
-                            color: Color(0xFF1D4ED8),
+                            color: AppTheme.infoInk(context),
                             height: 1.4,
                           ),
                         ),
@@ -494,21 +381,21 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
       // Bottom Bar Action Buttons
       bottomNavigationBar: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1)),
+        decoration: BoxDecoration(
+          color: surface,
+          border: Border(top: BorderSide(color: hairline, width: 1)),
         ),
         child: Row(
           children: [
             Expanded(
               child: TextButton(
                 onPressed: _isSubmitting ? null : () => context.pop(),
-                child: const Text(
+                child: Text(
                   'Cancel',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF475569),
+                    color: inkSecondary,
                   ),
                 ),
               ),

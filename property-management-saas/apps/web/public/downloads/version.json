@@ -1,14 +1,14 @@
 {
-  "latestVersion": "0.3.12",
-  "latestBuildNumber": 2030,
+  "latestVersion": "0.3.13",
+  "latestBuildNumber": 2031,
   "isMandatory": false,
   "downloadUrl": "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
-  "sha256": "9312a184759d597313b235a81288c4b535def6f304752d4bcf7be91c40188667",
-  "releaseNotes": "Version 0.3.12 introduces in-app Android APK updates with live download progress and SHA-256 verification, plus major reliability and security upgrades for 4-digit PIN and biometric unlock.",
+  "sha256": "f891a7bebe724310895588ebad9a6ed55832aa3135a7ecf6fcb6f3a18b7f9944",
+  "releaseNotes": "Version 0.3.13 brings a complete OLED Brand Navy Dark Mode overhaul across every screen, modal, form, and bottom sheet, with crisp contrast and full Light Mode parity.",
   "highlights": [
-    "In-App Android Updates: Download, verify (SHA-256), and install future PropertyStack updates directly inside the app with live progress.",
-    "Hardened PIN & Biometric Unlock: Fixed session-preservation, cross-account isolation, forced password-change PIN setup, and stale-password recovery.",
-    "Android 11+ Smart Update Cache: Reuses verified downloaded updates seamlessly after granting install permission.",
-    "Real-Time Workspace Sync: Instant Socket.IO connection across email/password, PIN, and Forgot-PIN sign-ins."
+    "Full OLED Brand Navy Dark Mode: Every screen across Auth, Home, Properties, Owners, Tenants, Payments, Maintenance, Notifications, and Profile now adapts seamlessly.",
+    "Dark-Native Modals, Sheets & Pickers: Adapted all filter sheets, lease/property/tenant creation forms, dropdown menus, dialogs, and date pickers.",
+    "Adaptive Status Bar & Navigation: Dynamic status bar and system navigation bar icons switch cleanly between Light and Dark themes.",
+    "Layout & Polish Fixes: Resolved filter sheet scrolling on compact screens and tightened button/label contrast across both themes."
   ]
 }

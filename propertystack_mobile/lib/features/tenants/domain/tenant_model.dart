@@ -146,6 +146,62 @@ class TenantModel {
     }
   }
 
+  Color statusTextColorFor(BuildContext context) {
+    switch (displayLeaseStatus.toLowerCase()) {
+      case 'invited':
+      case 'pending verification':
+        return AppTheme.cobalt(context);
+      case 'no lease':
+      case 'unassigned':
+      case 'terminated':
+        return AppTheme.inkSecondary(context);
+      case 'pending signature':
+      case 'awaiting landlord signature':
+      case 'landlord signed':
+      case 'pending renewal':
+      case 'expiring':
+        return AppTheme.warningInk(context);
+      case 'pending upload':
+        return AppTheme.isDark(context)
+            ? const Color(0xFF38BDF8)
+            : const Color(0xFF0284C7);
+      case 'rejected':
+      case 'overdue':
+      case 'expired':
+        return AppTheme.dangerInk(context);
+      case 'active':
+      default:
+        return AppTheme.successInk(context);
+    }
+  }
+
+  Color statusBackgroundColorFor(BuildContext context) {
+    switch (displayLeaseStatus.toLowerCase()) {
+      case 'invited':
+      case 'pending verification':
+        return AppTheme.statusBg(context, AppTheme.brandCobalt);
+      case 'no lease':
+      case 'unassigned':
+      case 'terminated':
+        return AppTheme.elevatedSurfaceColor(context);
+      case 'pending signature':
+      case 'awaiting landlord signature':
+      case 'landlord signed':
+      case 'pending renewal':
+      case 'expiring':
+        return AppTheme.statusBg(context, AppTheme.warningColor);
+      case 'pending upload':
+        return AppTheme.statusBg(context, const Color(0xFF0284C7));
+      case 'rejected':
+      case 'overdue':
+      case 'expired':
+        return AppTheme.statusBg(context, AppTheme.dangerColor);
+      case 'active':
+      default:
+        return AppTheme.statusBg(context, AppTheme.successColor);
+    }
+  }
+
   Color get statusTextColor {
     switch (displayLeaseStatus.toLowerCase()) {
       case 'invited':

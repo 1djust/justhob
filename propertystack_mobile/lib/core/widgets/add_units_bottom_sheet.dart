@@ -82,9 +82,9 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceColor(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: EdgeInsets.only(
         top: 12,
@@ -102,7 +102,7 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
               width: 48,
               height: 5,
               decoration: BoxDecoration(
-                color: const Color(0xFFCBD5E1),
+                color: AppTheme.hairlineBorder(context),
                 borderRadius: BorderRadius.circular(3),
               ),
             ),
@@ -113,12 +113,12 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Add Units',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.brandNavy,
+                  color: AppTheme.inkPrimary(context),
                   letterSpacing: -0.4,
                 ),
               ),
@@ -127,12 +127,12 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
                   if (widget.onDone != null) widget.onDone!(_units);
                   Navigator.of(context).pop(_units);
                 },
-                child: const Text(
+                child: Text(
                   'Done',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.brandCobalt,
+                    color: AppTheme.cobalt(context),
                   ),
                 ),
               ),
@@ -155,12 +155,12 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
                   const SizedBox(height: 20),
 
                   // Footer Caption Text
-                  const Text(
+                  Text(
                     'Available types: Mini Flat, Self-Contain, R&P S/C, Single Room, 2-Bed Flat, 3-Bed Flat, Duplex',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w400,
-                      color: Color(0xFF64748B),
+                      color: AppTheme.inkSecondary(context),
                       height: 1.4,
                     ),
                   ),
@@ -180,9 +180,9 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppTheme.elevatedSurfaceColor(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
       ),
       child: Row(
         children: [
@@ -211,19 +211,20 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppTheme.surfaceColor(context),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppTheme.hairlineBorder(context)),
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
                   value: _availableTypes.contains(item.unitType) ? item.unitType : _availableTypes.first,
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF64748B)),
+                  dropdownColor: AppTheme.surfaceColor(context),
+                  icon: Icon(Icons.keyboard_arrow_down_rounded, color: AppTheme.inkSecondary(context)),
                   isExpanded: true,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                   ),
                   onChanged: (newType) {
                     if (newType != null) {
@@ -251,12 +252,12 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: const Color(0xFFFEE2E2),
+                color: AppTheme.statusBg(context, AppTheme.dangerColor),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.delete_outline_rounded,
-                color: Color(0xFFEF4444),
+                color: AppTheme.dangerInk(context),
                 size: 22,
               ),
             ),
@@ -268,7 +269,7 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
 
   Widget _buildAddAnotherButton() {
     return CustomPaint(
-      painter: _DashedBorderPainter(color: AppTheme.brandCobalt, radius: 16),
+      painter: _DashedBorderPainter(color: AppTheme.cobalt(context), radius: 16),
       child: InkWell(
         onTap: _addUnit,
         borderRadius: BorderRadius.circular(16),
@@ -276,20 +277,20 @@ class _AddUnitsBottomSheetState extends State<AddUnitsBottomSheet> {
           width: double.infinity,
           height: 52,
           decoration: BoxDecoration(
-            color: const Color(0xFFEFF6FF),
+            color: AppTheme.statusBg(context, AppTheme.brandCobalt),
             borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
-              Icon(Icons.add_rounded, color: AppTheme.brandCobalt, size: 20),
-              SizedBox(width: 8),
+            children: [
+              Icon(Icons.add_rounded, color: AppTheme.cobalt(context), size: 20),
+              const SizedBox(width: 8),
               Text(
                 '+ Add Another Unit',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.brandCobalt,
+                  color: AppTheme.cobalt(context),
                 ),
               ),
             ],

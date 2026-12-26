@@ -30,7 +30,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final notificationsAsync = ref.watch(notificationsProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppTheme.scaffoldColor(context),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -38,13 +38,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             _buildHeader(),
             Expanded(
               child: notificationsAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator(color: AppTheme.brandCobalt)),
+                loading: () => Center(child: CircularProgressIndicator(color: AppTheme.cobalt(context))),
                 error: (e, _) => Padding(
                   padding: const EdgeInsets.all(24.0),
                   child: Center(
                     child: Text(
                       'Failed to load notifications. Swipe down to retry.',
-                      style: const TextStyle(color: Color(0xFFEF4444), fontSize: 14),
+                      style: TextStyle(color: AppTheme.dangerInk(context), fontSize: 14),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -61,8 +61,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   Widget _buildHeader() {
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 16, 16, 12),
-      decoration: const BoxDecoration(
-        color: Color(0xFFF8FAFC),
+      decoration: BoxDecoration(
+        color: AppTheme.scaffoldColor(context),
       ),
       child: Row(
         children: [
@@ -74,14 +74,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 context.go('/landlord');
               }
             },
-            icon: const Icon(
+            icon: Icon(
               Icons.arrow_back_ios_new_rounded,
-              color: AppTheme.brandNavy,
+              color: AppTheme.inkPrimary(context),
               size: 20,
             ),
           ),
           const SizedBox(width: 4),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -90,7 +90,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w900,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                     letterSpacing: -0.5,
                   ),
                 ),
@@ -99,7 +99,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    color: Color(0xFF64748B),
+                    color: AppTheme.inkSecondary(context),
                   ),
                 ),
               ],
@@ -108,12 +108,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           TextButton(
             onPressed: () =>
                 ref.read(notificationsProvider.notifier).markAllAsRead(),
-            child: const Text(
+            child: Text(
               'Mark all read',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.brandCobalt,
+                color: AppTheme.cobalt(context),
               ),
             ),
           ),
@@ -130,34 +130,34 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           children: [
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                color: Color(0xFFEFF6FF),
+              decoration: BoxDecoration(
+                color: AppTheme.softTint(context, AppTheme.brandCobalt),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.notifications_off_outlined,
                 size: 48,
-                color: AppTheme.brandCobalt,
+                color: AppTheme.cobalt(context),
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'No notifications yet',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.brandNavy,
+                color: AppTheme.inkPrimary(context),
               ),
             ),
             const SizedBox(height: 8),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 40),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 40),
               child: Text(
                 'You\'ll be alerted here when payments, maintenance, or lease events happen.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
-                  color: Color(0xFF64748B),
+                  color: AppTheme.inkSecondary(context),
                   height: 1.4,
                 ),
               ),
@@ -264,10 +264,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   Widget _sectionLabel(String label) {
     return Text(
       label,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 11,
         fontWeight: FontWeight.w800,
-        color: Color(0xFF94A3B8),
+        color: AppTheme.inkSecondary(context),
         letterSpacing: 1.2,
       ),
     );
@@ -287,7 +287,7 @@ class _NotificationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final config = _configFor(item.type);
+    final config = _configFor(context, item.type);
 
     return Material(
       color: Colors.transparent,
@@ -297,21 +297,15 @@ class _NotificationCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.surfaceColor(context),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: item.isRead
-                  ? const Color(0xFFF1F5F9)
-                  : const Color(0xFFBFDBFE),
+                  ? AppTheme.hairlineBorder(context)
+                  : AppTheme.statusBorder(context, AppTheme.brandCobalt),
               width: item.isRead ? 1 : 1.5,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withAlpha(6),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            boxShadow: AppTheme.cardShadow(context),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -342,7 +336,7 @@ class _NotificationCard extends StatelessWidget {
                               fontWeight: item.isRead
                                   ? FontWeight.w600
                                   : FontWeight.w800,
-                              color: AppTheme.brandNavy,
+                              color: AppTheme.inkPrimary(context),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -350,10 +344,10 @@ class _NotificationCard extends StatelessWidget {
                         ),
                         Text(
                           _timeAgo(item.createdAt),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF94A3B8),
+                            color: AppTheme.inkSecondary(context),
                           ),
                         ),
                       ],
@@ -361,10 +355,10 @@ class _NotificationCard extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       item.message,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xFF64748B),
+                        color: AppTheme.inkSecondary(context),
                         height: 1.35,
                       ),
                       maxLines: 2,
@@ -379,8 +373,8 @@ class _NotificationCard extends StatelessWidget {
                   width: 8,
                   height: 8,
                   margin: const EdgeInsets.only(top: 4),
-                  decoration: const BoxDecoration(
-                    color: AppTheme.brandCobalt,
+                  decoration: BoxDecoration(
+                    color: AppTheme.cobalt(context),
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -401,14 +395,15 @@ class _NotificationCard extends StatelessWidget {
     return DateFormat('MMM d').format(dt);
   }
 
-  _NotifConfig _configFor(String type) {
+  _NotifConfig _configFor(BuildContext context, String type) {
+    final isDark = AppTheme.isDark(context);
     switch (type.toUpperCase()) {
       case 'PAYMENT_RECEIVED':
       case 'PAYMENT_APPROVED':
       case 'UPGRADE_APPROVED':
         return _NotifConfig(
-          bgColor: const Color(0xFFDCFCE7),
-          iconColor: const Color(0xFF16A34A),
+          bgColor: AppTheme.statusBg(context, AppTheme.successColor),
+          iconColor: AppTheme.successInk(context),
           icon: type.toUpperCase() == 'UPGRADE_APPROVED'
               ? Icons.workspace_premium_rounded
               : Icons.payments_rounded,
@@ -418,8 +413,8 @@ class _NotificationCard extends StatelessWidget {
       case 'UPGRADE_REJECTED':
       case 'SUBSCRIPTION_EXPIRED':
         return _NotifConfig(
-          bgColor: const Color(0xFFFEE2E2),
-          iconColor: const Color(0xFFDC2626),
+          bgColor: AppTheme.statusBg(context, AppTheme.dangerColor),
+          iconColor: AppTheme.dangerInk(context),
           icon: Icons.warning_amber_rounded,
         );
       case 'LEASE_EXPIRING':
@@ -427,29 +422,29 @@ class _NotificationCard extends StatelessWidget {
       case 'SUBSCRIPTION_EXPIRING_7D':
       case 'SUBSCRIPTION_EXPIRING_1D':
         return _NotifConfig(
-          bgColor: const Color(0xFFFEF3C7),
-          iconColor: const Color(0xFFD97706),
+          bgColor: AppTheme.statusBg(context, AppTheme.warningColor),
+          iconColor: AppTheme.warningInk(context),
           icon: Icons.schedule_rounded,
         );
       case 'MAINTENANCE_LOGGED':
       case 'MAINTENANCE_COMPLETED':
       case 'PLUMBING_REQUEST':
         return _NotifConfig(
-          bgColor: const Color(0xFFF0F9FF),
-          iconColor: const Color(0xFF0284C7),
+          bgColor: AppTheme.statusBg(context, AppTheme.brandCobalt),
+          iconColor: AppTheme.cobalt(context),
           icon: Icons.home_repair_service_rounded,
         );
       case 'TENANT_APPLICATION':
       case 'NEW_TENANT_APPLICATION':
         return _NotifConfig(
-          bgColor: const Color(0xFFEDE9FE),
-          iconColor: const Color(0xFF7C3AED),
+          bgColor: AppTheme.statusBg(context, const Color(0xFF0D9488)),
+          iconColor: isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0D9488),
           icon: Icons.person_add_rounded,
         );
       default:
         return _NotifConfig(
-          bgColor: const Color(0xFFF1F5F9),
-          iconColor: const Color(0xFF64748B),
+          bgColor: AppTheme.elevatedSurfaceColor(context),
+          iconColor: AppTheme.inkSecondary(context),
           icon: Icons.notifications_rounded,
         );
     }

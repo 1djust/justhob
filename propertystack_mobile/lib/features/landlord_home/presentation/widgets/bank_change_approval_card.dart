@@ -53,21 +53,21 @@ class _BankChangeApprovalCardState
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text(
+        title: Text(
           'Reject Bank Change?',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
-            color: AppTheme.brandNavy,
+            color: AppTheme.inkPrimary(ctx),
           ),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Your current active bank account will continue showing to tenants.',
-              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary(ctx)),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -143,6 +143,15 @@ class _BankChangeApprovalCardState
 
     if (pending.isEmpty) return const SizedBox.shrink();
 
+    final surface = AppTheme.surfaceColor(context);
+    final elevated = AppTheme.elevatedSurfaceColor(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final cobalt = AppTheme.cobalt(context);
+    final dangerInk = AppTheme.dangerInk(context);
+    final warningInk = AppTheme.warningInk(context);
+
     return Column(
       children: pending.map((req) {
         final isProcessing = _processingId == req.id;
@@ -153,16 +162,13 @@ class _BankChangeApprovalCardState
           width: double.infinity,
           margin: const EdgeInsets.only(bottom: 16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFFCD34D), width: 1.2),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            border: Border.all(
+              color: AppTheme.statusBorder(context, AppTheme.warningColor),
+              width: 1.2,
+            ),
+            boxShadow: AppTheme.cardShadow(context),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,18 +177,20 @@ class _BankChangeApprovalCardState
                 width: double.infinity,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFFFBEB),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(17)),
+                decoration: BoxDecoration(
+                  color: AppTheme.statusBg(context, AppTheme.warningColor),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
                   border: Border(
-                    bottom: BorderSide(color: Color(0xFFFDE68A)),
+                    bottom: BorderSide(
+                      color: AppTheme.statusBorder(context, AppTheme.warningColor),
+                    ),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.verified_user_outlined,
-                      color: AppTheme.warningColor,
+                      color: warningInk,
                       size: 18,
                     ),
                     const SizedBox(width: 8),
@@ -190,21 +198,21 @@ class _BankChangeApprovalCardState
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Bank Account Change Approval Required',
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.brandNavy,
+                              color: inkPrimary,
                             ),
                           ),
                           if (req.requesterName != null)
                             Text(
                               'Requested by ${req.requesterName}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w500,
-                                color: Color(0xFF64748B),
+                                color: inkSecondary,
                               ),
                             ),
                         ],
@@ -222,36 +230,36 @@ class _BankChangeApprovalCardState
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: elevated,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: hairline),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'CURRENT ACTIVE ACCOUNT',
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.5,
-                              color: Color(0xFF64748B),
+                              color: inkSecondary,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             req.currentAccountNumber ?? '—',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.brandNavy,
+                              color: inkPrimary,
                             ),
                           ),
                           Text(
                             '${currentBank != 'N/A' ? currentBank : 'Bank'}${req.currentAccountName?.isNotEmpty == true ? ' · ${req.currentAccountName}' : ''}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF64748B),
+                              color: inkSecondary,
                             ),
                           ),
                         ],
@@ -262,37 +270,39 @@ class _BankChangeApprovalCardState
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppTheme.brandSkyTint,
+                        color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppTheme.brandSkyBorder),
+                        border: Border.all(
+                          color: AppTheme.statusBorder(context, AppTheme.brandCobalt),
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'PROPOSED NEW ACCOUNT',
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.5,
-                              color: AppTheme.brandCobalt,
+                              color: cobalt,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             req.proposedAccountNumber,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.brandNavy,
+                              color: inkPrimary,
                             ),
                           ),
                           Text(
                             '${proposedBank != 'N/A' ? proposedBank : 'Bank'} · ${req.proposedAccountName}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF334155),
+                              color: inkSecondary,
                             ),
                           ),
                         ],
@@ -302,10 +312,10 @@ class _BankChangeApprovalCardState
                       const SizedBox(height: 10),
                       Text(
                         'Reason: ${req.reason}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF475569),
+                          color: inkSecondary,
                         ),
                       ),
                     ],
@@ -318,8 +328,13 @@ class _BankChangeApprovalCardState
                                 isProcessing ? null : () => _handleReject(req),
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size(0, 44),
-                              foregroundColor: const Color(0xFFDC2626),
-                              side: const BorderSide(color: Color(0xFFFCA5A5)),
+                              foregroundColor: dangerInk,
+                              side: BorderSide(
+                                color: AppTheme.statusBorder(
+                                  context,
+                                  AppTheme.dangerColor,
+                                ),
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),

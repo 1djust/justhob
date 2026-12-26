@@ -70,34 +70,34 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
 
     switch (payment.status) {
       case 'PAID':
-        statusColor = const Color(0xFF15803D);
-        statusBg = const Color(0xFFDCFCE7);
+        statusColor = AppTheme.successInk(context);
+        statusBg = AppTheme.statusBg(context, AppTheme.successColor);
         statusLabel = 'Paid';
         break;
       case 'PARTIALLY_PAID':
-        statusColor = AppTheme.brandCobalt;
-        statusBg = const Color(0xFFEFF6FF);
+        statusColor = AppTheme.cobalt(context);
+        statusBg = AppTheme.statusBg(context, AppTheme.brandCobalt);
         statusLabel = 'Partially Paid';
         break;
       case 'REJECTED':
-        statusColor = const Color(0xFFEF4444);
-        statusBg = const Color(0xFFFEF2F2);
+        statusColor = AppTheme.dangerInk(context);
+        statusBg = AppTheme.statusBg(context, AppTheme.dangerColor);
         statusLabel = 'Rejected';
         break;
       case 'OVERDUE':
-        statusColor = const Color(0xFFEF4444);
-        statusBg = const Color(0xFFFEF2F2);
+        statusColor = AppTheme.dangerInk(context);
+        statusBg = AppTheme.statusBg(context, AppTheme.dangerColor);
         statusLabel = 'Overdue';
         break;
       case 'UNDER_REVIEW':
-        statusColor = const Color(0xFFD97706);
-        statusBg = const Color(0xFFFFFBEB);
+        statusColor = AppTheme.warningInk(context);
+        statusBg = AppTheme.statusBg(context, AppTheme.warningColor);
         statusLabel = 'Pending Review';
         break;
       case 'PENDING':
       default:
-        statusColor = const Color(0xFFD97706);
-        statusBg = const Color(0xFFFFFBEB);
+        statusColor = AppTheme.warningInk(context);
+        statusBg = AppTheme.statusBg(context, AppTheme.warningColor);
         statusLabel = 'Pending';
         break;
     }
@@ -125,7 +125,7 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppTheme.scaffoldColor(context),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
@@ -154,12 +154,12 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
               _buildReceivingAccountCard(context, authUser, isManager: isManager),
               const SizedBox(height: 24),              // Proof Image Preview / Submitted Receipt Box / Overdue Banner
               if (payment.status == 'OVERDUE') ...[
-                const Text(
+                Text(
                   'Invoice & Proof Status',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -167,9 +167,11 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                   width: double.infinity,
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: AppTheme.statusBg(context, AppTheme.dangerColor),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFFCA5A5)),
+                    border: Border.all(
+                        color: AppTheme.statusBorder(
+                            context, AppTheme.dangerColor)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,26 +179,34 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                       Row(
                         children: [
                           Container(
-                            width: 40, height: 40,
+                            width: 40,
+                            height: 40,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFDC2626),
+                              color: AppTheme.dangerColor,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(Icons.error_outline_rounded, color: Colors.white, size: 22),
+                            child: const Icon(Icons.error_outline_rounded,
+                                color: Colors.white, size: 22),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'Overdue Invoice — No Proof Submitted',
-                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF991B1B)),
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.dangerInk(context)),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   'Due Date: $formattedDueDate | Balance: ${currencyFormatter.format(payment.amount - (payment.amountPaid ?? 0))}',
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626), fontWeight: FontWeight.w600),
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.dangerInk(context),
+                                      fontWeight: FontWeight.w600),
                                 ),
                               ],
                             ),
@@ -204,21 +214,24 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                         ],
                       ),
                       const SizedBox(height: 12),
-                      const Text(
+                      Text(
                         'This invoice is past due. The resident has not uploaded or submitted any proof of payment.',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF7F1D1D), fontWeight: FontWeight.w500),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.inkPrimary(context),
+                            fontWeight: FontWeight.w500),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 24),
               ] else if (proofImage != null) ...[
-                const Text(
+                Text(
                   'Submitted Receipt / Proof',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -228,16 +241,11 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                     height: 200,
                     width: double.infinity,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppTheme.surfaceColor(context),
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withAlpha(5),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
+                      border:
+                          Border.all(color: AppTheme.hairlineBorder(context)),
+                      boxShadow: AppTheme.cardShadow(context),
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(18),
@@ -274,12 +282,12 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 ),
                 const SizedBox(height: 24),
               ] else if (payment.status == 'UNDER_REVIEW' || payment.status == 'PENDING') ...[
-                const Text(
+                Text(
                   'Submitted Receipt / Proof',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -287,9 +295,11 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                   width: double.infinity,
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
+                    color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                    border: Border.all(
+                        color: AppTheme.statusBorder(
+                            context, AppTheme.brandCobalt)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -297,12 +307,14 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                       Row(
                         children: [
                           Container(
-                            width: 40, height: 40,
+                            width: 40,
+                            height: 40,
                             decoration: BoxDecoration(
                               color: AppTheme.brandCobalt,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(Icons.receipt_long_rounded, color: Colors.white, size: 22),
+                            child: const Icon(Icons.receipt_long_rounded,
+                                color: Colors.white, size: 22),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -311,14 +323,20 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                               children: [
                                 Text(
                                   'Bank Transfer Advice — $tenantName',
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.infoInk(context)),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   payment.receiptId != null
                                       ? 'Ref: ${payment.receiptId}'
                                       : 'Payment ID: #${payment.id.length > 8 ? payment.id.substring(0, 8).toUpperCase() : payment.id.toUpperCase()}',
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.brandCobalt, fontWeight: FontWeight.w600),
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.cobalt(context),
+                                      fontWeight: FontWeight.w600),
                                 ),
                               ],
                             ),
@@ -329,23 +347,34 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppTheme.surfaceColor(context),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFDBEAFE)),
+                          border: Border.all(
+                              color: AppTheme.statusBorder(
+                                  context, AppTheme.brandCobalt)),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Proof Status:', style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500)),
+                            Text('Proof Status:',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.inkSecondary(context),
+                                    fontWeight: FontWeight.w500)),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
+                                color: AppTheme.statusBg(
+                                    context, AppTheme.warningColor),
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Awaiting Manager Review',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFD97706)),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.warningInk(context)),
                               ),
                             ),
                           ],
@@ -363,26 +392,30 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppTheme.surfaceColor(context),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border:
+                        Border.all(color: AppTheme.hairlineBorder(context)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'TENANT NOTE',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF94A3B8),
+                          color: AppTheme.inkSecondary(context),
                           letterSpacing: 0.8,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         payment.note!,
-                        style: const TextStyle(fontSize: 14, color: AppTheme.brandNavy, fontWeight: FontWeight.w500),
+                        style: TextStyle(
+                            fontSize: 14,
+                            color: AppTheme.inkPrimary(context),
+                            fontWeight: FontWeight.w500),
                       ),
                     ],
                   ),
@@ -407,27 +440,37 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: AppTheme.statusBg(context, AppTheme.dangerColor),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFFECACA)),
+                    border: Border.all(
+                        color: AppTheme.statusBorder(
+                            context, AppTheme.dangerColor)),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.cancel_rounded, color: Color(0xFFEF4444), size: 20),
+                      Icon(Icons.cancel_rounded,
+                          color: AppTheme.dangerInk(context), size: 20),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'REJECTION REASON',
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFFEF4444), letterSpacing: 0.8),
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.dangerInk(context),
+                                  letterSpacing: 0.8),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               payment.rejectionReason!,
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF991B1B)),
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.inkPrimary(context)),
                             ),
                           ],
                         ),
@@ -439,12 +482,12 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
               ],
 
               // 3. Payment Timeline Section
-              const Text(
+              Text(
                 'Payment Timeline',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.brandNavy,
+                  color: AppTheme.inkPrimary(context),
                   letterSpacing: -0.4,
                 ),
               ),
@@ -523,15 +566,18 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppTheme.brandSkyTint,
+                    color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppTheme.brandSkyBorder),
+                    border: Border.all(
+                        color: AppTheme.statusBorder(
+                            context, AppTheme.brandCobalt)),
                   ),
-                  child: const Row(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.verified_user_outlined, color: AppTheme.brandCobalt, size: 20),
-                      SizedBox(width: 12),
+                      Icon(Icons.verified_user_outlined,
+                          color: AppTheme.cobalt(context), size: 20),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -541,15 +587,15 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
-                                color: AppTheme.brandNavy,
+                                color: AppTheme.inkPrimary(context),
                               ),
                             ),
-                            SizedBox(height: 4),
+                            const SizedBox(height: 4),
                             Text(
                               'Your property manager will confirm receipt and approve this payment.',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFF475569),
+                                color: AppTheme.inkSecondary(context),
                                 height: 1.4,
                               ),
                             ),
@@ -578,31 +624,25 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppTheme.surfaceColor(context),
               shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withAlpha(5),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border.all(color: AppTheme.hairlineBorder(context)),
+              boxShadow: AppTheme.cardShadow(context),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.chevron_left_rounded,
-              color: AppTheme.brandNavy,
+              color: AppTheme.inkPrimary(context),
               size: 26,
             ),
           ),
         ),
         const SizedBox(width: 14),
-        const Text(
+        Text(
           'Payment Record',
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w800,
-            color: AppTheme.brandNavy,
+            color: AppTheme.inkPrimary(context),
             letterSpacing: -0.5,
           ),
         ),
@@ -626,16 +666,10 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(6),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
+        boxShadow: AppTheme.cardShadow(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -647,12 +681,12 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: AppTheme.softTint(context, AppTheme.brandCobalt),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.article_outlined,
-                  color: AppTheme.brandCobalt,
+                  color: AppTheme.cobalt(context),
                   size: 24,
                 ),
               ),
@@ -675,27 +709,27 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
           ),
           const SizedBox(height: 20),
 
-          const Text(
+          Text(
             'Invoice Amount',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w400,
-              color: Color(0xFF64748B),
+              color: AppTheme.inkSecondary(context),
             ),
           ),
           const SizedBox(height: 6),
           Text(
             currencyFormatter.format(payment.amount),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 30,
               fontWeight: FontWeight.w800,
-              color: AppTheme.brandNavy,
+              color: AppTheme.inkPrimary(context),
               letterSpacing: -0.8,
             ),
           ),
           const SizedBox(height: 20),
 
-          const Divider(color: Color(0xFFF1F5F9), height: 1),
+          Divider(color: AppTheme.hairlineBorder(context), height: 1),
           const SizedBox(height: 20),
 
           _buildDetailRow('Tenant', tenantName),
@@ -717,20 +751,20 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w400,
-            color: Color(0xFF64748B),
+            color: AppTheme.inkSecondary(context),
           ),
         ),
         const SizedBox(width: 16),
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: AppTheme.brandNavy,
+              color: AppTheme.inkPrimary(context),
             ),
             textAlign: TextAlign.end,
           ),
@@ -765,7 +799,7 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                   Container(
                     width: 2,
                     height: 48,
-                    color: const Color(0xFFE2E8F0),
+                    color: AppTheme.hairlineBorder(context),
                   ),
                 ],
               ),
@@ -775,19 +809,26 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Invoice Sent',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.inkPrimary(context)),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       'Automatically generated and sent to $firstName',
-                      style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.inkSecondary(context)),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
+                    Text(
                       'Oct 01, 2024',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.inkSecondary(context)),
                     ),
                   ],
                 ),
@@ -820,7 +861,10 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                       status == 'PAID'
                           ? 'Payment Approved'
                           : (status == 'REJECTED' ? 'Payment Proof Rejected' : 'Reminder Triggered'),
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.inkPrimary(context)),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -829,12 +873,16 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                           : (status == 'REJECTED'
                               ? 'Rejected by manager'
                               : 'Auto-reminder dispatched'),
-                      style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.inkSecondary(context)),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
+                    Text(
                       'Oct 10, 2024',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.inkSecondary(context)),
                     ),
                   ],
                 ),
@@ -871,9 +919,9 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
         return Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
           child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.only(
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceColor(ctx),
+              borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(28),
                 topRight: Radius.circular(28),
               ),
@@ -885,10 +933,11 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
               children: [
                 Center(
                   child: Container(
-                    width: 40, height: 4,
+                    width: 40,
+                    height: 4,
                     margin: const EdgeInsets.only(bottom: 20),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE2E8F0),
+                      color: AppTheme.hairlineBorder(ctx),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -897,25 +946,32 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 Row(
                   children: [
                     Container(
-                      width: 44, height: 44,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFDCFCE7),
+                        color: AppTheme.statusBg(ctx, AppTheme.successColor),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.check_circle_outline_rounded, color: Color(0xFF16A34A), size: 24),
+                      child: Icon(Icons.check_circle_outline_rounded,
+                          color: AppTheme.successInk(ctx), size: 24),
                     ),
                     const SizedBox(width: 14),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'Approve Payment',
-                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                            style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.inkPrimary(ctx)),
                           ),
                           Text(
                             'Verify & confirm tenant\'s submitted payment',
-                            style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                            style: TextStyle(
+                                fontSize: 13,
+                                color: AppTheme.inkSecondary(ctx)),
                           ),
                         ],
                       ),
@@ -928,24 +984,34 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'AMOUNT SENT BY TENANT',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.5),
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.inkSecondary(ctx),
+                          letterSpacing: 0.5),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: AppTheme.elevatedSurfaceColor(ctx),
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: const Color(0xFFCBD5E1)),
+                        border:
+                            Border.all(color: AppTheme.hairlineBorder(ctx)),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
-                          Icon(Icons.lock_outline_rounded, size: 12, color: Color(0xFF64748B)),
-                          SizedBox(width: 4),
+                          Icon(Icons.lock_outline_rounded,
+                              size: 12, color: AppTheme.inkSecondary(ctx)),
+                          const SizedBox(width: 4),
                           Text(
                             'NON-EDITABLE',
-                            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF64748B)),
+                            style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.inkSecondary(ctx)),
                           ),
                         ],
                       ),
@@ -955,20 +1021,25 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 const SizedBox(height: 8),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppTheme.elevatedSurfaceColor(ctx),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: AppTheme.hairlineBorder(ctx)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         currencyFormatter.format(tenantSentAmount),
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: AppTheme.brandNavy),
+                        style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                            color: AppTheme.inkPrimary(ctx)),
                       ),
-                      const Icon(Icons.verified_outlined, color: Color(0xFF16A34A), size: 22),
+                      Icon(Icons.verified_outlined,
+                          color: AppTheme.successInk(ctx), size: 22),
                     ],
                   ),
                 ),
@@ -978,10 +1049,18 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: isPartial ? const Color(0xFFFFFBEB) : const Color(0xFFECFDF5),
+                    color: AppTheme.statusBg(
+                        ctx,
+                        isPartial
+                            ? AppTheme.warningColor
+                            : AppTheme.successColor),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: isPartial ? const Color(0xFFFDE68A) : const Color(0xFFA7F3D0),
+                      color: AppTheme.statusBorder(
+                          ctx,
+                          isPartial
+                              ? AppTheme.warningColor
+                              : AppTheme.successColor),
                     ),
                   ),
                   child: Column(
@@ -995,42 +1074,67 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w900,
-                              color: isPartial ? const Color(0xFFB45309) : const Color(0xFF047857),
+                              color: isPartial
+                                  ? AppTheme.warningInk(ctx)
+                                  : AppTheme.successInk(ctx),
                               letterSpacing: 0.6,
                             ),
                           ),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: isPartial ? const Color(0xFFFEF3C7) : const Color(0xFFDCFCE7),
+                              color: AppTheme.statusBg(
+                                  ctx,
+                                  isPartial
+                                      ? AppTheme.warningColor
+                                      : AppTheme.successColor),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: isPartial ? const Color(0xFFFCD34D) : const Color(0xFF86EFAC),
+                                color: AppTheme.statusBorder(
+                                    ctx,
+                                    isPartial
+                                        ? AppTheme.warningColor
+                                        : AppTheme.successColor),
                               ),
                             ),
                             child: Text(
-                              isPartial ? 'PART PAYMENT' : 'FULL PAYMENT AT ONCE',
+                              isPartial
+                                  ? 'PART PAYMENT'
+                                  : 'FULL PAYMENT AT ONCE',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w900,
-                                color: isPartial ? const Color(0xFFB45309) : const Color(0xFF15803D),
+                                color: isPartial
+                                    ? AppTheme.warningInk(ctx)
+                                    : AppTheme.successInk(ctx),
                               ),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
-                      const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                      Divider(height: 1, color: AppTheme.hairlineBorder(ctx)),
                       const SizedBox(height: 12),
 
-                      _buildSummaryRow('Total Invoice Amount', currencyFormatter.format(totalInvoice)),
-                      const SizedBox(height: 6),
-                      _buildSummaryRow('Amount Sent by Tenant', currencyFormatter.format(tenantSentAmount), isHighlighted: true),
+                      _buildSummaryRow(
+                          ctx,
+                          'Total Invoice Amount',
+                          currencyFormatter.format(totalInvoice)),
                       const SizedBox(height: 6),
                       _buildSummaryRow(
+                          ctx,
+                          'Amount Sent by Tenant',
+                          currencyFormatter.format(tenantSentAmount),
+                          isHighlighted: true),
+                      const SizedBox(height: 6),
+                      _buildSummaryRow(
+                        ctx,
                         'Remaining Balance After Approval',
                         currencyFormatter.format(remainingAfter),
-                        color: remainingAfter > 0 ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                        color: remainingAfter > 0
+                            ? AppTheme.dangerInk(ctx)
+                            : AppTheme.successInk(ctx),
                       ),
 
                       const SizedBox(height: 12),
@@ -1038,8 +1142,12 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
-                            isPartial ? Icons.warning_amber_rounded : Icons.check_circle_rounded,
-                            color: isPartial ? const Color(0xFFD97706) : const Color(0xFF16A34A),
+                            isPartial
+                                ? Icons.warning_amber_rounded
+                                : Icons.check_circle_rounded,
+                            color: isPartial
+                                ? AppTheme.warningInk(ctx)
+                                : AppTheme.successInk(ctx),
                             size: 18,
                           ),
                           const SizedBox(width: 8),
@@ -1050,7 +1158,7 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                                   : 'This will clear the total invoice balance. The payment will be marked as FULLY SETTLED.',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: isPartial ? const Color(0xFF92400E) : const Color(0xFF065F46),
+                                color: AppTheme.inkPrimary(ctx),
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -1139,9 +1247,9 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
         return Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
           child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.only(
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceColor(ctx),
+              borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(28),
                 topRight: Radius.circular(28),
               ),
@@ -1153,10 +1261,11 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
               children: [
                 Center(
                   child: Container(
-                    width: 40, height: 4,
+                    width: 40,
+                    height: 4,
                     margin: const EdgeInsets.only(bottom: 20),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE2E8F0),
+                      color: AppTheme.hairlineBorder(ctx),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -1165,25 +1274,32 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 Row(
                   children: [
                     Container(
-                      width: 44, height: 44,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFEF2F2),
+                        color: AppTheme.statusBg(ctx, AppTheme.dangerColor),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.cancel_outlined, color: Color(0xFFDC2626), size: 24),
+                      child: Icon(Icons.cancel_outlined,
+                          color: AppTheme.dangerInk(ctx), size: 24),
                     ),
                     const SizedBox(width: 14),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'Reject Payment Proof',
-                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                            style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.inkPrimary(ctx)),
                           ),
                           Text(
                             'Provide a reason for rejection',
-                            style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                            style: TextStyle(
+                                fontSize: 13,
+                                color: AppTheme.inkSecondary(ctx)),
                           ),
                         ],
                       ),
@@ -1192,31 +1308,39 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 ),
                 const SizedBox(height: 24),
 
-                const Text(
+                Text(
                   'Rejection Reason *',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.inkSecondary(ctx)),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: reasonController,
                   maxLines: 3,
-                  style: const TextStyle(fontSize: 14, color: AppTheme.brandNavy),
+                  style: TextStyle(
+                      fontSize: 14, color: AppTheme.inkPrimary(ctx)),
                   decoration: InputDecoration(
                     hintText: 'e.g. Amount does not match, receipt is unclear...',
-                    hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
+                    hintStyle: TextStyle(
+                        color: AppTheme.inkSecondary(ctx), fontSize: 14),
                     filled: true,
-                    fillColor: const Color(0xFFF8FAFC),
+                    fillColor: AppTheme.elevatedSurfaceColor(ctx),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      borderSide:
+                          BorderSide(color: AppTheme.hairlineBorder(ctx)),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      borderSide:
+                          BorderSide(color: AppTheme.hairlineBorder(ctx)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFFDC2626), width: 1.5),
+                      borderSide: BorderSide(
+                          color: AppTheme.dangerInk(ctx), width: 1.5),
                     ),
                   ),
                 ),
@@ -1330,9 +1454,9 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
       isScrollControlled: true,
       builder: (ctx) {
         return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.only(
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceColor(ctx),
+            borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(28),
               topRight: Radius.circular(28),
             ),
@@ -1344,10 +1468,11 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
             children: [
               Center(
                 child: Container(
-                  width: 40, height: 4,
+                  width: 40,
+                  height: 4,
                   margin: const EdgeInsets.only(bottom: 20),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE2E8F0),
+                    color: AppTheme.hairlineBorder(ctx),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -1355,14 +1480,21 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
               Row(
                 children: [
                   Container(
-                    width: 44, height: 44,
+                    width: 44,
+                    height: 44,
                     decoration: BoxDecoration(
-                      color: isOverdue ? const Color(0xFFFEF2F2) : const Color(0xFFEFF6FF),
+                      color: AppTheme.statusBg(
+                          ctx,
+                          isOverdue
+                              ? AppTheme.dangerColor
+                              : AppTheme.brandCobalt),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Icon(
                       Icons.send_rounded,
-                      color: isOverdue ? const Color(0xFFDC2626) : AppTheme.brandCobalt,
+                      color: isOverdue
+                          ? AppTheme.dangerInk(ctx)
+                          : AppTheme.cobalt(ctx),
                       size: 22,
                     ),
                   ),
@@ -1372,12 +1504,19 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          isOverdue ? 'Dispatch Overdue Notice' : 'Send Payment Reminder',
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                          isOverdue
+                              ? 'Dispatch Overdue Notice'
+                              : 'Send Payment Reminder',
+                          style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.inkPrimary(ctx)),
                         ),
                         Text(
                           'Notify $tenantName regarding $amountDueStr balance',
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                          style: TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.inkSecondary(ctx)),
                         ),
                       ],
                     ),
@@ -1390,25 +1529,36 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppTheme.elevatedSurfaceColor(ctx),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: AppTheme.hairlineBorder(ctx)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'DELIVERY CHANNELS',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF64748B), letterSpacing: 0.6),
+                      style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          color: AppTheme.inkSecondary(ctx),
+                          letterSpacing: 0.6),
                     ),
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        _buildChannelBadge(Icons.email_outlined, 'Email Advice'),
+                        _buildChannelBadge(
+                            ctx, Icons.email_outlined, 'Email Advice'),
                         const SizedBox(width: 8),
-                        _buildChannelBadge(Icons.notifications_active_outlined, 'Push Notification'),
+                        _buildChannelBadge(
+                            ctx,
+                            Icons.notifications_active_outlined,
+                            'Push Notification'),
                         const SizedBox(width: 8),
-                        _buildChannelBadge(Icons.chat_bubble_outline_rounded, 'In-App Alert'),
+                        _buildChannelBadge(
+                            ctx,
+                            Icons.chat_bubble_outline_rounded,
+                            'In-App Alert'),
                       ],
                     ),
                   ],
@@ -1417,24 +1567,32 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
               const SizedBox(height: 16),
 
               // Live Message Preview Box
-              const Text(
+              Text(
                 'MESSAGE PREVIEW',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF64748B), letterSpacing: 0.6),
+                style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                    color: AppTheme.inkSecondary(ctx),
+                    letterSpacing: 0.6),
               ),
               const SizedBox(height: 6),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
+                  color: AppTheme.elevatedSurfaceColor(ctx),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                  border: Border.all(color: AppTheme.hairlineBorder(ctx)),
                 ),
                 child: Text(
                   isOverdue
                       ? 'Dear $tenantName,\nYour rent invoice balance of $amountDueStr for $propertyName is currently OVERDUE. Please log in to PropertyStack to upload your payment receipt or make payment immediately.'
                       : 'Dear $tenantName,\nThis is a friendly reminder regarding your upcoming rent invoice balance of $amountDueStr for $propertyName. Please log in to PropertyStack to submit your payment proof.',
-                  style: const TextStyle(fontSize: 12, height: 1.5, color: Color(0xFF334155), fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: AppTheme.inkPrimary(ctx),
+                      fontWeight: FontWeight.w500),
                 ),
               ),
               const SizedBox(height: 24),
@@ -1498,20 +1656,24 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
     }
   }
 
-  Widget _buildChannelBadge(IconData icon, String label) {
+  Widget _buildChannelBadge(BuildContext ctx, IconData icon, String label) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surfaceColor(ctx),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFCBD5E1)),
+        border: Border.all(color: AppTheme.hairlineBorder(ctx)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: AppTheme.brandCobalt),
+          Icon(icon, size: 12, color: AppTheme.cobalt(ctx)),
           const SizedBox(width: 4),
-          Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.inkPrimary(ctx))),
         ],
       ),
     );
@@ -1531,16 +1693,10 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(8),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
+        boxShadow: AppTheme.cardShadow(context),
       ),
       child: Column(
         children: [
@@ -1565,18 +1721,18 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                   width: 56,
                   height: 56,
                   decoration: BoxDecoration(
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.navyOrCobalt(context),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: const Icon(Icons.verified_outlined, color: Colors.white, size: 28),
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'PROPERTYSTACK SETTLEMENT',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w900,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                     letterSpacing: -0.3,
                   ),
                 ),
@@ -1584,21 +1740,24 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
+                    color: AppTheme.statusBg(context, AppTheme.successColor),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF86EFAC)),
+                    border: Border.all(
+                        color: AppTheme.statusBorder(
+                            context, AppTheme.successColor)),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.check_circle_rounded, color: Color(0xFF15803D), size: 12),
-                      SizedBox(width: 4),
+                      Icon(Icons.check_circle_rounded,
+                          color: AppTheme.successInk(context), size: 12),
+                      const SizedBox(width: 4),
                       Text(
                         'CERTIFIED DIGITAL RECEIPT',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w900,
-                          color: Color(0xFF15803D),
+                          color: AppTheme.successInk(context),
                           letterSpacing: 0.8,
                         ),
                       ),
@@ -1610,21 +1769,24 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 // Amount
                 Text(
                   currencyFormatter.format(payment.amountPaid ?? payment.amount),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.w900,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                     letterSpacing: -0.8,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Total Amount Paid & Settled',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.inkSecondary(context),
+                      fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 20),
 
-                const Divider(color: Color(0xFFE2E8F0), height: 1),
+                Divider(color: AppTheme.hairlineBorder(context), height: 1),
                 const SizedBox(height: 16),
 
                 _buildReceiptRow('Tenant', tenantName),
@@ -1686,8 +1848,11 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                     icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
                     label: const Text('Export / Share PDF Receipt', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.brandCobalt,
-                      side: const BorderSide(color: Color(0xFFBFDBFE), width: 1.5),
+                      foregroundColor: AppTheme.cobalt(context),
+                      side: BorderSide(
+                          color: AppTheme.statusBorder(
+                              context, AppTheme.brandCobalt),
+                          width: 1.5),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                   ),
@@ -1706,17 +1871,25 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
       children: [
         Text(
           label.toUpperCase(),
-          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF94A3B8), letterSpacing: 0.6),
+          style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.inkSecondary(context),
+              letterSpacing: 0.6),
         ),
         Text(
           value,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+          style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.inkPrimary(context)),
         ),
       ],
     );
   }
 
-  Widget _buildSummaryRow(String label, String value, {bool isHighlighted = false, Color? color}) {
+  Widget _buildSummaryRow(BuildContext ctx, String label, String value,
+      {bool isHighlighted = false, Color? color}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -1725,7 +1898,9 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
           style: TextStyle(
             fontSize: 12,
             fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.w500,
-            color: isHighlighted ? AppTheme.brandNavy : const Color(0xFF64748B),
+            color: isHighlighted
+                ? AppTheme.inkPrimary(ctx)
+                : AppTheme.inkSecondary(ctx),
           ),
         ),
         Text(
@@ -1733,7 +1908,10 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
           style: TextStyle(
             fontSize: 13,
             fontWeight: isHighlighted ? FontWeight.w900 : FontWeight.w700,
-            color: color ?? (isHighlighted ? const Color(0xFF16A34A) : AppTheme.brandNavy),
+            color: color ??
+                (isHighlighted
+                    ? AppTheme.successInk(ctx)
+                    : AppTheme.inkPrimary(ctx)),
           ),
         ),
       ],
@@ -1755,21 +1933,23 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppTheme.brandSkyTint,
+          color: AppTheme.statusBg(context, AppTheme.brandCobalt),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.brandSkyBorder),
+          border: Border.all(
+              color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
         ),
-        child: const Row(
+        child: Row(
           children: [
-            Icon(Icons.account_balance_rounded, color: AppTheme.brandCobalt, size: 18),
-            SizedBox(width: 10),
+            Icon(Icons.account_balance_rounded,
+                color: AppTheme.cobalt(context), size: 18),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Receiving rent account is configured on this property\'s assigned Landlord (Owners → Landlord Settings).',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: AppTheme.brandNavy,
+                  color: AppTheme.inkPrimary(context),
                 ),
               ),
             ),
@@ -1783,21 +1963,22 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.surfaceColor(context),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppTheme.hairlineBorder(context)),
         ),
-        child: const Row(
+        child: Row(
           children: [
-            Icon(Icons.account_balance_rounded, color: Color(0xFF64748B), size: 18),
-            SizedBox(width: 10),
+            Icon(Icons.account_balance_rounded,
+                color: AppTheme.inkSecondary(context), size: 18),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Your landlord rent collection bank account is not yet configured by your Property Manager.',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF64748B),
+                  color: AppTheme.inkSecondary(context),
                 ),
               ),
             ),
@@ -1810,9 +1991,10 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.brandSkyTint,
+        color: AppTheme.statusBg(context, AppTheme.brandCobalt),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.brandSkyBorder),
+        border: Border.all(
+            color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
       ),
       child: Row(
         children: [
@@ -1820,7 +2002,7 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: AppTheme.brandNavy,
+              color: AppTheme.navyOrCobalt(context),
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(
@@ -1838,29 +2020,29 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                   isManager
                       ? 'TENANT PAYMENT ACCOUNT'
                       : 'TENANT PAYMENT ACCOUNT · MANAGED BY PROPERTY MANAGER',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.4,
-                    color: AppTheme.brandCobalt,
+                    color: AppTheme.cobalt(context),
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   accNum,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.5,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                   ),
                 ),
                 Text(
                   '${bankName != 'N/A' ? bankName : 'Bank'}${accName != null && accName.isNotEmpty ? ' · $accName' : ''}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF475569),
+                    color: AppTheme.inkSecondary(context),
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1880,10 +2062,10 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                 ),
               );
             },
-            icon: const Icon(
+            icon: Icon(
               Icons.copy_rounded,
               size: 18,
-              color: AppTheme.brandCobalt,
+              color: AppTheme.cobalt(context),
             ),
             tooltip: 'Copy account number',
           ),

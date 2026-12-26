@@ -25,9 +25,11 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final property = widget.property;
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.scaffoldColor(context),
       body: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -43,20 +45,20 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                 children: [
                   Text(
                     property.name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.brandNavy,
+                      color: inkPrimary,
                       letterSpacing: -0.5,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     property.address,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w400,
-                      color: Color(0xFF64748B),
+                      color: inkSecondary,
                     ),
                   ),
                 ],
@@ -183,12 +185,14 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
 
   Widget _buildPlaceholderImage() {
     return Container(
-      color: const Color(0xFFCBD5E1),
-      child: const Center(
+      color: AppTheme.isDark(context)
+          ? AppTheme.darkSurfaceElevated
+          : const Color(0xFFCBD5E1),
+      child: Center(
         child: Icon(
           Icons.apartment_rounded,
           size: 64,
-          color: Colors.white70,
+          color: AppTheme.isDark(context) ? AppTheme.darkTextSecondary : Colors.white70,
         ),
       ),
     );
@@ -197,11 +201,14 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
   /// 3 Sub-Navigation Tabs (Overview, Units, Finances)
   Widget _buildSubNavTabs(BuildContext context, {required int totalUnits}) {
     final tabs = ['Overview', 'Units ($totalUnits)', 'Finances'];
+    final cobalt = AppTheme.cobalt(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(
-          bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1),
+          bottom: BorderSide(color: hairline, width: 1),
         ),
       ),
       child: Row(
@@ -219,7 +226,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: isSelected ? AppTheme.brandCobalt : Colors.transparent,
+                      color: isSelected ? cobalt : Colors.transparent,
                       width: 2.5,
                     ),
                   ),
@@ -230,7 +237,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? AppTheme.brandCobalt : const Color(0xFF64748B),
+                    color: isSelected ? cobalt : inkSecondary,
                   ),
                 ),
               ),
@@ -256,6 +263,9 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
 
   /// 1. Overview Tab
   Widget _buildOverviewTab(BuildContext context, PropertyModel property) {
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final cobalt = AppTheme.cobalt(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -264,25 +274,28 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
           children: [
             Expanded(
               child: _buildOverviewMetricCard(
+                context,
                 title: 'Occupancy',
                 value: '${property.occupancyPercentage}%',
-                valueColor: AppTheme.brandNavy,
+                valueColor: inkPrimary,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _buildOverviewMetricCard(
+                context,
                 title: 'Total Units',
                 value: '${property.totalUnits}',
-                valueColor: AppTheme.brandNavy,
+                valueColor: inkPrimary,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _buildOverviewMetricCard(
+                context,
                 title: 'Active Tenants',
                 value: '${property.activeLeasesCount}',
-                valueColor: AppTheme.brandCobalt,
+                valueColor: cobalt,
               ),
             ),
           ],
@@ -290,30 +303,30 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
         const SizedBox(height: 28),
 
         // Recent Activity Section Title
-        _buildRecentActivity(),
+        _buildRecentActivity(context),
       ],
     );
   }
 
-  Widget _buildRecentActivity() {
+  Widget _buildRecentActivity(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: const [
+      children: [
         Text(
           'Recent Activity',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: AppTheme.brandNavy,
+            color: AppTheme.inkPrimary(context),
           ),
         ),
-        SizedBox(height: 16),
+        const SizedBox(height: 16),
         Padding(
-          padding: EdgeInsets.symmetric(vertical: 20),
+          padding: const EdgeInsets.symmetric(vertical: 20),
           child: Center(
             child: Text(
               'No activity recorded yet for this property.',
-              style: TextStyle(fontSize: 14, color: Color(0xFF94A3B8)),
+              style: TextStyle(fontSize: 14, color: AppTheme.inkSecondary(context)),
             ),
           ),
         ),
@@ -321,7 +334,8 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
     );
   }
 
-  Widget _buildOverviewMetricCard({
+  Widget _buildOverviewMetricCard(
+    BuildContext context, {
     required String title,
     required String value,
     required Color valueColor,
@@ -329,18 +343,19 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: Color(0xFF64748B),
+              color: AppTheme.inkSecondary(context),
             ),
           ),
           const SizedBox(height: 6),
@@ -364,13 +379,19 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
 
   /// 2. Units Tab
   Widget _buildUnitsTab(BuildContext context, PropertyModel property) {
+    final surface = AppTheme.surfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final successInk = AppTheme.successInk(context);
+
     if (property.units.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 30),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 30),
         child: Center(
           child: Text(
             'No units registered for this property yet.',
-            style: TextStyle(color: Color(0xFF64748B)),
+            style: TextStyle(color: inkSecondary),
           ),
         ),
       );
@@ -383,9 +404,9 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: surface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: hairline),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -415,17 +436,17 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                     children: [
                       Text(
                         'Unit ${unit.unitNumber}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.brandNavy,
+                          color: inkPrimary,
                         ),
                       ),
                       Text(
                         unit.type,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: Color(0xFF64748B),
+                          color: inkSecondary,
                         ),
                       ),
                     ],
@@ -435,15 +456,15 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
+                  color: AppTheme.statusBg(context, AppTheme.successColor),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Text(
+                child: Text(
                   'Occupied',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF15803D),
+                    color: successInk,
                   ),
                 ),
               ),
@@ -458,6 +479,11 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
   Widget _buildFinancesTab(BuildContext context, PropertyModel property) {
     final occupiedUnits = property.activeLeasesCount;
     final vacantUnits = property.totalUnits - occupiedUnits;
+    final surface = AppTheme.surfaceColor(context);
+    final elevated = AppTheme.elevatedSurfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -465,60 +491,60 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: surface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: hairline),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Financial & Occupancy Summary',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.brandNavy,
+                  color: inkPrimary,
                 ),
               ),
               const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Occupied Units', style: TextStyle(fontSize: 14, color: Color(0xFF64748B))),
-                  Text('$occupiedUnits units', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF059669))),
+                  Text('Occupied Units', style: TextStyle(fontSize: 14, color: inkSecondary)),
+                  Text('$occupiedUnits units', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.successInk(context))),
                 ],
               ),
-              const Divider(height: 24, color: Color(0xFFF1F5F9)),
+              Divider(height: 24, color: hairline),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Vacant Units', style: TextStyle(fontSize: 14, color: Color(0xFF64748B))),
-                  Text('$vacantUnits units', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                  Text('Vacant Units', style: TextStyle(fontSize: 14, color: inkSecondary)),
+                  Text('$vacantUnits units', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.warningInk(context))),
                 ],
               ),
-              const Divider(height: 24, color: Color(0xFFF1F5F9)),
+              Divider(height: 24, color: hairline),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Total Portfolio Units', style: TextStyle(fontSize: 14, color: Color(0xFF64748B))),
-                  Text('${property.totalUnits} units', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.brandNavy)),
+                  Text('Total Portfolio Units', style: TextStyle(fontSize: 14, color: inkSecondary)),
+                  Text('${property.totalUnits} units', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: inkPrimary)),
                 ],
               ),
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: elevated,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(Icons.info_outline_rounded, size: 18, color: Color(0xFF64748B)),
-                    SizedBox(width: 8),
+                    Icon(Icons.info_outline_rounded, size: 18, color: inkSecondary),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Revenue figures update automatically as rental invoices and receipts are confirmed.',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.4),
+                        style: TextStyle(fontSize: 12, color: inkSecondary, height: 1.4),
                       ),
                     ),
                   ],

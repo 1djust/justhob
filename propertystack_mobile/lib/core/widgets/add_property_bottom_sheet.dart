@@ -82,6 +82,7 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
   void _showImagePickerSheet() {
     showModalBottomSheet(
       context: context,
+      backgroundColor: AppTheme.surfaceColor(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -92,18 +93,21 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Property Picture',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.inkPrimary(ctx)),
               ),
               const SizedBox(height: 14),
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(color: Color(0xFFEFF6FF), shape: BoxShape.circle),
-                  child: const Icon(Icons.photo_camera_rounded, color: AppTheme.brandCobalt),
+                  decoration: BoxDecoration(
+                    color: AppTheme.softTint(ctx, AppTheme.brandCobalt),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.photo_camera_rounded, color: AppTheme.cobalt(ctx)),
                 ),
-                title: const Text('Take Photo', style: TextStyle(fontWeight: FontWeight.w700)),
+                title: Text('Take Photo', style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(ctx))),
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickPropertyImage(ImageSource.camera);
@@ -112,10 +116,13 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(color: Color(0xFFEFF6FF), shape: BoxShape.circle),
-                  child: const Icon(Icons.photo_library_rounded, color: AppTheme.brandCobalt),
+                  decoration: BoxDecoration(
+                    color: AppTheme.softTint(ctx, AppTheme.brandCobalt),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.photo_library_rounded, color: AppTheme.cobalt(ctx)),
                 ),
-                title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w700)),
+                title: Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(ctx))),
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickPropertyImage(ImageSource.gallery);
@@ -125,10 +132,13 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(color: Color(0xFFFEE2E2), shape: BoxShape.circle),
-                    child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444)),
+                    decoration: BoxDecoration(
+                      color: AppTheme.statusBg(ctx, AppTheme.dangerColor),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.delete_outline_rounded, color: AppTheme.dangerInk(ctx)),
                   ),
-                  title: const Text('Remove Photo', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFEF4444))),
+                  title: Text('Remove Photo', style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.dangerInk(ctx))),
                   onTap: () {
                     Navigator.pop(ctx);
                     setState(() => _propertyImageFile = null);
@@ -240,9 +250,9 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
         right: 24,
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceColor(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: SingleChildScrollView(
         child: Form(
@@ -254,12 +264,16 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Add New Property',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.inkPrimary(context),
+                    ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close),
+                    icon: Icon(Icons.close, color: AppTheme.inkSecondary(context)),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -273,10 +287,12 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
                   width: double.infinity,
                   height: 130,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppTheme.elevatedSurfaceColor(context),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: _propertyImageFile != null ? AppTheme.brandCobalt : const Color(0xFFCBD5E1),
+                      color: _propertyImageFile != null
+                          ? AppTheme.cobalt(context)
+                          : AppTheme.hairlineBorder(context),
                       width: _propertyImageFile != null ? 2 : 1.2,
                     ),
                   ),
@@ -298,7 +314,7 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withOpacity(0.65),
+                                  color: Colors.black.withValues(alpha: 0.65),
                                   borderRadius: BorderRadius.circular(20),
                                 ),
                                 child: const Row(
@@ -322,21 +338,21 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
                             Container(
                               width: 42,
                               height: 42,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFEFF6FF),
+                              decoration: BoxDecoration(
+                                color: AppTheme.softTint(context, AppTheme.brandCobalt),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(Icons.add_a_photo_outlined, color: AppTheme.brandCobalt, size: 20),
+                              child: Icon(Icons.add_a_photo_outlined, color: AppTheme.cobalt(context), size: 20),
                             ),
                             const SizedBox(height: 8),
-                            const Text(
+                            Text(
                               'Add Property Picture (Optional)',
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(context)),
                             ),
                             const SizedBox(height: 2),
-                            const Text(
+                            Text(
                               'Tap to upload estate / building photo from camera or gallery',
-                              style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                              style: TextStyle(fontSize: 11, color: AppTheme.inkSecondary(context)),
                             ),
                           ],
                         ),
@@ -373,7 +389,8 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
                 const LinearProgressIndicator()
               else if (_owners.isNotEmpty) ...[
                 DropdownButtonFormField<String>(
-                  value: _selectedOwnerId,
+                  initialValue: _selectedOwnerId,
+                  dropdownColor: AppTheme.surfaceColor(context),
                   decoration: const InputDecoration(
                     labelText: 'Assign Landlord (Optional)',
                     border: OutlineInputBorder(),
@@ -393,9 +410,13 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Units & Apartments',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.inkPrimary(context),
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: _addUnitRow,
@@ -430,7 +451,8 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
                       Expanded(
                         flex: 3,
                         child: DropdownButtonFormField<String>(
-                          value: unit['type'],
+                          initialValue: unit['type'],
+                          dropdownColor: AppTheme.surfaceColor(context),
                           decoration: const InputDecoration(
                             isDense: true,
                             border: OutlineInputBorder(),
@@ -445,7 +467,7 @@ class _AddPropertyBottomSheetState extends ConsumerState<AddPropertyBottomSheet>
                       ),
                       if (_units.length > 1)
                         IconButton(
-                          icon: const Icon(Icons.delete_outline, color: Colors.red),
+                          icon: Icon(Icons.delete_outline, color: AppTheme.dangerInk(context)),
                           onPressed: () => _removeUnitRow(idx),
                         ),
                     ],

@@ -56,7 +56,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
     final stats = statsState.valueOrNull;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppTheme.scaffoldColor(context),
       body: SafeArea(
         child: RefreshIndicator(
                 onRefresh: () async {
@@ -118,10 +118,10 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
             children: [
               Text(
                 'Welcome back, $userName',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.brandNavy,
+                  color: AppTheme.inkPrimary(context),
                   letterSpacing: -0.4,
                 ),
               ),
@@ -130,10 +130,10 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                 isManager
                     ? "Here's your operations and portfolio summary today."
                     : "Here's your investment and earnings summary today.",
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
-                  color: Color(0xFF64748B),
+                  color: AppTheme.inkSecondary(context),
                 ),
               ),
             ],
@@ -162,16 +162,10 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.surfaceColor(context),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(8),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: AppTheme.hairlineBorder(context)),
+          boxShadow: AppTheme.cardShadow(context),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -180,15 +174,18 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               'assets/icon/calendar.svg',
               width: 18,
               height: 18,
-              colorFilter: const ColorFilter.mode(AppTheme.brandCobalt, BlendMode.srcIn),
+              colorFilter: ColorFilter.mode(
+                AppTheme.cobalt(context),
+                BlendMode.srcIn,
+              ),
             ),
             const SizedBox(width: 8),
             Text(
               _selectedTimeframe,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF1E293B),
+                color: AppTheme.inkPrimary(context),
               ),
             ),
             const SizedBox(width: 8),
@@ -196,7 +193,10 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               'assets/icon/chevron-down.svg',
               width: 16,
               height: 16,
-              colorFilter: const ColorFilter.mode(Color(0xFF64748B), BlendMode.srcIn),
+              colorFilter: ColorFilter.mode(
+                AppTheme.inkSecondary(context),
+                BlendMode.srcIn,
+              ),
             ),
           ],
         ),
@@ -223,22 +223,26 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
       childAspectRatio: 1.35,
       children: [
         _buildMetricCard(
+          context,
           title: isManager ? 'Total Properties' : 'My Properties',
           value: '$totalProperties',
           subtitle: totalProperties > 0 ? '$totalProperties Active' : '0 Active',
         ),
         _buildMetricCard(
+          context,
           title: isManager ? 'Total Tenants' : 'My Tenants',
           value: '$totalTenants',
           subtitle: totalTenants > 0 ? '$totalTenants Active' : '0 Active',
         ),
         _buildMetricCard(
+          context,
           title: isManager ? 'Rent Collected' : 'Gross Rent',
           value: rentFormatted,
           subtitle: rentCollected > 0 ? 'This Month' : 'No collections yet',
           isCurrency: true,
         ),
         _buildMetricCard(
+          context,
           title: 'Pending Fixes',
           value: '$pendingFixes',
           subtitle: pendingFixes > 0 ? 'Requires attention' : 'All clear',
@@ -247,25 +251,22 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
     );
   }
 
-  Widget _buildMetricCard({
+  Widget _buildMetricCard(
+    BuildContext context, {
     required String title,
     required String value,
     required String subtitle,
     bool isCurrency = false,
   }) {
+    final inkSecondary = AppTheme.inkSecondary(context);
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(6),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
+        boxShadow: AppTheme.cardShadow(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -273,10 +274,10 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              color: inkSecondary,
             ),
           ),
           FittedBox(
@@ -287,17 +288,17 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               style: TextStyle(
                 fontSize: isCurrency ? 22 : 26,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.brandNavy,
+                color: AppTheme.inkPrimary(context),
                 letterSpacing: -0.5,
               ),
             ),
           ),
           Text(
             subtitle,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w400,
-              color: Color(0xFF94A3B8),
+              color: inkSecondary,
             ),
           ),
         ],
@@ -324,19 +325,26 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
     final hasBank = accNum != null && accNum.trim().isNotEmpty;
     final bankName = NigerianBanks.getBankName(bankCode);
 
+    final isDark = AppTheme.isDark(context);
+    final surface = AppTheme.surfaceColor(context);
+    final elevated = AppTheme.elevatedSurfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final cobalt = AppTheme.cobalt(context);
+    final successInk = AppTheme.successInk(context);
+    final warningInk = AppTheme.warningInk(context);
+    final statusBase =
+        (isManager || hasBank) ? AppTheme.successColor : AppTheme.warningColor;
+    final statusInk = (isManager || hasBank) ? successInk : warningInk;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(6),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: hairline),
+        boxShadow: AppTheme.cardShadow(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -351,22 +359,22 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                     width: 32,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
+                      color: AppTheme.softTint(context, AppTheme.brandCobalt),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.account_balance_wallet_rounded,
-                      color: AppTheme.brandCobalt,
+                      color: cobalt,
                       size: 18,
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const Text(
+                  Text(
                     'Payout Pipeline',
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.brandNavy,
+                      color: inkPrimary,
                       letterSpacing: -0.3,
                     ),
                   ),
@@ -375,14 +383,10 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: (isManager || hasBank)
-                      ? const Color(0xFFECFDF5)
-                      : const Color(0xFFFFFBEB),
+                  color: AppTheme.statusBg(context, statusBase),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: (isManager || hasBank)
-                        ? const Color(0xFFA7F3D0)
-                        : const Color(0xFFFDE68A),
+                    color: AppTheme.statusBorder(context, statusBase),
                   ),
                 ),
                 child: Row(
@@ -393,9 +397,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                           ? Icons.check_circle_rounded
                           : Icons.info_outline_rounded,
                       size: 12,
-                      color: (isManager || hasBank)
-                          ? const Color(0xFF047857)
-                          : const Color(0xFFB45309),
+                      color: statusInk,
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -405,9 +407,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: (isManager || hasBank)
-                            ? const Color(0xFF047857)
-                            : const Color(0xFFB45309),
+                        color: statusInk,
                       ),
                     ),
                   ],
@@ -422,13 +422,15 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
             width: double.infinity,
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFF8FAFC), Color(0xFFEFF6FF)],
+              gradient: LinearGradient(
+                colors: isDark
+                    ? const [AppTheme.darkSurfaceElevated, Color(0xFF0E2342)]
+                    : const [Color(0xFFF8FAFC), Color(0xFFEFF6FF)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: hairline),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -436,12 +438,12 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'ESTIMATED NET PAYOUT',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF64748B),
+                        color: inkSecondary,
                         letterSpacing: 0.8,
                       ),
                     ),
@@ -450,7 +452,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: grossRent > 0 ? AppTheme.brandCobalt : const Color(0xFF94A3B8),
+                        color: grossRent > 0 ? cobalt : inkSecondary,
                       ),
                     ),
                   ],
@@ -461,10 +463,10 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     currencyFormatter.format(netPayout),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w900,
-                      color: AppTheme.brandNavy,
+                      color: inkPrimary,
                       letterSpacing: -0.8,
                     ),
                   ),
@@ -475,25 +477,27 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppTheme.brandSkyTint,
+                      color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.brandSkyBorder),
+                      border: Border.all(
+                        color: AppTheme.statusBorder(context, AppTheme.brandCobalt),
+                      ),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
                         Icon(
                           Icons.account_balance_rounded,
                           size: 18,
-                          color: AppTheme.brandCobalt,
+                          color: cobalt,
                         ),
-                        SizedBox(width: 10),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             'Rent payment bank accounts are managed per landlord in Owners → Landlord Settings.',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: AppTheme.brandNavy,
+                              color: inkPrimary,
                             ),
                           ),
                         ),
@@ -505,10 +509,14 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: hasBank ? AppTheme.brandSkyTint : Colors.white,
+                    color: hasBank
+                        ? AppTheme.statusBg(context, AppTheme.brandCobalt)
+                        : surface,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: hasBank ? AppTheme.brandSkyBorder : const Color(0xFFE2E8F0),
+                      color: hasBank
+                          ? AppTheme.statusBorder(context, AppTheme.brandCobalt)
+                          : hairline,
                     ),
                   ),
                   child: hasBank
@@ -518,7 +526,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                               width: 34,
                               height: 34,
                               decoration: BoxDecoration(
-                                color: AppTheme.brandNavy,
+                                color: AppTheme.navyOrCobalt(context),
                                 borderRadius: BorderRadius.circular(9),
                               ),
                               child: const Icon(
@@ -532,31 +540,31 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
+                                  Text(
                                     'TENANT RENT PAYMENT ACCOUNT · BY MANAGER',
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: 0.4,
-                                      color: AppTheme.brandCobalt,
+                                      color: cobalt,
                                     ),
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
                                     accNum,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: 0.5,
-                                      color: AppTheme.brandNavy,
+                                      color: inkPrimary,
                                     ),
                                   ),
                                   Text(
                                     '${bankName != "N/A" ? bankName : "Bank"}${accName != null && accName.isNotEmpty ? " · $accName" : ""}',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
-                                      color: Color(0xFF475569),
+                                      color: inkSecondary,
                                     ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -576,30 +584,30 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                                   ),
                                 );
                               },
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.copy_rounded,
                                 size: 18,
-                                color: AppTheme.brandCobalt,
+                                color: cobalt,
                               ),
                               tooltip: 'Copy account number',
                             ),
                           ],
                         )
-                      : const Row(
+                      : Row(
                           children: [
                             Icon(
                               Icons.info_outline_rounded,
                               size: 16,
-                              color: Color(0xFFB45309),
+                              color: warningInk,
                             ),
-                            SizedBox(width: 8),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 'Your Property Manager has not set the rent payment bank account yet.',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xFF475569),
+                                  color: inkSecondary,
                                 ),
                               ),
                             ),
@@ -615,43 +623,47 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              color: const Color(0xFFFAFAFA),
+              color: elevated,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFF1F5F9)),
+              border: Border.all(color: hairline),
             ),
             child: Column(
               children: [
                 _buildPipelineRow(
+                  context,
                   title: 'Gross Rent Collected',
                   amount: currencyFormatter.format(grossRent),
-                  amountColor: AppTheme.brandNavy,
+                  amountColor: inkPrimary,
                   prefixIcon: Icons.add_rounded,
-                  prefixColor: const Color(0xFF16A34A),
+                  prefixColor: successInk,
                 ),
                 const SizedBox(height: 10),
                 _buildPipelineRow(
+                  context,
                   title: 'Agency Commission (10%)',
                   amount: '- ${currencyFormatter.format(mgmtFee)}',
-                  amountColor: const Color(0xFF64748B),
+                  amountColor: inkSecondary,
                   prefixIcon: Icons.remove_rounded,
-                  prefixColor: const Color(0xFF94A3B8),
+                  prefixColor: inkSecondary,
                 ),
                 const SizedBox(height: 10),
                 _buildPipelineRow(
+                  context,
                   title: 'Maintenance Deductions',
                   amount: '- ₦0.00',
-                  amountColor: const Color(0xFF64748B),
+                  amountColor: inkSecondary,
                   prefixIcon: Icons.remove_rounded,
-                  prefixColor: const Color(0xFF94A3B8),
+                  prefixColor: inkSecondary,
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Divider(height: 1, color: Color(0xFFE2E8F0)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Divider(height: 1, color: hairline),
                 ),
                 _buildPipelineRow(
+                  context,
                   title: 'Net Cashflow',
                   amount: currencyFormatter.format(netPayout),
-                  amountColor: const Color(0xFF047857),
+                  amountColor: successInk,
                   isBold: true,
                 ),
               ],
@@ -702,7 +714,8 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
     );
   }
 
-  Widget _buildPipelineRow({
+  Widget _buildPipelineRow(
+    BuildContext context, {
     required String title,
     required String amount,
     required Color amountColor,
@@ -710,13 +723,16 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
     Color? prefixColor,
     bool isBold = false,
   }) {
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Row(
           children: [
             if (prefixIcon != null) ...[
-              Icon(prefixIcon, size: 14, color: prefixColor ?? const Color(0xFF94A3B8)),
+              Icon(prefixIcon, size: 14, color: prefixColor ?? inkSecondary),
               const SizedBox(width: 6),
             ],
             Text(
@@ -724,7 +740,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
-                color: isBold ? AppTheme.brandNavy : const Color(0xFF64748B),
+                color: isBold ? inkPrimary : inkSecondary,
               ),
             ),
           ],
@@ -750,12 +766,12 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Action Needed',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: AppTheme.brandNavy,
+            color: AppTheme.inkPrimary(context),
           ),
         ),
         const SizedBox(height: 14),
@@ -780,33 +796,30 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
   }
 
   Widget _buildAllCaughtUpCard(BuildContext context, {required bool hasProperties, required bool isManager}) {
+    final successInk = AppTheme.successInk(context);
+    final successBg = AppTheme.statusBg(context, AppTheme.successColor);
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(5),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
+        boxShadow: AppTheme.cardShadow(context),
       ),
       child: Row(
         children: [
           Container(
             width: 44,
             height: 44,
-            decoration: const BoxDecoration(
-              color: Color(0xFFECFDF5),
+            decoration: BoxDecoration(
+              color: successBg,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
-            child: const Icon(
+            child: Icon(
               Icons.check_circle_outline_rounded,
-              color: Color(0xFF10B981),
+              color: successInk,
               size: 24,
             ),
           ),
@@ -815,12 +828,12 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'All caught up',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -830,10 +843,10 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                       : (isManager
                           ? 'No actions needed. Add properties and tenants to start tracking payments.'
                           : 'Your portfolio is up to date. You will be notified of new rent deposits or approvals.'),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w400,
-                    color: Color(0xFF64748B),
+                    color: AppTheme.inkSecondary(context),
                   ),
                 ),
               ],
@@ -843,15 +856,15 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: const Color(0xFFECFDF5),
+              color: successBg,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Text(
+            child: Text(
               'Clear',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF059669),
+                color: successInk,
               ),
             ),
           ),
@@ -861,6 +874,9 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
   }
 
   Widget _buildOverduePaymentsCard(BuildContext context, {required int overdueCount}) {
+    final dangerInk = AppTheme.dangerInk(context);
+    final dangerBg = AppTheme.statusBg(context, AppTheme.dangerColor);
+
     return InkWell(
       onTap: () {
         context.push('/landlord/payments');
@@ -869,30 +885,24 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.surfaceColor(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(5),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: AppTheme.hairlineBorder(context)),
+          boxShadow: AppTheme.cardShadow(context),
         ),
         child: Row(
           children: [
             Container(
               width: 44,
               height: 44,
-              decoration: const BoxDecoration(
-                color: Color(0xFFFEF2F2),
+              decoration: BoxDecoration(
+                color: dangerBg,
                 shape: BoxShape.circle,
               ),
               padding: const EdgeInsets.all(11),
               child: SvgPicture.asset(
                 'assets/icon/alert-triangle.svg',
-                colorFilter: const ColorFilter.mode(Color(0xFFEF4444), BlendMode.srcIn),
+                colorFilter: ColorFilter.mode(dangerInk, BlendMode.srcIn),
               ),
             ),
             const SizedBox(width: 14),
@@ -900,21 +910,21 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Overdue Payments',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.brandNavy,
+                      color: AppTheme.inkPrimary(context),
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '$overdueCount invoice${overdueCount == 1 ? ' is' : 's are'} past due',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w400,
-                      color: Color(0xFF64748B),
+                      color: AppTheme.inkSecondary(context),
                     ),
                   ),
                 ],
@@ -923,15 +933,15 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
+                color: dangerBg,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Text(
+              child: Text(
                 'Overdue',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFFEF4444),
+                  color: dangerInk,
                 ),
               ),
             ),
@@ -942,6 +952,9 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
   }
 
   Widget _buildExpiringLeasesCard(BuildContext context, {required int expiringCount}) {
+    final warningInk = AppTheme.warningInk(context);
+    final warningBg = AppTheme.statusBg(context, AppTheme.warningColor);
+
     return InkWell(
       onTap: () {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -955,30 +968,24 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.surfaceColor(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(5),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: AppTheme.hairlineBorder(context)),
+          boxShadow: AppTheme.cardShadow(context),
         ),
         child: Row(
           children: [
             Container(
               width: 44,
               height: 44,
-              decoration: const BoxDecoration(
-                color: Color(0xFFFFFBEB),
+              decoration: BoxDecoration(
+                color: warningBg,
                 shape: BoxShape.circle,
               ),
               padding: const EdgeInsets.all(11),
               child: SvgPicture.asset(
                 'assets/icon/clock.svg',
-                colorFilter: const ColorFilter.mode(Color(0xFFF59E0B), BlendMode.srcIn),
+                colorFilter: ColorFilter.mode(warningInk, BlendMode.srcIn),
               ),
             ),
             const SizedBox(width: 14),
@@ -986,21 +993,21 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Expiring Leases',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.brandNavy,
+                      color: AppTheme.inkPrimary(context),
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '$expiringCount lease${expiringCount == 1 ? ' is' : 's are'} expiring in the next 30 days',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w400,
-                      color: Color(0xFF64748B),
+                      color: AppTheme.inkSecondary(context),
                     ),
                   ),
                 ],
@@ -1009,15 +1016,15 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
+                color: warningBg,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Text(
+              child: Text(
                 'Expiring',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFFD97706),
+                  color: warningInk,
                 ),
               ),
             ),

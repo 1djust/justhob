@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/home/presentation/notifications_notifier.dart';
+import '../theme/app_theme.dart';
 
 class HeaderActionIcons extends ConsumerWidget {
   final bool? hasUnreadNotifications;
@@ -15,6 +16,7 @@ class HeaderActionIcons extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final unreadCount = ref.watch(unreadNotificationsCountProvider);
     final showBadge = hasUnreadNotifications ?? (unreadCount > 0);
+    final iconColor = AppTheme.inkSecondary(context);
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -27,11 +29,11 @@ class HeaderActionIcons extends ConsumerWidget {
             );
           },
           borderRadius: BorderRadius.circular(20),
-          child: const Padding(
-            padding: EdgeInsets.all(5.0),
+          child: Padding(
+            padding: const EdgeInsets.all(5.0),
             child: Icon(
               Icons.help_outline_rounded,
-              color: Color(0xFF475569),
+              color: iconColor,
               size: 22,
             ),
           ),
@@ -47,9 +49,9 @@ class HeaderActionIcons extends ConsumerWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                const Icon(
+                Icon(
                   Icons.notifications_none_rounded,
-                  color: Color(0xFF475569),
+                  color: iconColor,
                   size: 22,
                 ),
                 if (showBadge)
@@ -62,7 +64,10 @@ class HeaderActionIcons extends ConsumerWidget {
                       decoration: BoxDecoration(
                         color: const Color(0xFFEF4444),
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 1),
+                        border: Border.all(
+                          color: AppTheme.scaffoldColor(context),
+                          width: 1,
+                        ),
                       ),
                     ),
                   ),
@@ -76,11 +81,11 @@ class HeaderActionIcons extends ConsumerWidget {
         InkWell(
           onTap: () => context.push('/profile'),
           borderRadius: BorderRadius.circular(20),
-          child: const Padding(
-            padding: EdgeInsets.all(5.0),
+          child: Padding(
+            padding: const EdgeInsets.all(5.0),
             child: Icon(
               Icons.person_outline_rounded,
-              color: Color(0xFF475569),
+              color: iconColor,
               size: 22,
             ),
           ),

@@ -52,7 +52,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
         (user?.workspaces.any((m) => m.role == 'PROPERTY_MANAGER') ?? false);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppTheme.scaffoldColor(context),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
@@ -107,7 +107,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                     child: Center(
                       child: Text(
                         'Failed to load tenants. Swipe down to refresh.',
-                        style: const TextStyle(color: Color(0xFFEF4444), fontSize: 14),
+                        style: TextStyle(color: AppTheme.dangerInk(context), fontSize: 14),
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -161,10 +161,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             children: [
               Text(
                 isManager ? 'Tenants' : 'My Tenants',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.brandNavy,
+                  color: AppTheme.inkPrimary(context),
                   letterSpacing: -0.5,
                 ),
                 maxLines: 1,
@@ -175,10 +175,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                 isManager
                     ? 'Manage property occupancies'
                     : 'Occupants residing in your properties',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w400,
-                  color: Color(0xFF64748B),
+                  color: AppTheme.inkSecondary(context),
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -256,16 +256,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
           child: Container(
             height: 48,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppTheme.surfaceColor(context),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withAlpha(5),
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border.all(color: AppTheme.hairlineBorder(context)),
+              boxShadow: AppTheme.cardShadow(context),
             ),
             child: TextField(
               controller: _searchController,
@@ -274,13 +268,16 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                   _searchQuery = val;
                 });
               },
-              style: const TextStyle(fontSize: 14, color: AppTheme.brandNavy),
-              decoration: const InputDecoration(
+              style: TextStyle(fontSize: 14, color: AppTheme.inkPrimary(context)),
+              decoration: InputDecoration(
                 hintText: 'Search tenants...',
-                hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                prefixIcon: Icon(Icons.search_rounded, color: Color(0xFF94A3B8), size: 20),
+                hintStyle: TextStyle(color: AppTheme.inkSecondary(context), fontSize: 14),
+                prefixIcon: Icon(Icons.search_rounded, color: AppTheme.inkSecondary(context), size: 20),
                 border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(vertical: 12),
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
           ),
@@ -292,16 +289,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.surfaceColor(context),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withAlpha(5),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            border: Border.all(color: AppTheme.hairlineBorder(context)),
+            boxShadow: AppTheme.cardShadow(context),
           ),
           child: IconButton(
             onPressed: () async {
@@ -320,8 +311,8 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             icon: Icon(
               Icons.tune_rounded,
               color: (_selectedTypeFilter != 'All Types' || _selectedLocationFilter != 'All')
-                  ? AppTheme.brandCobalt
-                  : AppTheme.brandNavy,
+                  ? AppTheme.cobalt(context)
+                  : AppTheme.inkPrimary(context),
               size: 20,
             ),
           ),
@@ -335,16 +326,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(6),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
+        boxShadow: AppTheme.cardShadow(context),
       ),
       child: Row(
         children: [
@@ -353,12 +338,12 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
+              color: AppTheme.softTint(context, AppTheme.brandCobalt),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.shield_outlined,
-              color: AppTheme.brandCobalt,
+              color: AppTheme.cobalt(context),
               size: 20,
             ),
           ),
@@ -367,21 +352,21 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Text(
                   'Global Partial Payments',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   'Enable or disable partial payments for all tenants by default.',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF64748B),
+                    color: AppTheme.inkSecondary(context),
                   ),
                 ),
               ],
@@ -392,10 +377,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
           Switch.adaptive(
             value: isEnabled,
             onChanged: (val) => _toggleGlobalPartialPayments(val),
-            activeColor: AppTheme.brandCobalt,
-            activeTrackColor: const Color(0xFFBFDBFE),
-            inactiveThumbColor: const Color(0xFF94A3B8),
-            inactiveTrackColor: const Color(0xFFE2E8F0),
+            activeColor: AppTheme.cobalt(context),
+            activeTrackColor: AppTheme.statusBorder(context, AppTheme.brandCobalt),
+            inactiveThumbColor: AppTheme.inkSecondary(context),
+            inactiveTrackColor: AppTheme.hairlineBorder(context),
           ),
         ],
       ),
@@ -438,16 +423,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(6),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
+        boxShadow: AppTheme.cardShadow(context),
       ),
       child: Column(
         children: [
@@ -477,10 +456,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         Expanded(
                           child: Text(
                             tenant.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.brandNavy,
+                              color: AppTheme.inkPrimary(context),
                               letterSpacing: -0.4,
                             ),
                             maxLines: 1,
@@ -492,7 +471,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: tenant.statusBackgroundColor,
+                            color: tenant.statusBackgroundColorFor(context),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
@@ -500,7 +479,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: tenant.statusTextColor,
+                              color: tenant.statusTextColorFor(context),
                             ),
                           ),
                         ),
@@ -516,10 +495,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                     // Property & Unit Subtitle
                     Text(
                       tenant.locationSubtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w400,
-                        color: Color(0xFF64748B),
+                        color: AppTheme.inkSecondary(context),
                       ),
                     ),
 
@@ -527,10 +506,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                     const SizedBox(height: 2),
                     Text(
                       'ID: ${tenant.shortId}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xFF94A3B8),
+                        color: AppTheme.inkSecondary(context),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -649,35 +628,35 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
+                color: AppTheme.statusBg(context, AppTheme.dangerColor),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFFECACA)),
+                border: Border.all(color: AppTheme.statusBorder(context, AppTheme.dangerColor)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 18),
+                  Icon(Icons.warning_amber_rounded, color: AppTheme.dangerInk(context), size: 18),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'REJECTION REASON',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFFEF4444),
+                            color: AppTheme.dangerInk(context),
                             letterSpacing: 0.8,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           tenant.rejectionReason!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
-                            color: Color(0xFFB91C1C),
+                            color: AppTheme.inkPrimary(context),
                           ),
                         ),
                       ],
@@ -693,19 +672,19 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: AppTheme.elevatedSurfaceColor(context),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFF1F5F9)),
+              border: Border.all(color: AppTheme.hairlineBorder(context)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'Allow Partial Payment',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF334155),
+                    color: AppTheme.inkPrimary(context),
                   ),
                 ),
                 SizedBox(
@@ -715,10 +694,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                     onChanged: globalPartialPayments
                         ? null // Disabled when global is ON
                         : (val) => _toggleTenantPartialPayments(tenant, val),
-                    activeColor: AppTheme.brandCobalt,
-                    activeTrackColor: const Color(0xFFBFDBFE),
-                    inactiveThumbColor: const Color(0xFF94A3B8),
-                    inactiveTrackColor: const Color(0xFFE2E8F0),
+                    activeColor: AppTheme.cobalt(context),
+                    activeTrackColor: AppTheme.statusBorder(context, AppTheme.brandCobalt),
+                    inactiveThumbColor: AppTheme.inkSecondary(context),
+                    inactiveTrackColor: AppTheme.hairlineBorder(context),
                   ),
                 ),
               ],
@@ -740,21 +719,21 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: const Color(0xFFEFF6FF),
+          color: AppTheme.softTint(context, AppTheme.brandCobalt),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: AppTheme.brandCobalt, size: 14),
+            Icon(icon, color: AppTheme.cobalt(context), size: 14),
             const SizedBox(width: 5),
             Flexible(
               child: Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.brandCobalt,
+                  color: AppTheme.cobalt(context),
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -772,11 +751,14 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
       width: 28,
       height: 28,
       child: PopupMenuButton<String>(
-        icon: const Icon(Icons.more_vert_rounded, size: 18, color: Color(0xFF64748B)),
+        icon: Icon(Icons.more_vert_rounded, size: 18, color: AppTheme.inkSecondary(context)),
         padding: EdgeInsets.zero,
         splashRadius: 18,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: AppTheme.hairlineBorder(context)),
+        ),
+        color: AppTheme.surfaceColor(context),
         elevation: 8,
         onSelected: (value) => _handleMenuAction(context, tenant, value),
         itemBuilder: (context) => [
@@ -862,7 +844,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
           Icon(
             icon,
             size: 18,
-            color: isDestructive ? const Color(0xFFEF4444) : const Color(0xFF334155),
+            color: isDestructive ? AppTheme.dangerInk(context) : AppTheme.inkPrimary(context),
           ),
           const SizedBox(width: 10),
           Text(
@@ -870,7 +852,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: isDestructive ? const Color(0xFFEF4444) : const Color(0xFF334155),
+              color: isDestructive ? AppTheme.dangerInk(context) : AppTheme.inkPrimary(context),
             ),
           ),
         ],
@@ -978,9 +960,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
           }
 
           return Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceColor(ctx),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             ),
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
             child: Column(
@@ -993,50 +975,50 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE2E8F0),
+                      color: AppTheme.hairlineBorder(ctx),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
                 Text(
                   'Upload Signed Agreement (${tenant.name})',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.inkPrimary(ctx)),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Upload the signed lease agreement document. Once uploaded, it will be returned to the Property Manager to forward to the tenant.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+                  style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary(ctx), height: 1.4),
                 ),
                 const SizedBox(height: 16),
                 if (isUploading)
-                  const Row(
+                  Row(
                     children: [
-                      SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                      SizedBox(width: 10),
-                      Text('Uploading signature...', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                      const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                      const SizedBox(width: 10),
+                      Text('Uploading signature...', style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary(ctx))),
                     ],
                   )
                 else if (signatureUrl != null)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0FDF4),
+                      color: AppTheme.statusBg(ctx, AppTheme.successColor),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                      border: Border.all(color: AppTheme.statusBorder(ctx, AppTheme.successColor)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 18),
+                        Icon(Icons.check_circle_rounded, color: AppTheme.successInk(ctx), size: 18),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             fileName ?? 'Signature Uploaded',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.successInk(ctx)),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFEF4444)),
+                          icon: Icon(Icons.close_rounded, size: 18, color: AppTheme.dangerInk(ctx)),
                           onPressed: () => setSheetState(() {
                             signatureUrl = null;
                             fileName = null;
@@ -1136,9 +1118,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             : '₦1,000,000';
 
         return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.only(
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceColor(ctx),
+            borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(28),
               topRight: Radius.circular(28),
             ),
@@ -1158,7 +1140,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE2E8F0),
+                    color: AppTheme.hairlineBorder(ctx),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -1175,23 +1157,23 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEFF6FF),
+                            color: AppTheme.softTint(ctx, AppTheme.brandCobalt),
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: const Icon(Icons.description_outlined, color: AppTheme.brandCobalt, size: 22),
+                          child: Icon(Icons.description_outlined, color: AppTheme.cobalt(ctx), size: 22),
                         ),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Lease Agreement',
-                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.inkPrimary(ctx)),
                               ),
                               Text(
                                 tenant.locationSubtitle,
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                style: TextStyle(fontSize: 12, color: AppTheme.inkSecondary(ctx)),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ],
@@ -1203,7 +1185,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: tenant.statusBackgroundColor,
+                      color: tenant.statusBackgroundColorFor(ctx),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
@@ -1211,7 +1193,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: tenant.statusTextColor,
+                        color: tenant.statusTextColorFor(ctx),
                       ),
                     ),
                   ),
@@ -1228,19 +1210,19 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: AppTheme.elevatedSurfaceColor(ctx),
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: AppTheme.hairlineBorder(ctx)),
                         ),
                         child: Column(
                           children: [
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('Yearly Rent:', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                                Text('Yearly Rent:', style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary(ctx))),
                                 Text(
                                   rentFormatted,
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.inkPrimary(ctx)),
                                 ),
                               ],
                             ),
@@ -1249,10 +1231,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('Lease Period:', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                                  Text('Lease Period:', style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary(ctx))),
                                   Text(
                                     '${tenant.startDate!.split('T').first} to ${tenant.endDate != null ? tenant.endDate!.split('T').first : 'Ongoing'}',
-                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.inkPrimary(ctx)),
                                   ),
                                 ],
                               ),
@@ -1267,9 +1249,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDF4),
+                            color: AppTheme.statusBg(ctx, AppTheme.successColor),
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0xFFBBF7D0)),
+                            border: Border.all(color: AppTheme.statusBorder(ctx, AppTheme.successColor)),
                           ),
                           child: Row(
                             children: [
@@ -1282,29 +1264,29 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                                 ),
                               ),
                               const SizedBox(width: 14),
-                              const Expanded(
+                              Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
                                       children: [
-                                        Icon(Icons.verified_rounded, size: 16, color: Color(0xFF16A34A)),
-                                        SizedBox(width: 4),
+                                        Icon(Icons.verified_rounded, size: 16, color: AppTheme.successInk(ctx)),
+                                        const SizedBox(width: 4),
                                         Text(
                                           'TENANT IDENTITY (KYC)',
-                                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF15803D), letterSpacing: 0.5),
+                                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppTheme.successInk(ctx), letterSpacing: 0.5),
                                         ),
                                       ],
                                     ),
-                                    SizedBox(height: 2),
+                                    const SizedBox(height: 2),
                                     Text(
                                       'Verified Passport Photograph',
-                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
+                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(ctx)),
                                     ),
-                                    SizedBox(height: 2),
+                                    const SizedBox(height: 2),
                                     Text(
                                       'Uploaded by tenant during agreement signing',
-                                      style: TextStyle(fontSize: 11, color: Color(0xFF16A34A)),
+                                      style: TextStyle(fontSize: 11, color: AppTheme.successInk(ctx)),
                                     ),
                                   ],
                                 ),
@@ -1319,33 +1301,33 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         _buildAttachedAgreementSection(tenant),
                       ] else ...[
                         // Tenancy Agreement Terms Document Text (only shown when no document file is attached)
-                        const Text(
+                        Text(
                           'Tenancy Agreement Terms',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(ctx)),
                         ),
                         const SizedBox(height: 8),
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
+                            color: AppTheme.elevatedSurfaceColor(ctx),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: AppTheme.hairlineBorder(ctx)),
                           ),
                           child: Text(
                             (tenant.agreementText != null && tenant.agreementText!.trim().isNotEmpty)
                                 ? tenant.agreementText!
                                 : 'Standard lease agreement terms agreed by parties upon assignment.',
-                            style: const TextStyle(fontSize: 13, height: 1.5, color: Color(0xFF334155)),
+                            style: TextStyle(fontSize: 13, height: 1.5, color: AppTheme.inkPrimary(ctx)),
                           ),
                         ),
                         const SizedBox(height: 16),
                       ],
 
                       // Signatures Box
-                      const Text(
+                      Text(
                         'Digital Signatures',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(ctx)),
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -1354,18 +1336,18 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF8FAFC),
+                                color: AppTheme.elevatedSurfaceColor(ctx),
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                border: Border.all(color: AppTheme.hairlineBorder(ctx)),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text('Manager Signature', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                                  Text('Manager Signature', style: TextStyle(fontSize: 11, color: AppTheme.inkSecondary(ctx))),
                                   const SizedBox(height: 6),
                                   Text(
                                     tenant.managerSignature ?? 'Authorized',
-                                    style: const TextStyle(fontSize: 15, fontStyle: FontStyle.italic, fontWeight: FontWeight.w600, color: AppTheme.brandNavy),
+                                    style: TextStyle(fontSize: 15, fontStyle: FontStyle.italic, fontWeight: FontWeight.w600, color: AppTheme.inkPrimary(ctx)),
                                   ),
                                 ],
                               ),
@@ -1376,10 +1358,16 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: tenant.signatureUrl != null ? const Color(0xFFF0FDF4) : const Color(0xFFFFFBEB),
+                                color: AppTheme.statusBg(
+                                  ctx,
+                                  tenant.signatureUrl != null ? AppTheme.successColor : AppTheme.warningColor,
+                                ),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: tenant.signatureUrl != null ? const Color(0xFFBBF7D0) : const Color(0xFFFDE68A),
+                                  color: AppTheme.statusBorder(
+                                    ctx,
+                                    tenant.signatureUrl != null ? AppTheme.successColor : AppTheme.warningColor,
+                                  ),
                                 ),
                               ),
                               child: Column(
@@ -1389,32 +1377,32 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                                     'Tenant Signature',
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: tenant.signatureUrl != null ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                                      color: tenant.signatureUrl != null ? AppTheme.successInk(ctx) : AppTheme.warningInk(ctx),
                                     ),
                                   ),
                                   const SizedBox(height: 6),
                                   if (tenant.signatureUrl != null)
                                     Row(
                                       children: [
-                                        const Icon(Icons.check_circle_rounded, size: 16, color: Color(0xFF16A34A)),
+                                        Icon(Icons.check_circle_rounded, size: 16, color: AppTheme.successInk(ctx)),
                                         const SizedBox(width: 4),
                                         Expanded(
                                           child: Text(
                                             tenant.signatureUrl!.startsWith('http') ? 'Digitally Signed' : tenant.signatureUrl!,
-                                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF15803D)),
+                                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.successInk(ctx)),
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
                                       ],
                                     )
                                   else
-                                    const Row(
+                                    Row(
                                       children: [
-                                        Icon(Icons.hourglass_top_rounded, size: 14, color: Color(0xFFD97706)),
-                                        SizedBox(width: 4),
+                                        Icon(Icons.hourglass_top_rounded, size: 14, color: AppTheme.warningInk(ctx)),
+                                        const SizedBox(width: 4),
                                         Text(
                                           'Pending Signature',
-                                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFFB45309)),
+                                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.warningInk(ctx)),
                                         ),
                                       ],
                                     ),
@@ -1585,9 +1573,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           return Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.only(
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceColor(ctx),
+              borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(28),
                 topRight: Radius.circular(28),
               ),
@@ -1608,7 +1596,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 20),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE2E8F0),
+                      color: AppTheme.hairlineBorder(ctx),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -1619,23 +1607,23 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: AppTheme.softTint(ctx, AppTheme.brandCobalt),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.cloud_upload_outlined, color: AppTheme.brandCobalt, size: 24),
+                      child: Icon(Icons.cloud_upload_outlined, color: AppTheme.cobalt(ctx), size: 24),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Upload Final Agreement',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.inkPrimary(ctx)),
                           ),
                           Text(
                             'Tenant: ${tenant.name} (${tenant.locationSubtitle})',
-                            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                            style: TextStyle(fontSize: 12, color: AppTheme.inkSecondary(ctx)),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ],
@@ -1644,22 +1632,22 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Upload the completed legal tenancy agreement document. Once submitted, the agreement will be sent directly to the tenant to digitally sign and verify with their passport photograph.',
-                  style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF475569)),
+                  style: TextStyle(fontSize: 13, height: 1.4, color: AppTheme.inkSecondary(ctx)),
                 ),
                 const SizedBox(height: 20),
                 if (pickedBase64 != null)
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0FDF4),
+                      color: AppTheme.statusBg(ctx, AppTheme.successColor),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                      border: Border.all(color: AppTheme.statusBorder(ctx, AppTheme.successColor)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 24),
+                        Icon(Icons.check_circle_rounded, color: AppTheme.successInk(ctx), size: 24),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -1667,19 +1655,19 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             children: [
                               Text(
                                 pickedFileName ?? 'Document Selected',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF15803D)),
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.successInk(ctx)),
                                 overflow: TextOverflow.ellipsis,
                               ),
                               const SizedBox(height: 2),
-                              const Text(
+                              Text(
                                 'Ready to submit to tenant',
-                                style: TextStyle(fontSize: 11, color: Color(0xFF16A34A)),
+                                style: TextStyle(fontSize: 11, color: AppTheme.successInk(ctx)),
                               ),
                             ],
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close_rounded, color: Color(0xFFEF4444)),
+                          icon: Icon(Icons.close_rounded, color: AppTheme.dangerInk(ctx)),
                           onPressed: () {
                             setSheetState(() {
                               pickedBase64 = null;
@@ -1695,22 +1683,22 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
+                      color: AppTheme.elevatedSurfaceColor(ctx),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                      border: Border.all(color: AppTheme.hairlineBorder(ctx)),
                     ),
                     child: Column(
                       children: [
-                        const Icon(Icons.file_upload_outlined, size: 36, color: Color(0xFF94A3B8)),
+                        Icon(Icons.file_upload_outlined, size: 36, color: AppTheme.inkSecondary(ctx)),
                         const SizedBox(height: 10),
-                        const Text(
+                        Text(
                           'Choose Document or Photo',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(ctx)),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'Supports PDF or clear photo of document',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                          style: TextStyle(fontSize: 12, color: AppTheme.inkSecondary(ctx)),
                         ),
                         const SizedBox(height: 16),
                         Row(
@@ -1732,8 +1720,8 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                               icon: const Icon(Icons.photo_library_outlined, size: 16),
                               label: const Text('Choose File'),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: AppTheme.brandCobalt,
-                                side: const BorderSide(color: Color(0xFFBFDBFE)),
+                                foregroundColor: AppTheme.cobalt(ctx),
+                                side: BorderSide(color: AppTheme.statusBorder(ctx, AppTheme.brandCobalt)),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               ),
                             ),
@@ -1754,8 +1742,8 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                               icon: const Icon(Icons.camera_alt_outlined, size: 16),
                               label: const Text('Take Photo'),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFF475569),
-                                side: const BorderSide(color: Color(0xFFCBD5E1)),
+                                foregroundColor: AppTheme.inkPrimary(ctx),
+                                side: BorderSide(color: AppTheme.hairlineBorder(ctx)),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               ),
                             ),
@@ -1935,9 +1923,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             return Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.only(
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceColor(ctx),
+                borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(28),
                   topRight: Radius.circular(28),
                 ),
@@ -1949,10 +1937,11 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                   // Handle
                   Center(
                     child: Container(
-                      width: 40, height: 4,
+                      width: 40,
+                      height: 4,
                       margin: const EdgeInsets.only(bottom: 20),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
+                        color: AppTheme.hairlineBorder(ctx),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -1961,25 +1950,26 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                   Row(
                     children: [
                       Container(
-                        width: 44, height: 44,
+                        width: 44,
+                        height: 44,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
+                          color: AppTheme.softTint(ctx, AppTheme.brandCobalt),
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        child: const Icon(Icons.shield_outlined, color: AppTheme.brandCobalt, size: 22),
+                        child: Icon(Icons.shield_outlined, color: AppTheme.cobalt(ctx), size: 22),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Payment Settings',
-                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.inkPrimary(ctx)),
                             ),
                             Text(
                               tenant.name,
-                              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                              style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary(ctx)),
                             ),
                           ],
                         ),
@@ -1992,9 +1982,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
+                      color: AppTheme.elevatedSurfaceColor(ctx),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: AppTheme.hairlineBorder(ctx)),
                     ),
                     child: Row(
                       children: [
@@ -2002,16 +1992,16 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Allow Partial Payments',
-                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
+                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(ctx)),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 isGlobalEnabled
                                     ? 'Inherited from workspace settings (globally enabled).'
                                     : 'Override workspace settings for this tenant.',
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                style: TextStyle(fontSize: 12, color: AppTheme.inkSecondary(ctx)),
                               ),
                             ],
                           ),
@@ -2023,7 +2013,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                               : (val) {
                                   setSheetState(() => localValue = val);
                                 },
-                          activeColor: AppTheme.brandCobalt,
+                          activeColor: AppTheme.cobalt(ctx),
                         ),
                       ],
                     ),
@@ -2046,7 +2036,10 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        disabledBackgroundColor: const Color(0xFFCBD5E1),
+                        disabledBackgroundColor: AppTheme.isDark(ctx)
+                            ? AppTheme.darkSurfaceElevated
+                            : const Color(0xFFCBD5E1),
+                        disabledForegroundColor: AppTheme.inkSecondary(ctx),
                       ),
                       child: const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -2079,9 +2072,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             return Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.only(
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceColor(ctx),
+                borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(28),
                   topRight: Radius.circular(28),
                 ),
@@ -2094,27 +2087,28 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                   // Handle
                   Center(
                     child: Container(
-                      width: 40, height: 4,
+                      width: 40,
+                      height: 4,
                       margin: const EdgeInsets.only(bottom: 20),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
+                        color: AppTheme.hairlineBorder(ctx),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),
-                  const Text(
+                  Text(
                     'End Tenancy',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.inkPrimary(ctx)),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'End tenancy for ${tenant.name}',
-                    style: const TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 14, color: AppTheme.inkSecondary(ctx)),
                   ),
                   const SizedBox(height: 20),
-                  const Text(
+                  Text(
                     'Select Reason',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.inkSecondary(ctx)),
                   ),
                   const SizedBox(height: 10),
                   ...reasons.map((reason) => GestureDetector(
@@ -2124,13 +2118,13 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                           decoration: BoxDecoration(
                             color: selectedReason == reason
-                                ? const Color(0xFFEFF6FF)
-                                : const Color(0xFFF8FAFC),
+                                ? AppTheme.statusBg(ctx, AppTheme.brandCobalt)
+                                : AppTheme.elevatedSurfaceColor(ctx),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: selectedReason == reason
-                                  ? AppTheme.brandCobalt
-                                  : const Color(0xFFE2E8F0),
+                                  ? AppTheme.cobalt(ctx)
+                                  : AppTheme.hairlineBorder(ctx),
                               width: selectedReason == reason ? 1.5 : 1,
                             ),
                           ),
@@ -2141,8 +2135,8 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                                     ? Icons.radio_button_checked_rounded
                                     : Icons.radio_button_off_rounded,
                                 color: selectedReason == reason
-                                    ? AppTheme.brandCobalt
-                                    : const Color(0xFF94A3B8),
+                                    ? AppTheme.cobalt(ctx)
+                                    : AppTheme.inkSecondary(ctx),
                                 size: 20,
                               ),
                               const SizedBox(width: 12),
@@ -2151,7 +2145,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: selectedReason == reason ? FontWeight.w700 : FontWeight.w500,
-                                  color: AppTheme.brandNavy,
+                                  color: AppTheme.inkPrimary(ctx),
                                 ),
                               ),
                             ],
@@ -2246,7 +2240,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
         ),
         content: Text(
           'Are you sure you want to permanently delete ${tenant.name}? This will remove their account and active leases.\n\nNote: If this tenant has payment history, deletion will be blocked — please end their tenancy instead to preserve financial records.',
-          style: const TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+          style: TextStyle(fontSize: 14, color: AppTheme.inkSecondary(ctx)),
         ),
         actions: [
           TextButton(
@@ -2384,9 +2378,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
         imagePreview = Image.network(
           rawUrl,
           fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => const Padding(
-            padding: EdgeInsets.all(24),
-            child: Text('Unable to load image preview', style: TextStyle(color: Color(0xFF64748B))),
+          errorBuilder: (_, __, ___) => Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text('Unable to load image preview', style: TextStyle(color: AppTheme.inkSecondary(context))),
           ),
         );
       }
@@ -2397,7 +2391,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
       children: [
         Text(
           formatLabel,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.brandNavy),
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(context)),
         ),
         const SizedBox(height: 8),
         if (imagePreview != null)
@@ -2405,9 +2399,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             width: double.infinity,
             constraints: const BoxConstraints(maxHeight: 320),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: AppTheme.elevatedSurfaceColor(context),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppTheme.hairlineBorder(context)),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
@@ -2419,9 +2413,9 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             width: double.infinity,
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: AppTheme.elevatedSurfaceColor(context),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppTheme.hairlineBorder(context)),
             ),
             child: Row(
               children: [
@@ -2434,7 +2428,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         : isWord
                             ? 'Word agreement document attached. Tap below to preview or download.'
                             : 'Agreement document attached. Tap below to preview or download.',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
+                    style: TextStyle(fontSize: 12, color: AppTheme.inkSecondary(context), height: 1.4),
                   ),
                 ),
               ],
@@ -2450,7 +2444,7 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
               onPressed: () => _viewAttachment(tenant),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                side: const BorderSide(color: Color(0xFFCBD5E1)),
+                side: BorderSide(color: AppTheme.hairlineBorder(context)),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
@@ -2626,16 +2620,16 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
       alignment: Alignment.center,
       child: Column(
         children: [
-          Icon(Icons.people_outline_rounded, size: 48, color: Colors.grey.shade400),
+          Icon(Icons.people_outline_rounded, size: 48, color: AppTheme.inkSecondary(context)),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'No tenants found',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.inkPrimary(context)),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Get started by adding your first tenant',
-            style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+            style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary(context)),
           ),
         ],
       ),

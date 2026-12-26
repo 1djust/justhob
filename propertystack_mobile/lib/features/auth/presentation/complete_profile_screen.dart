@@ -67,17 +67,21 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final hairline = AppTheme.hairlineBorder(context);
+
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
+      backgroundColor: AppTheme.scaffoldColor(context),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text(
+        title: Text(
           'Complete Your Profile',
           style: TextStyle(
             fontWeight: FontWeight.w800,
             fontSize: 18,
-            color: AppTheme.textPrimary,
+            color: inkPrimary,
           ),
         ),
         actions: [
@@ -92,7 +96,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                   },
             icon: const Icon(Icons.logout_rounded, size: 18),
             label: const Text('Sign Out'),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.textSecondary),
+            style: TextButton.styleFrom(foregroundColor: inkSecondary),
           ),
         ],
       ),
@@ -104,20 +108,20 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'One-Time Legal Profile Setup',
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
+                    color: inkPrimary,
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Your current house address and occupation are required for lease agreements and legal documentation so you will not need to re-enter them later.',
                   style: TextStyle(
                     fontSize: 13,
-                    color: AppTheme.textSecondary,
+                    color: inkSecondary,
                     height: 1.4,
                   ),
                 ),
@@ -126,14 +130,16 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.red.shade50,
+                      color: AppTheme.statusBg(context, AppTheme.dangerColor),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.red.shade200),
+                      border: Border.all(
+                        color: AppTheme.statusBorder(context, AppTheme.dangerColor),
+                      ),
                     ),
                     child: Text(
                       _errorMessage!,
                       style: TextStyle(
-                        color: Colors.red.shade900,
+                        color: AppTheme.dangerInk(context),
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
@@ -144,19 +150,20 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppTheme.surfaceColor(context),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppTheme.borderColor),
+                    border: Border.all(color: hairline),
+                    boxShadow: AppTheme.cardShadow(context),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Current House Address *',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
-                          color: AppTheme.textPrimary,
+                          color: inkPrimary,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -172,12 +179,12 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                             : null,
                       ),
                       const SizedBox(height: 16),
-                      const Text(
+                      Text(
                         'Occupation *',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
-                          color: AppTheme.textPrimary,
+                          color: inkPrimary,
                         ),
                       ),
                       const SizedBox(height: 6),

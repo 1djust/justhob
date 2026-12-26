@@ -11,32 +11,45 @@ class OccupancyScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final propertiesAsync = ref.watch(propertiesProvider);
 
+    final scaffold = AppTheme.scaffoldColor(context);
+    final surface = AppTheme.surfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final cobalt = AppTheme.cobalt(context);
+    final successInk = AppTheme.successInk(context);
+    final warningInk = AppTheme.warningInk(context);
+    final isDark = AppTheme.isDark(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: scaffold,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: scaffold,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.brandNavy),
+          icon: Icon(Icons.arrow_back_rounded, color: inkPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
+        title: Text(
           'Occupancy & Analytics',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
-            color: AppTheme.brandNavy,
+            color: inkPrimary,
           ),
         ),
         centerTitle: true,
       ),
       body: SafeArea(
         child: propertiesAsync.when(
-          loading: () => const Center(
-            child: CircularProgressIndicator(color: AppTheme.brandCobalt),
+          loading: () => Center(
+            child: CircularProgressIndicator(color: cobalt),
           ),
           error: (err, _) => Center(
-            child: Text('Error loading occupancy: $err', style: const TextStyle(color: Color(0xFFEF4444))),
+            child: Text(
+              'Error loading occupancy: $err',
+              style: TextStyle(color: AppTheme.dangerInk(context)),
+            ),
           ),
           data: (properties) {
             int totalUnits = 0;
@@ -67,13 +80,15 @@ class OccupancyScreen extends ConsumerWidget {
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.brandCobalt.withValues(alpha: 0.25),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
+                      boxShadow: isDark
+                          ? const <BoxShadow>[]
+                          : [
+                              BoxShadow(
+                                color: AppTheme.brandCobalt.withValues(alpha: 0.25),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -159,21 +174,21 @@ class OccupancyScreen extends ConsumerWidget {
                         child: Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: surface,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: hairline),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Occupied Units',
-                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: inkSecondary),
                               ),
                               const SizedBox(height: 8),
                               Text(
                                 '$occupiedUnits',
-                                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF10B981)),
+                                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: successInk),
                               ),
                             ],
                           ),
@@ -184,21 +199,21 @@ class OccupancyScreen extends ConsumerWidget {
                         child: Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: surface,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: hairline),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Vacant Units',
-                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: inkSecondary),
                               ),
                               const SizedBox(height: 8),
                               Text(
                                 '$vacantUnits',
-                                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFFF59E0B)),
+                                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: warningInk),
                               ),
                             ],
                           ),
@@ -209,21 +224,24 @@ class OccupancyScreen extends ConsumerWidget {
                   const SizedBox(height: 28),
 
                   // Property Breakdown Title
-                  const Text(
+                  Text(
                     'Property Breakdown',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.brandNavy,
+                      color: inkPrimary,
                     ),
                   ),
                   const SizedBox(height: 12),
 
                   if (properties.isEmpty)
-                    const Center(
+                    Center(
                       child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 30),
-                        child: Text('No properties registered yet.', style: TextStyle(color: Color(0xFF94A3B8))),
+                        padding: const EdgeInsets.symmetric(vertical: 30),
+                        child: Text(
+                          'No properties registered yet.',
+                          style: TextStyle(color: inkSecondary),
+                        ),
                       ),
                     )
                   else
@@ -237,13 +255,23 @@ class OccupancyScreen extends ConsumerWidget {
                         final pTotal = prop.units.length;
                         final pOccupied = prop.activeLeasesCount;
                         final pRate = prop.occupancyPercentage;
+                        final rateBg = pRate == 100
+                            ? AppTheme.statusBg(context, AppTheme.successColor)
+                            : pRate > 0
+                                ? AppTheme.statusBg(context, AppTheme.warningColor)
+                                : AppTheme.elevatedSurfaceColor(context);
+                        final rateColor = pRate == 100
+                            ? successInk
+                            : pRate > 0
+                                ? warningInk
+                                : inkSecondary;
 
                         return Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: surface,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: hairline),
                           ),
                           child: Row(
                             children: [
@@ -251,11 +279,11 @@ class OccupancyScreen extends ConsumerWidget {
                                 width: 44,
                                 height: 44,
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFEFF6FF),
+                                  color: AppTheme.softTint(context, AppTheme.brandCobalt),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 alignment: Alignment.center,
-                                child: const Icon(Icons.apartment_rounded, color: AppTheme.brandCobalt, size: 24),
+                                child: Icon(Icons.apartment_rounded, color: cobalt, size: 24),
                               ),
                               const SizedBox(width: 14),
                               Expanded(
@@ -264,19 +292,19 @@ class OccupancyScreen extends ConsumerWidget {
                                   children: [
                                     Text(
                                       prop.name,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.w800,
-                                        color: AppTheme.brandNavy,
+                                        color: inkPrimary,
                                       ),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
                                       '$pOccupied of $pTotal Units Occupied',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w500,
-                                        color: Color(0xFF64748B),
+                                        color: inkSecondary,
                                       ),
                                     ),
                                   ],
@@ -285,11 +313,7 @@ class OccupancyScreen extends ConsumerWidget {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: pRate == 100
-                                      ? const Color(0xFFDCFCE7)
-                                      : pRate > 0
-                                          ? const Color(0xFFFEF3C7)
-                                          : const Color(0xFFF1F5F9),
+                                  color: rateBg,
                                   borderRadius: BorderRadius.circular(20),
                                 ),
                                 child: Text(
@@ -297,11 +321,7 @@ class OccupancyScreen extends ConsumerWidget {
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
-                                    color: pRate == 100
-                                        ? const Color(0xFF166534)
-                                        : pRate > 0
-                                            ? const Color(0xFF92400E)
-                                            : const Color(0xFF475569),
+                                    color: rateColor,
                                   ),
                                 ),
                               ),

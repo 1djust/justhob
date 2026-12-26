@@ -129,7 +129,7 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
     final updated = await showModalBottomSheet<OwnerModel>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.surfaceColor(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -144,7 +144,7 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
     final updated = await showModalBottomSheet<OwnerModel>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.surfaceColor(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -230,22 +230,23 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
 
     final initialLetter =
         owner.name.isNotEmpty ? owner.name[0].toUpperCase() : 'O';
+    final surface = AppTheme.surfaceColor(context);
+    final elevated = AppTheme.elevatedSurfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final cobalt = AppTheme.cobalt(context);
+    final warningInk = AppTheme.warningInk(context);
+    final successInk = AppTheme.successInk(context);
+    final dangerInk = AppTheme.dangerInk(context);
 
-    final Color avatarBg;
-    final Color avatarText;
-    if (initialLetter == 'S') {
-      avatarBg = const Color(0xFFEFF6FF);
-      avatarText = AppTheme.brandCobalt;
-    } else if (initialLetter == 'J') {
-      avatarBg = const Color(0xFFFEF3C7);
-      avatarText = const Color(0xFFD97706);
-    } else {
-      avatarBg = const Color(0xFFFEF9C3);
-      avatarText = const Color(0xFFCA8A04);
-    }
+    final Color avatarBase =
+        initialLetter == 'S' ? AppTheme.brandCobalt : AppTheme.warningColor;
+    final Color avatarBg = AppTheme.statusBg(context, avatarBase);
+    final Color avatarText = initialLetter == 'S' ? cobalt : warningInk;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppTheme.scaffoldColor(context),
       body: SafeArea(
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
@@ -268,21 +269,21 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                           context.go('/landlord/owners');
                         }
                       },
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.arrow_back_ios_new_rounded,
-                        color: AppTheme.brandNavy,
+                        color: inkPrimary,
                         size: 20,
                       ),
                     ),
                   ),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Landlord Settings',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.brandNavy,
+                        color: inkPrimary,
                       ),
                     ),
                   ),
@@ -296,16 +297,10 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(20.0),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: surface,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.015),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  border: Border.all(color: hairline),
+                  boxShadow: AppTheme.cardShadow(context),
                 ),
                 child: Column(
                   children: [
@@ -330,29 +325,29 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                     Text(
                       owner.name,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.brandNavy,
+                        color: inkPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       owner.email,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xFF64748B),
+                        color: inkSecondary,
                       ),
                     ),
                     const SizedBox(height: 10),
                     Text(
                       'Changes here apply strictly to ${owner.name} and their assigned properties.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF64748B),
+                        color: inkSecondary,
                         height: 1.4,
                       ),
                     ),
@@ -362,22 +357,23 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
               const SizedBox(height: 24),
 
               // Section 1: Profile & Contact Details (Matches Web Section 1)
-              _buildSectionHeader('PROFILE & CONTACT DETAILS'),
+              _buildSectionHeader(context, 'PROFILE & CONTACT DETAILS'),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(16.0),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: hairline),
                 ),
                 child: Column(
                   children: [
-                    _buildInfoRow('Full Name', owner.name),
+                    _buildInfoRow(context, 'Full Name', owner.name),
                     const SizedBox(height: 12),
-                    _buildInfoRow('Email Address', owner.email),
+                    _buildInfoRow(context, 'Email Address', owner.email),
                     const SizedBox(height: 12),
                     _buildInfoRow(
+                      context,
                       'House Address',
                       owner.address?.trim().isNotEmpty == true
                           ? owner.address!.trim()
@@ -385,6 +381,7 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                     ),
                     const SizedBox(height: 12),
                     _buildInfoRow(
+                      context,
                       'Occupation',
                       owner.occupation?.trim().isNotEmpty == true
                           ? owner.occupation!.trim()
@@ -396,22 +393,22 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                       height: 48,
                       child: OutlinedButton.icon(
                         onPressed: () => _showEditProfileModal(owner),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.edit_outlined,
                           size: 18,
-                          color: AppTheme.brandCobalt,
+                          color: cobalt,
                         ),
-                        label: const Text(
+                        label: Text(
                           'Edit Profile',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.brandCobalt,
+                            color: cobalt,
                           ),
                         ),
                         style: OutlinedButton.styleFrom(
-                          side: const BorderSide(
-                            color: AppTheme.brandCobalt,
+                          side: BorderSide(
+                            color: cobalt,
                             width: 1.5,
                           ),
                           shape: const StadiumBorder(),
@@ -424,14 +421,14 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
               const SizedBox(height: 24),
 
               // Section 2: Rent Payment Bank Account (Matches Web Section 2)
-              _buildSectionHeader('RENT PAYMENT BANK ACCOUNT'),
+              _buildSectionHeader(context, 'RENT PAYMENT BANK ACCOUNT'),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(16.0),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: hairline),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -441,28 +438,30 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
+                          color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                          border: Border.all(
+                            color: AppTheme.statusBorder(context, AppTheme.brandCobalt),
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Current Active Account (Shown to Tenants)',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF0052CC),
+                                color: AppTheme.infoInk(context),
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               '${owner.accountNumber} · ${OwnerModel.resolveBankName(owner.bankCode)} · ${owner.accountName?.trim().isNotEmpty == true ? owner.accountName!.trim() : '—'}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
-                                color: AppTheme.brandNavy,
+                                color: inkPrimary,
                               ),
                             ),
                           ],
@@ -470,17 +469,20 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                       ),
                       const SizedBox(height: 14),
                       _buildInfoRow(
+                        context,
                         'Settlement Bank',
                         OwnerModel.resolveBankName(owner.bankCode),
                       ),
                       const SizedBox(height: 10),
                       _buildInfoRow(
+                        context,
                         'Account Number (NUBAN)',
                         owner.accountNumber ?? '—',
                         isMonospace: true,
                       ),
                       const SizedBox(height: 10),
                       _buildInfoRow(
+                        context,
                         'Account Name',
                         owner.accountName?.trim().isNotEmpty == true
                             ? owner.accountName!.trim()
@@ -491,22 +493,22 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: elevated,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: hairline),
                         ),
-                        child: const Text(
+                        child: Text(
                           'No rent payment bank account configured yet.',
                           style: TextStyle(
                             fontSize: 13,
-                            color: Color(0xFF64748B),
+                            color: inkSecondary,
                           ),
                         ),
                       ),
                     ],
                     if (owner.pendingBankChange != null) ...[
                       const SizedBox(height: 14),
-                      _buildPendingBankChangeCard(owner),
+                      _buildPendingBankChangeCard(context, owner),
                     ],
                     if (owner.hasBankAccount) ...[
                       const SizedBox(height: 12),
@@ -514,16 +516,18 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFFFBEB),
+                          color: AppTheme.statusBg(context, AppTheme.warningColor),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFFDE68A)),
+                          border: Border.all(
+                            color: AppTheme.statusBorder(context, AppTheme.warningColor),
+                          ),
                         ),
                         child: Text(
                           'Changing ${owner.name}\'s existing bank account sends an approval request strictly to ${owner.name}. The current account stays active until ${owner.name} approves.',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color: Color(0xFF92400E),
+                            color: warningInk,
                             height: 1.4,
                           ),
                         ),
@@ -536,8 +540,8 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                       child: OutlinedButton(
                         onPressed: () => _showBankAccountModal(owner),
                         style: OutlinedButton.styleFrom(
-                          side: const BorderSide(
-                            color: AppTheme.brandCobalt,
+                          side: BorderSide(
+                            color: cobalt,
                             width: 1.5,
                           ),
                           shape: const StadiumBorder(),
@@ -546,10 +550,10 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                           owner.hasBankAccount
                               ? 'Edit Bank Details'
                               : 'Set Up Bank Account',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.brandCobalt,
+                            color: cobalt,
                           ),
                         ),
                       ),
@@ -561,6 +565,7 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
 
               // Section 3: Assigned Properties (Matches Web Section 3 — Read-only)
               _buildSectionHeader(
+                context,
                 'ASSIGNED PROPERTIES (${owner.assignedProperties.length})',
               ),
               const SizedBox(height: 8),
@@ -569,14 +574,14 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: hairline),
                   ),
-                  child: const Text(
+                  child: Text(
                     'No properties assigned to this landlord yet.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                    style: TextStyle(color: inkSecondary, fontSize: 13),
                   ),
                 )
               else
@@ -592,21 +597,21 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: surface,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: hairline),
                         ),
                         child: Row(
                           children: [
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFEFF6FF),
+                                color: AppTheme.softTint(context, AppTheme.brandCobalt),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.apartment_rounded,
-                                color: AppTheme.brandCobalt,
+                                color: cobalt,
                                 size: 22,
                               ),
                             ),
@@ -617,18 +622,18 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                                 children: [
                                   Text(
                                     prop.name,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800,
-                                      color: AppTheme.brandNavy,
+                                      color: inkPrimary,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     subtitle,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13,
-                                      color: Color(0xFF64748B),
+                                      color: inkSecondary,
                                     ),
                                   ),
                                 ],
@@ -644,18 +649,18 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
               // Section 4: Bank Change History (Matches Web Section 4 — up to 5 items with Account Name)
               if (owner.bankChangeHistory.isNotEmpty) ...[
                 const SizedBox(height: 24),
-                _buildSectionHeader('BANK CHANGE HISTORY'),
+                _buildSectionHeader(context, 'BANK CHANGE HISTORY'),
                 const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: hairline),
                   ),
                   child: Column(
                     children: owner.bankChangeHistory.take(5).map((item) {
-                      return _buildHistoryItem(item);
+                      return _buildHistoryItem(context, item);
                     }).toList(),
                   ),
                 ),
@@ -663,14 +668,14 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
               const SizedBox(height: 24),
 
               // Account Invitation (Accessible here since Mobile list cards don't have inline row buttons)
-              _buildSectionHeader('ACCOUNT INVITATION'),
+              _buildSectionHeader(context, 'ACCOUNT INVITATION'),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(16.0),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: hairline),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -678,12 +683,12 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           'Invite Status',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF475569),
+                            color: inkSecondary,
                           ),
                         ),
                         Container(
@@ -692,14 +697,20 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: owner.isInvitePending
-                                ? const Color(0xFFFEF3C7)
-                                : const Color(0xFFDCFCE7),
+                            color: AppTheme.statusBg(
+                              context,
+                              owner.isInvitePending
+                                  ? AppTheme.warningColor
+                                  : AppTheme.successColor,
+                            ),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: owner.isInvitePending
-                                  ? const Color(0xFFFDE68A)
-                                  : const Color(0xFFBBF7D0),
+                              color: AppTheme.statusBorder(
+                                context,
+                                owner.isInvitePending
+                                    ? AppTheme.warningColor
+                                    : AppTheme.successColor,
+                              ),
                             ),
                           ),
                           child: Row(
@@ -711,8 +722,8 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                                     : Icons.check_circle_rounded,
                                 size: 14,
                                 color: owner.isInvitePending
-                                    ? const Color(0xFFB45309)
-                                    : const Color(0xFF16A34A),
+                                    ? warningInk
+                                    : successInk,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -723,8 +734,8 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
                                   color: owner.isInvitePending
-                                      ? const Color(0xFFB45309)
-                                      : const Color(0xFF16A34A),
+                                      ? warningInk
+                                      : successInk,
                                 ),
                               ),
                             ],
@@ -737,9 +748,9 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                       owner.isInvitePending
                           ? 'This landlord has not signed in with their temporary credentials or changed their password yet.'
                           : 'This landlord has accepted their invitation and activated their account on PropertyStack.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF64748B),
+                        color: inkSecondary,
                         height: 1.4,
                       ),
                     ),
@@ -781,11 +792,11 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: owner.isInvitePending
-                              ? AppTheme.brandNavy
-                              : const Color(0xFFF1F5F9),
+                              ? AppTheme.navyOrCobalt(context)
+                              : elevated,
                           foregroundColor: owner.isInvitePending
                               ? Colors.white
-                              : const Color(0xFF94A3B8),
+                              : inkSecondary,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -806,17 +817,19 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                   width: double.infinity,
                   height: 52,
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFFECACA)),
+                    border: Border.all(
+                      color: AppTheme.statusBorder(context, AppTheme.dangerColor),
+                    ),
                   ),
                   alignment: Alignment.center,
-                  child: const Text(
+                  child: Text(
                     'Remove Landlord',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFFEF4444),
+                      color: dangerInk,
                     ),
                   ),
                 ),
@@ -829,44 +842,49 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
     );
   }
 
-  Widget _buildPendingBankChangeCard(OwnerModel owner) {
+  Widget _buildPendingBankChangeCard(BuildContext context, OwnerModel owner) {
     final pending = owner.pendingBankChange!;
     final bankName = OwnerModel.resolveBankName(pending.proposedBankCode);
+    final warningInk = AppTheme.warningInk(context);
+    final dangerInk = AppTheme.dangerInk(context);
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFBEB),
+        color: AppTheme.statusBg(context, AppTheme.warningColor),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFFCD34D)),
+        border: Border.all(
+          color: AppTheme.statusBorder(context, AppTheme.warningColor),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Pending Approval from ${owner.name}',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w800,
-              color: Color(0xFFB45309),
+              color: warningInk,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             'Proposed: ${pending.proposedAccountNumber} · $bankName (${pending.proposedAccountName})',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: AppTheme.brandNavy,
+              color: AppTheme.inkPrimary(context),
             ),
           ),
           if (pending.reason != null && pending.reason!.trim().isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
               'Reason: ${pending.reason!.trim()}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
-                color: Color(0xFF64748B),
+                color: AppTheme.inkSecondary(context),
               ),
             ),
           ],
@@ -878,9 +896,11 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
                   ? null
                   : () => _handleCancelPendingBankChange(owner),
               style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFDC2626),
-                side: const BorderSide(color: Color(0xFFFECACA)),
-                backgroundColor: Colors.white,
+                foregroundColor: dangerInk,
+                side: BorderSide(
+                  color: AppTheme.statusBorder(context, AppTheme.dangerColor),
+                ),
+                backgroundColor: AppTheme.surfaceColor(context),
                 minimumSize: const Size(0, 36),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -902,7 +922,7 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
     );
   }
 
-  Widget _buildHistoryItem(Map<String, dynamic> item) {
+  Widget _buildHistoryItem(BuildContext context, Map<String, dynamic> item) {
     final st = (item['status'] as String? ?? 'PENDING').toUpperCase();
     final propNum = (item['proposedAccountNumber'] as String? ?? '').trim();
     final propBank = (item['proposedBankCode'] as String? ?? '').trim();
@@ -913,21 +933,21 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
     final Color borderColor;
     final Color textColor;
     if (st == 'APPROVED') {
-      bgColor = const Color(0xFFECFDF5);
-      borderColor = const Color(0xFFA7F3D0);
-      textColor = const Color(0xFF047857);
+      bgColor = AppTheme.statusBg(context, AppTheme.successColor);
+      borderColor = AppTheme.statusBorder(context, AppTheme.successColor);
+      textColor = AppTheme.successInk(context);
     } else if (st == 'REJECTED') {
-      bgColor = const Color(0xFFFFF1F2);
-      borderColor = const Color(0xFFFECDD3);
-      textColor = const Color(0xFFBE123C);
+      bgColor = AppTheme.statusBg(context, AppTheme.dangerColor);
+      borderColor = AppTheme.statusBorder(context, AppTheme.dangerColor);
+      textColor = AppTheme.dangerInk(context);
     } else if (st == 'PENDING') {
-      bgColor = const Color(0xFFFFFBEB);
-      borderColor = const Color(0xFFFDE68A);
-      textColor = const Color(0xFFB45309);
+      bgColor = AppTheme.statusBg(context, AppTheme.warningColor);
+      borderColor = AppTheme.statusBorder(context, AppTheme.warningColor);
+      textColor = AppTheme.warningInk(context);
     } else {
-      bgColor = const Color(0xFFF1F5F9);
-      borderColor = const Color(0xFFE2E8F0);
-      textColor = const Color(0xFF475569);
+      bgColor = AppTheme.elevatedSurfaceColor(context);
+      borderColor = AppTheme.hairlineBorder(context);
+      textColor = AppTheme.inkSecondary(context);
     }
 
     final summary =
@@ -938,9 +958,9 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppTheme.elevatedSurfaceColor(context),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -951,19 +971,19 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
               children: [
                 Text(
                   summary,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                   ),
                 ),
                 if (rejReason != null && rejReason.isNotEmpty) ...[
                   const SizedBox(height: 3),
                   Text(
                     'Reason: $rejReason',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: Color(0xFFDC2626),
+                      color: AppTheme.dangerInk(context),
                     ),
                   ),
                 ],
@@ -992,19 +1012,20 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionHeader(BuildContext context, String title) {
     return Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w800,
-        color: Color(0xFF64748B),
+        color: AppTheme.inkSecondary(context),
         letterSpacing: 0.8,
       ),
     );
   }
 
   Widget _buildInfoRow(
+    BuildContext context,
     String label,
     String value, {
     bool isMonospace = false,
@@ -1014,10 +1035,10 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: Color(0xFF64748B),
+            color: AppTheme.inkSecondary(context),
           ),
         ),
         const SizedBox(width: 16),
@@ -1028,7 +1049,7 @@ class _OwnerDetailScreenState extends ConsumerState<OwnerDetailScreen> {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: AppTheme.brandNavy,
+              color: AppTheme.inkPrimary(context),
               fontFamily: isMonospace ? 'monospace' : null,
             ),
           ),
@@ -1136,16 +1157,16 @@ class _EditOwnerProfileSheetState
           children: [
             Text(
               'Edit ${widget.owner.name} Profile',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.brandNavy,
+                color: AppTheme.inkPrimary(context),
               ),
             ),
             const SizedBox(height: 4),
             Text(
               'Changes here apply strictly to ${widget.owner.name} and their assigned properties.',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              style: TextStyle(fontSize: 12, color: AppTheme.inkSecondary(context)),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -1166,7 +1187,7 @@ class _EditOwnerProfileSheetState
                 labelText: 'Email Address',
                 prefixIcon: const Icon(Icons.email_outlined),
                 filled: true,
-                fillColor: const Color(0xFFF1F5F9),
+                fillColor: AppTheme.elevatedSurfaceColor(context),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -1383,10 +1404,10 @@ class _RentBankAccountSheetState extends ConsumerState<_RentBankAccountSheet> {
           children: [
             Text(
               'Rent Payment Bank Account (${widget.owner.name})',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.brandNavy,
+                color: AppTheme.inkPrimary(context),
               ),
             ),
             const SizedBox(height: 10),
@@ -1395,28 +1416,30 @@ class _RentBankAccountSheetState extends ConsumerState<_RentBankAccountSheet> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                  border: Border.all(
+                    color: AppTheme.statusBorder(context, AppTheme.brandCobalt),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Current Active Account (Shown to Tenants)',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0052CC),
+                        color: AppTheme.infoInk(context),
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '${widget.owner.accountNumber} · ${OwnerModel.resolveBankName(widget.owner.bankCode)} · ${widget.owner.accountName ?? '—'}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppTheme.brandNavy,
+                        color: AppTheme.inkPrimary(context),
                       ),
                     ),
                   ],
@@ -1427,28 +1450,31 @@ class _RentBankAccountSheetState extends ConsumerState<_RentBankAccountSheet> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
+                  color: AppTheme.statusBg(context, AppTheme.warningColor),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFDE68A)),
+                  border: Border.all(
+                    color: AppTheme.statusBorder(context, AppTheme.warningColor),
+                  ),
                 ),
                 child: Text(
                   'Changing ${widget.owner.name}\'s existing bank account sends an approval request strictly to ${widget.owner.name}. The current account stays active until ${widget.owner.name} approves.',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF92400E),
+                    color: AppTheme.warningInk(context),
                   ),
                 ),
               ),
             ] else ...[
-              const Text(
+              Text(
                 'Set the rent payment bank account tenants will use for this landlord\'s properties.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary(context)),
               ),
             ],
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: _selectedBankCode,
+              dropdownColor: AppTheme.surfaceColor(context),
               isExpanded: true,
               hint: const Text('Select Settlement Bank'),
               decoration: InputDecoration(

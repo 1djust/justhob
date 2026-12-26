@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 import 'maintenance_chat_notifier.dart';
 import '../../../../shared/domain/maintenance_message.dart';
 import 'package:intl/intl.dart';
@@ -53,30 +54,37 @@ class _MaintenanceChatScreenState extends ConsumerState<MaintenanceChatScreen> {
     ) ?? false;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.scaffoldColor(context),
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-             Text(
+            Text(
               'Issue History',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.inkPrimary(context),
+              ),
             ),
             Text(
               widget.description,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
+              style: TextStyle(
+                fontSize: 12,
+                color: AppTheme.inkSecondary(context),
+              ),
             ),
           ],
         ),
         elevation: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        backgroundColor: AppTheme.surfaceColor(context),
+        foregroundColor: AppTheme.inkPrimary(context),
         actions: [
           if (isManagerOrLandlord)
             PopupMenuButton<String>(
-              icon: const Icon(Icons.edit_note, color: Colors.blue),
+              icon: Icon(Icons.edit_note, color: AppTheme.cobalt(context)),
               tooltip: 'Update Status',
               onSelected: (String status) async {
                 try {
@@ -200,15 +208,20 @@ class _TimelineMessage extends StatelessWidget {
                 width: 24,
                 height: 24,
                 decoration: BoxDecoration(
-                  color: isSystem ? Colors.grey.shade100 : Colors.black,
+                  color: isSystem
+                      ? AppTheme.elevatedSurfaceColor(context)
+                      : AppTheme.navyOrCobalt(context),
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
+                  border: Border.all(
+                    color: AppTheme.scaffoldColor(context),
+                    width: 2,
+                  ),
                 ),
                 child: Center(
                   child: Icon(
                     isSystem ? Icons.info_outline : Icons.person,
                     size: 12,
-                    color: isSystem ? Colors.grey : Colors.white,
+                    color: isSystem ? AppTheme.inkSecondary(context) : Colors.white,
                   ),
                 ),
               ),
@@ -216,7 +229,7 @@ class _TimelineMessage extends StatelessWidget {
                 Expanded(
                   child: Container(
                     width: 1,
-                    color: Colors.grey.shade200,
+                    color: AppTheme.hairlineBorder(context),
                   ),
                 ),
             ],
@@ -236,14 +249,19 @@ class _TimelineMessage extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w900,
-                          color: isSystem ? Colors.grey : Colors.black,
+                          color: isSystem
+                              ? AppTheme.inkSecondary(context)
+                              : AppTheme.inkPrimary(context),
                           letterSpacing: 0.5,
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         DateFormat.jm().format(message.createdAt),
-                        style: const TextStyle(fontSize: 10, color: Colors.grey),
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: AppTheme.inkSecondary(context),
+                        ),
                       ),
                     ],
                   ),
@@ -253,7 +271,7 @@ class _TimelineMessage extends StatelessWidget {
                       message.content,
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.grey.shade600,
+                        color: AppTheme.inkSecondary(context),
                         fontStyle: FontStyle.italic,
                       ),
                     )
@@ -261,17 +279,21 @@ class _TimelineMessage extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
+                        color: AppTheme.surfaceColor(context),
                         borderRadius: const BorderRadius.only(
                           topRight: Radius.circular(16),
                           bottomLeft: Radius.circular(16),
                           bottomRight: Radius.circular(16),
                         ),
-                        border: Border.all(color: Colors.grey.shade100),
+                        border: Border.all(color: AppTheme.hairlineBorder(context)),
                       ),
                       child: Text(
                         message.content,
-                        style: const TextStyle(fontSize: 14, height: 1.4),
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          color: AppTheme.inkPrimary(context),
+                        ),
                       ),
                     ),
                 ],
@@ -298,8 +320,8 @@ class _MessageInput extends StatelessWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(20, 12, 20, 12 + MediaQuery.of(context).padding.bottom),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Colors.grey.shade100)),
+        color: AppTheme.surfaceColor(context),
+        border: Border(top: BorderSide(color: AppTheme.hairlineBorder(context))),
       ),
       child: Row(
         children: [
@@ -307,18 +329,27 @@ class _MessageInput extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
-                color: Colors.grey.shade50,
+                color: AppTheme.elevatedSurfaceColor(context),
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.grey.shade200),
+                border: Border.all(color: AppTheme.hairlineBorder(context)),
               ),
               child: TextField(
                 controller: controller,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Type a message...',
+                  filled: false,
                   border: InputBorder.none,
-                  hintStyle: TextStyle(fontSize: 14, color: Colors.grey),
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  hintStyle: TextStyle(
+                    fontSize: 14,
+                    color: AppTheme.inkSecondary(context),
+                  ),
                 ),
-                style: const TextStyle(fontSize: 14),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppTheme.inkPrimary(context),
+                ),
                 textCapitalization: TextCapitalization.sentences,
               ),
             ),
@@ -327,7 +358,7 @@ class _MessageInput extends StatelessWidget {
           IconButton(
             onPressed: () => onSend(controller.text),
             icon: const Icon(Icons.send),
-            color: Colors.black,
+            color: AppTheme.cobalt(context),
           ),
         ],
       ),

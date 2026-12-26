@@ -54,7 +54,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
         (user?.workspaces.any((m) => m.role == 'PROPERTY_MANAGER') ?? false);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppTheme.scaffoldColor(context),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
@@ -85,7 +85,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                     children: [
                       Text(
                         'Filtered by: ${_selectedCategory != "All" ? _selectedCategory : ""}${_selectedOccupancy != "All" ? " • $_selectedOccupancy" : ""}${_selectedLocation != "All" ? " • $_selectedLocation" : ""}${_selectedSortBy != "Default" ? " • $_selectedSortBy" : ""}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.brandCobalt),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.cobalt(context)),
                       ),
                       GestureDetector(
                         onTap: () {
@@ -96,9 +96,9 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                             _selectedLocation = 'All';
                           });
                         },
-                        child: const Text(
+                        child: Text(
                           'Clear All',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFEF4444)),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.dangerInk(context)),
                         ),
                       ),
                     ],
@@ -125,16 +125,16 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                       },
                     );
                   },
-                  loading: () => const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40),
-                    child: Center(child: CircularProgressIndicator(color: AppTheme.brandCobalt)),
+                  loading: () => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 40),
+                    child: Center(child: CircularProgressIndicator(color: AppTheme.cobalt(context))),
                   ),
                   error: (err, stack) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 40),
                     child: Center(
                       child: Text(
                         'Failed to load properties. Swipe down to refresh.',
-                        style: const TextStyle(color: Color(0xFFEF4444), fontSize: 14),
+                        style: TextStyle(color: AppTheme.dangerInk(context), fontSize: 14),
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -278,10 +278,10 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
             children: [
               Text(
                 isManager ? 'Properties' : 'My Properties',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.brandNavy,
+                  color: AppTheme.inkPrimary(context),
                   letterSpacing: -0.5,
                 ),
                 maxLines: 1,
@@ -292,10 +292,10 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                 isManager
                     ? 'Manage your real estate assets'
                     : 'Overview of your owned real estate assets',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
-                  color: Color(0xFF64748B),
+                  color: AppTheme.inkSecondary(context),
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -311,6 +311,12 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
 
   /// 2. Search Field & Filter Button Row
   Widget _buildSearchAndFilterBar(BuildContext context, List<PropertyModel> properties) {
+    final surface = AppTheme.surfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final isDark = AppTheme.isDark(context);
+
     return Row(
       children: [
         // Search TextField
@@ -318,16 +324,10 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
           child: Container(
             height: 48,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: surface,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withAlpha(5),
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border.all(color: hairline),
+              boxShadow: AppTheme.cardShadow(context),
             ),
             child: TextField(
               controller: _searchController,
@@ -336,13 +336,16 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                   _searchQuery = val;
                 });
               },
-              style: const TextStyle(fontSize: 14, color: AppTheme.brandNavy),
-              decoration: const InputDecoration(
+              style: TextStyle(fontSize: 14, color: inkPrimary),
+              decoration: InputDecoration(
                 hintText: 'Search properties...',
-                hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                prefixIcon: Icon(Icons.search_rounded, color: Color(0xFF94A3B8), size: 20),
+                hintStyle: TextStyle(color: inkSecondary, fontSize: 14),
+                prefixIcon: Icon(Icons.search_rounded, color: inkSecondary, size: 20),
                 border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(vertical: 12),
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
           ),
@@ -354,24 +357,28 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: _hasActiveFilters ? AppTheme.brandCobalt : Colors.white,
+            color: _hasActiveFilters ? AppTheme.brandCobalt : surface,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: _hasActiveFilters ? AppTheme.brandCobalt : const Color(0xFFE2E8F0),
+              color: _hasActiveFilters ? AppTheme.brandCobalt : hairline,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: _hasActiveFilters ? AppTheme.brandCobalt.withOpacity(0.3) : Colors.black.withAlpha(5),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            boxShadow: isDark
+                ? const <BoxShadow>[]
+                : [
+                    BoxShadow(
+                      color: _hasActiveFilters
+                          ? AppTheme.brandCobalt.withValues(alpha: 0.3)
+                          : Colors.black.withAlpha(5),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
           ),
           child: IconButton(
             onPressed: () => _openFilterBottomSheet(properties),
             icon: Icon(
               Icons.tune_rounded,
-              color: _hasActiveFilters ? Colors.white : AppTheme.brandNavy,
+              color: _hasActiveFilters ? Colors.white : inkPrimary,
               size: 20,
             ),
           ),
@@ -382,6 +389,10 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
 
   /// 3. Horizontal Category Filter Chips Row
   Widget _buildCategoryChipsRow(BuildContext context, List<PropertyModel> properties) {
+    final surface = AppTheme.surfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -406,18 +417,12 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                 decoration: BoxDecoration(
-                  color: isSelected ? AppTheme.brandCobalt : Colors.white,
+                  color: isSelected ? AppTheme.brandCobalt : surface,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: isSelected ? AppTheme.brandCobalt : const Color(0xFFE2E8F0),
+                    color: isSelected ? AppTheme.brandCobalt : hairline,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withAlpha(4),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  boxShadow: AppTheme.cardShadow(context),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -427,7 +432,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                        color: isSelected ? Colors.white : const Color(0xFF475569),
+                        color: isSelected ? Colors.white : inkSecondary,
                       ),
                     ),
                     if (isLocation) ...[
@@ -437,7 +442,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                         width: 14,
                         height: 14,
                         colorFilter: ColorFilter.mode(
-                          isSelected ? Colors.white : const Color(0xFF64748B),
+                          isSelected ? Colors.white : inkSecondary,
                           BlendMode.srcIn,
                         ),
                       ),
@@ -454,6 +459,13 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
 
   /// 4. Property Card Widget matching Figma design
   Widget _buildPropertyCard(BuildContext context, PropertyModel property) {
+    final surface = AppTheme.surfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final cobalt = AppTheme.cobalt(context);
+    final successInk = AppTheme.successInk(context);
+
     return InkWell(
       onTap: () {
         context.push('/landlord/properties/detail', extra: property);
@@ -461,16 +473,10 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
       borderRadius: BorderRadius.circular(20),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: surface,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(8),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          border: Border.all(color: hairline),
+          boxShadow: AppTheme.cardShadow(context),
         ),
         child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -498,10 +504,10 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                     Expanded(
                       child: Text(
                         property.name,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.brandNavy,
+                          color: inkPrimary,
                           letterSpacing: -0.4,
                         ),
                         maxLines: 1,
@@ -512,15 +518,15 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFDCFCE7),
+                        color: AppTheme.statusBg(context, AppTheme.successColor),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Active',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF15803D),
+                          color: successInk,
                         ),
                       ),
                     ),
@@ -531,19 +537,19 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                 // Location Row
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.location_on_outlined,
-                      color: Color(0xFF94A3B8),
+                      color: inkSecondary,
                       size: 16,
                     ),
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
                         property.address,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w400,
-                          color: Color(0xFF64748B),
+                          color: inkSecondary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -554,7 +560,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                 const SizedBox(height: 14),
 
                 // Horizontal Divider
-                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                Divider(height: 1, color: hairline),
                 const SizedBox(height: 14),
 
                 // Metrics Row (Tenants, Units, Occupied, Category Tag)
@@ -568,15 +574,15 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                           'assets/icon/building.svg',
                           width: 15,
                           height: 15,
-                          colorFilter: const ColorFilter.mode(Color(0xFF64748B), BlendMode.srcIn),
+                          colorFilter: ColorFilter.mode(inkSecondary, BlendMode.srcIn),
                         ),
                         const SizedBox(width: 4),
                         Text(
                           '${property.totalTenants} Tenants',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF334155),
+                            color: inkPrimary,
                           ),
                         ),
                       ],
@@ -589,15 +595,15 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                           'assets/icon/building.svg',
                           width: 15,
                           height: 15,
-                          colorFilter: const ColorFilter.mode(Color(0xFF64748B), BlendMode.srcIn),
+                          colorFilter: ColorFilter.mode(inkSecondary, BlendMode.srcIn),
                         ),
                         const SizedBox(width: 4),
                         Text(
                           '${property.totalUnits} Units',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF334155),
+                            color: inkPrimary,
                           ),
                         ),
                       ],
@@ -610,15 +616,15 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                           'assets/icon/clock.svg',
                           width: 15,
                           height: 15,
-                          colorFilter: const ColorFilter.mode(Color(0xFF64748B), BlendMode.srcIn),
+                          colorFilter: ColorFilter.mode(inkSecondary, BlendMode.srcIn),
                         ),
                         const SizedBox(width: 4),
                         Text(
                           '${property.occupancyPercentage}% Occupied',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF334155),
+                            color: inkPrimary,
                           ),
                         ),
                       ],
@@ -628,15 +634,15 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: AppTheme.statusBg(context, AppTheme.brandCobalt),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         property.category,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.brandCobalt,
+                          color: cobalt,
                         ),
                       ),
                     ),
@@ -674,12 +680,12 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
 
   Widget _buildImagePlaceholder() {
     return Container(
-      color: const Color(0xFFE2E8F0),
+      color: AppTheme.elevatedSurfaceColor(context),
       child: Center(
         child: Icon(
           Icons.apartment_rounded,
           size: 48,
-          color: Colors.grey.shade400,
+          color: AppTheme.inkSecondary(context),
         ),
       ),
     );
@@ -691,11 +697,15 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
       alignment: Alignment.center,
       child: Column(
         children: [
-          Icon(Icons.search_off_rounded, size: 48, color: Colors.grey.shade400),
+          Icon(Icons.search_off_rounded, size: 48, color: AppTheme.inkSecondary(context)),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'No properties found',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.inkSecondary(context),
+            ),
           ),
         ],
       ),

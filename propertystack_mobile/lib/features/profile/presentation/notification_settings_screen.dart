@@ -27,15 +27,15 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
     final isManager = role == 'PROPERTY_MANAGER' || role == 'SUPER_ADMIN';
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
+      backgroundColor: AppTheme.scaffoldColor(context),
       appBar: AppBar(
         title: const Text('Notifications'),
-        backgroundColor: Colors.white,
+        backgroundColor: AppTheme.surfaceColor(context),
         elevation: 0,
         scrolledUnderElevation: 0,
-        iconTheme: const IconThemeData(color: AppTheme.textPrimary),
+        iconTheme: IconThemeData(color: AppTheme.inkPrimary(context)),
         titleTextStyle: theme.textTheme.titleLarge?.copyWith(
-          color: AppTheme.textPrimary,
+          color: AppTheme.inkPrimary(context),
           fontWeight: FontWeight.bold,
         ),
       ),
@@ -44,23 +44,26 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildSectionHeader('Delivery Methods'),
+            _buildSectionHeader(context, 'Delivery Methods'),
             _buildToggleTile(
+              context: context,
               title: 'Push Notifications',
               subtitle: 'Receive alerts directly on your device.',
               value: _pushEnabled,
               onChanged: (val) => setState(() => _pushEnabled = val),
             ),
-            const Divider(height: 1, color: AppTheme.borderColor),
+            Divider(height: 1, color: AppTheme.hairlineBorder(context)),
             _buildToggleTile(
+              context: context,
               title: 'Email Notifications',
               subtitle: 'Receive updates in your inbox.',
               value: _emailEnabled,
               onChanged: (val) => setState(() => _emailEnabled = val),
             ),
             const SizedBox(height: 32),
-            _buildSectionHeader('Notification Types'),
+            _buildSectionHeader(context, 'Notification Types'),
             _buildToggleTile(
+              context: context,
               title: isLandlord
                   ? 'Property & Maintenance'
                   : (isManager ? 'Maintenance Requests' : 'Maintenance Updates'),
@@ -73,8 +76,9 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
               onChanged: (val) => setState(() => _maintenanceUpdates = val),
               enabled: _pushEnabled || _emailEnabled,
             ),
-            const Divider(height: 1, color: AppTheme.borderColor),
+            Divider(height: 1, color: AppTheme.hairlineBorder(context)),
             _buildToggleTile(
+              context: context,
               title: isLandlord
                   ? 'Rent & Disbursement Alerts'
                   : (isManager ? 'Rent Collections & Due Dates' : 'Payment Reminders'),
@@ -87,8 +91,9 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
               onChanged: (val) => setState(() => _paymentReminders = val),
               enabled: _pushEnabled || _emailEnabled,
             ),
-            const Divider(height: 1, color: AppTheme.borderColor),
+            Divider(height: 1, color: AppTheme.hairlineBorder(context)),
             _buildToggleTile(
+              context: context,
               title: isLandlord
                   ? 'Manager & Portfolio Notices'
                   : (isManager ? 'Team & System Announcements' : 'Announcements'),
@@ -107,15 +112,15 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
     );
   }
 
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionHeader(BuildContext context, String title) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Text(
         title.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.bold,
-          color: AppTheme.textSecondary,
+          color: AppTheme.inkSecondary(context),
           letterSpacing: 1.2,
         ),
       ),
@@ -123,6 +128,7 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
   }
 
   Widget _buildToggleTile({
+    required BuildContext context,
     required String title,
     required String subtitle,
     required bool value,
@@ -134,22 +140,22 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
       child: SwitchListTile(
         title: Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            color: AppTheme.textPrimary,
+            color: AppTheme.inkPrimary(context),
           ),
         ),
         subtitle: Text(
           subtitle,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
-            color: AppTheme.textSecondary,
+            color: AppTheme.inkSecondary(context),
           ),
         ),
         value: value,
         onChanged: enabled ? onChanged : null,
-        activeThumbColor: AppTheme.textPrimary,
+        activeThumbColor: AppTheme.cobalt(context),
         contentPadding: const EdgeInsets.symmetric(vertical: 8),
       ),
     );

@@ -88,9 +88,9 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(context).size.height * 0.85,
         ),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.only(
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceColor(context),
+          borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(28),
             topRight: Radius.circular(28),
           ),
@@ -119,7 +119,7 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
               height: 4,
               margin: const EdgeInsets.only(bottom: 20),
               decoration: BoxDecoration(
-                color: const Color(0xFFE2E8F0),
+                color: AppTheme.hairlineBorder(context),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -132,17 +132,17 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: AppTheme.softTint(context, AppTheme.brandCobalt),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.person_add_alt_1_rounded,
-                  color: AppTheme.brandCobalt,
+                  color: AppTheme.cobalt(context),
                   size: 22,
                 ),
               ),
               const SizedBox(width: 14),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -151,16 +151,16 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.brandNavy,
+                        color: AppTheme.inkPrimary(context),
                         letterSpacing: -0.5,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
                       'Create a tenant profile for your property',
                       style: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF64748B),
+                        color: AppTheme.inkSecondary(context),
                       ),
                     ),
                   ],
@@ -209,18 +209,18 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
+                color: AppTheme.statusBg(context, AppTheme.dangerColor),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFFECACA)),
+                border: Border.all(color: AppTheme.statusBorder(context, AppTheme.dangerColor)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.error_outline_rounded, color: Color(0xFFEF4444), size: 18),
+                  Icon(Icons.error_outline_rounded, color: AppTheme.dangerInk(context), size: 18),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       _errorMessage!,
-                      style: const TextStyle(fontSize: 13, color: Color(0xFFEF4444), fontWeight: FontWeight.w500),
+                      style: TextStyle(fontSize: 13, color: AppTheme.dangerInk(context), fontWeight: FontWeight.w500),
                     ),
                   ),
                 ],
@@ -283,7 +283,7 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
             height: 4,
             margin: const EdgeInsets.only(bottom: 24),
             decoration: BoxDecoration(
-              color: const Color(0xFFE2E8F0),
+              color: AppTheme.hairlineBorder(context),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -294,30 +294,30 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
           width: 64,
           height: 64,
           decoration: BoxDecoration(
-            color: const Color(0xFFDCFCE7),
+            color: AppTheme.statusBg(context, AppTheme.successColor),
             borderRadius: BorderRadius.circular(20),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.mark_email_read_rounded,
-            color: Color(0xFF15803D),
+            color: AppTheme.successInk(context),
             size: 36,
           ),
         ),
         const SizedBox(height: 16),
 
-        const Text(
+        Text(
           'Invitation Sent Securely',
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w800,
-            color: AppTheme.brandNavy,
+            color: AppTheme.inkPrimary(context),
             letterSpacing: -0.5,
           ),
         ),
         const SizedBox(height: 8),
         Text(
           message,
-          style: const TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+          style: TextStyle(fontSize: 14, color: AppTheme.inkSecondary(context)),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 24),
@@ -327,18 +327,18 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
           width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: AppTheme.elevatedSurfaceColor(context),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppTheme.hairlineBorder(context)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildCredentialRow('Recipient Email', email),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'For account security, temporary credentials are sent exclusively via email and are not shown in-app.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 12, color: AppTheme.inkSecondary(context)),
               ),
             ],
           ),
@@ -376,20 +376,20 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
             children: [
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF94A3B8),
+                  color: AppTheme.inkSecondary(context),
                   letterSpacing: 0.5,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 value,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.brandNavy,
+                  color: AppTheme.inkPrimary(context),
                 ),
               ),
             ],
@@ -406,7 +406,7 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
               ),
             );
           },
-          icon: const Icon(Icons.copy_rounded, size: 16, color: Color(0xFF64748B)),
+          icon: Icon(Icons.copy_rounded, size: 16, color: AppTheme.inkSecondary(context)),
           splashRadius: 20,
         ),
       ],
@@ -418,16 +418,16 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
       children: [
         Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF334155),
+            color: AppTheme.inkPrimary(context),
           ),
         ),
         if (isRequired)
-          const Text(
+          Text(
             ' *',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFEF4444)),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.dangerInk(context)),
           ),
       ],
     );
@@ -444,28 +444,28 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
       controller: controller,
       keyboardType: keyboardType,
       validator: validator,
-      style: const TextStyle(fontSize: 15, color: AppTheme.brandNavy, fontWeight: FontWeight.w500),
+      style: TextStyle(fontSize: 15, color: AppTheme.inkPrimary(context), fontWeight: FontWeight.w500),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-        prefixIcon: Icon(icon, color: const Color(0xFF94A3B8), size: 20),
+        hintStyle: TextStyle(color: AppTheme.inkSecondary(context), fontSize: 14),
+        prefixIcon: Icon(icon, color: AppTheme.inkSecondary(context), size: 20),
         filled: true,
-        fillColor: const Color(0xFFF8FAFC),
+        fillColor: AppTheme.elevatedSurfaceColor(context),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+          borderSide: BorderSide(color: AppTheme.hairlineBorder(context)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+          borderSide: BorderSide(color: AppTheme.hairlineBorder(context)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppTheme.brandCobalt, width: 1.5),
+          borderSide: BorderSide(color: AppTheme.cobalt(context), width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFEF4444)),
+          borderSide: BorderSide(color: AppTheme.dangerInk(context)),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       ),

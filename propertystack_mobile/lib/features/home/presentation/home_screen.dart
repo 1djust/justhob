@@ -138,7 +138,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+                      child: Text(
+                        'Cancel',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.inkSecondary(ctx),
+                        ),
+                      ),
                     ),
                     ElevatedButton(
                       onPressed: () {
@@ -156,7 +162,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               );
             },
-            icon: const Icon(Icons.logout_rounded, color: Color(0xFF64748B)),
+            icon: Icon(Icons.logout_rounded, color: AppTheme.inkSecondary(context)),
             tooltip: 'Log Out',
           ),
         ],
@@ -170,21 +176,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.person_off_outlined, size: 64, color: Colors.grey.shade400),
+                    Icon(
+                      Icons.person_off_outlined,
+                      size: 64,
+                      color: AppTheme.inkSecondary(context),
+                    ),
                     const SizedBox(height: 16),
                     Text(
                       'No Tenant Profile Found',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: Colors.grey.shade800,
+                        color: AppTheme.inkPrimary(context),
                       ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'You do not have an active occupancy profile in this workspace yet. Contact your property manager to assign your apartment.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppTheme.inkSecondary(context),
+                      ),
                     ),
                     const SizedBox(height: 24),
                     ElevatedButton.icon(
@@ -222,7 +235,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   Text(
                     'Welcome,',
                     style: theme.textTheme.bodyLarge?.copyWith(
-                      color: Colors.grey.shade600,
+                      color: AppTheme.inkSecondary(context),
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -230,7 +243,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     tenant.name,
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: theme.colorScheme.primary,
+                      color: AppTheme.cobalt(context),
                       letterSpacing: -0.5,
                     ),
                   ),
@@ -338,14 +351,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     Container(
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.surface,
+                        color: AppTheme.surfaceColor(context),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.grey.shade200),
+                        border: Border.all(color: AppTheme.hairlineBorder(context)),
                       ),
                       child: Center(
                         child: Text(
                           'No recent maintenance requests.',
-                          style: TextStyle(color: Colors.grey.shade500),
+                          style: TextStyle(color: AppTheme.inkSecondary(context)),
                         ),
                       ),
                     )
@@ -386,7 +399,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ? 'Your security token is no longer valid. Please log in again.'
                       : 'Please check your connection and try again.',
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(color: Colors.grey.shade600),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppTheme.inkSecondary(context),
+                    ),
                   ),
                   const SizedBox(height: 32),
                   if (isAuthError)
@@ -439,16 +454,10 @@ class _LeaseCard extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(24.0),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.surfaceColor(context),
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          border: Border.all(color: AppTheme.hairlineBorder(context)),
+          boxShadow: AppTheme.cardShadow(context),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -458,13 +467,13 @@ class _LeaseCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
+                    color: AppTheme.softTint(context, AppTheme.brandCobalt),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Text(
+                  child: Text(
                     'SETUP IN PROGRESS',
                     style: TextStyle(
-                      color: AppTheme.brandCobalt,
+                      color: AppTheme.cobalt(context),
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.1,
@@ -472,48 +481,61 @@ class _LeaseCard extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                const Icon(Icons.home_work_outlined, color: Color(0xFF94A3B8), size: 22),
+                Icon(
+                  Icons.home_work_outlined,
+                  color: AppTheme.inkSecondary(context),
+                  size: 22,
+                ),
               ],
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Awaiting Unit Assignment',
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.brandNavy,
+                color: AppTheme.inkPrimary(context),
                 letterSpacing: -0.4,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Your property manager has not yet assigned an apartment unit or lease agreement to your profile. Once your lease is prepared, it will appear here for your review and digital signature.',
-              style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+              style: TextStyle(
+                fontSize: 13,
+                color: AppTheme.inkSecondary(context),
+                height: 1.4,
+              ),
             ),
           ],
         ),
       );
     }
 
+    final isDark = AppTheme.isDark(context);
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            Theme.of(context).colorScheme.primary,
-            AppTheme.textPrimary, // Slate 800
-          ],
+          colors: isDark
+              ? const [AppTheme.brandCobaltDark, AppTheme.brandNavy]
+              : [
+                  Theme.of(context).colorScheme.primary,
+                  AppTheme.textPrimary, // Slate 800
+                ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).colorScheme.primary.withAlpha(63),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        boxShadow: isDark
+            ? const <BoxShadow>[]
+            : [
+                BoxShadow(
+                  color: Theme.of(context).colorScheme.primary.withAlpha(63),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -862,9 +884,9 @@ class _QuickAction extends StatelessWidget {
           child: Ink(
             padding: const EdgeInsets.symmetric(vertical: 24),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
+              color: AppTheme.surfaceColor(context),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.grey.shade200),
+              border: Border.all(color: AppTheme.hairlineBorder(context)),
             ),
             child: Column(
               children: [
@@ -881,7 +903,7 @@ class _QuickAction extends StatelessWidget {
                   label,
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.primary,
+                    color: AppTheme.inkPrimary(context),
                   ),
                 ),
               ],
@@ -924,11 +946,15 @@ class _MaintenanceItem extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
+                  color: AppTheme.elevatedSurfaceColor(context),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.grey.shade200),
+                  border: Border.all(color: AppTheme.hairlineBorder(context)),
                 ),
-                child: Icon(Icons.build_outlined, color: Colors.grey.shade600, size: 24),
+                child: Icon(
+                  Icons.build_outlined,
+                  color: AppTheme.inkSecondary(context),
+                  size: 24,
+                ),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -937,14 +963,22 @@ class _MaintenanceItem extends StatelessWidget {
                   children: [
                     Text(
                       request.description,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: AppTheme.inkPrimary(context),
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
                     Text(
                       DateFormat.yMMMd().format(request.createdAt),
-                      style: TextStyle(color: Colors.grey.shade500, fontSize: 12, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        color: AppTheme.inkSecondary(context),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
@@ -976,18 +1010,20 @@ class _DashboardPaymentAccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final surface = AppTheme.surfaceColor(context);
+    final elevated = AppTheme.elevatedSurfaceColor(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final cobalt = AppTheme.cobalt(context);
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: surface,
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(12),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        border: Border.all(color: hairline),
+        boxShadow: AppTheme.cardShadow(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -997,20 +1033,20 @@ class _DashboardPaymentAccountCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withAlpha(25),
+                  color: AppTheme.softTint(context, AppTheme.brandCobalt),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.account_balance_wallet, color: AppTheme.primaryColor, size: 22),
+                child: Icon(Icons.account_balance_wallet, color: cobalt, size: 22),
               ),
               const SizedBox(width: 14),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'RENT PAYMENT ACCOUNT',
                       style: TextStyle(
-                        color: AppTheme.primaryColor,
+                        color: cobalt,
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.2,
@@ -1019,7 +1055,7 @@ class _DashboardPaymentAccountCard extends StatelessWidget {
                     Text(
                       'Transfer your rent here',
                       style: TextStyle(
-                        color: AppTheme.textSecondary,
+                        color: inkSecondary,
                         fontSize: 12,
                       ),
                     ),
@@ -1032,22 +1068,22 @@ class _DashboardPaymentAccountCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppTheme.backgroundColor,
+              color: elevated,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppTheme.borderColor),
+              border: Border.all(color: hairline),
             ),
             child: Column(
               children: [
                 _AccountRow(label: 'Account Name', value: paymentInfo.accountName ?? 'N/A'),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Divider(height: 1, color: AppTheme.borderColor),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(height: 1, color: hairline),
                 ),
                 _AccountRow(label: 'Account Number', value: paymentInfo.accountNumber ?? 'N/A', isCopyable: true),
                 if (paymentInfo.bankCode != null) ...[
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Divider(height: 1, color: AppTheme.borderColor),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(height: 1, color: hairline),
                   ),
                   _AccountRow(label: 'Bank', value: NigerianBanks.getBankName(paymentInfo.bankCode)),
                 ],
@@ -1058,26 +1094,28 @@ class _DashboardPaymentAccountCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: AppTheme.brandSkyTint,
+              color: AppTheme.statusBg(context, AppTheme.brandCobalt),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTheme.brandSkyBorder),
+              border: Border.all(
+                color: AppTheme.statusBorder(context, AppTheme.brandCobalt),
+              ),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   Icons.verified_user_outlined,
                   size: 16,
-                  color: AppTheme.brandCobalt,
+                  color: cobalt,
                 ),
-                SizedBox(width: 8),
+                const SizedBox(width: 8),
                 Flexible(
                   child: Text(
                     'Verified Rent Payment Account · Confirmed by Property Manager',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.brandNavy,
+                      color: inkPrimary,
                     ),
                   ),
                 ),
@@ -1104,14 +1142,14 @@ class _AccountRow extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+          style: TextStyle(color: AppTheme.inkSecondary(context), fontSize: 12),
         ),
         Row(
           children: [
             Text(
               value,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
+              style: TextStyle(
+                color: AppTheme.inkPrimary(context),
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
               ),
@@ -1124,7 +1162,7 @@ class _AccountRow extends StatelessWidget {
                     const SnackBar(content: Text('Account number copied to clipboard')),
                   );
                 },
-                child: Icon(Icons.copy_rounded, size: 14, color: Colors.blue.shade600),
+                child: Icon(Icons.copy_rounded, size: 14, color: AppTheme.cobalt(context)),
               ),
             ],
           ],
@@ -1147,25 +1185,27 @@ class _OverdueBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final formatter = NumberFormat.currency(symbol: '₦', decimalDigits: 0);
+    final dangerInk = AppTheme.dangerInk(context);
+    final dangerBorder = AppTheme.statusBorder(context, AppTheme.dangerColor);
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.red.shade50,
+        color: AppTheme.statusBg(context, AppTheme.dangerColor),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.red.shade200),
+        border: Border.all(color: dangerBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.red.shade600, size: 20),
+              Icon(Icons.warning_amber_rounded, color: dangerInk, size: 20),
               const SizedBox(width: 8),
               Text(
                 'Rent Overdue',
                 style: TextStyle(
-                  color: Colors.red.shade700,
+                  color: dangerInk,
                   fontWeight: FontWeight.bold,
                   fontSize: 15,
                 ),
@@ -1196,12 +1236,12 @@ class _OverdueBanner extends StatelessWidget {
                 children: [
                   Text(
                     rowLabel,
-                    style: TextStyle(color: Colors.red.shade600, fontSize: 13),
+                    style: TextStyle(color: dangerInk, fontSize: 13),
                   ),
                   Text(
                     formatter.format(balance),
                     style: TextStyle(
-                      color: Colors.red.shade700,
+                      color: dangerInk,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -1210,7 +1250,7 @@ class _OverdueBanner extends StatelessWidget {
             );
           }),
           const SizedBox(height: 12),
-          Divider(color: Colors.red.shade200, height: 1),
+          Divider(color: dangerBorder, height: 1),
           const SizedBox(height: 8),
           GestureDetector(
             onTap: () => context.push('/payments'),
@@ -1220,13 +1260,13 @@ class _OverdueBanner extends StatelessWidget {
                 Text(
                   'Pay Now',
                   style: TextStyle(
-                    color: Colors.red.shade700,
+                    color: dangerInk,
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
                   ),
                 ),
                 const SizedBox(width: 4),
-                Icon(Icons.arrow_forward_rounded, size: 16, color: Colors.red.shade700),
+                Icon(Icons.arrow_forward_rounded, size: 16, color: dangerInk),
               ],
             ),
           ),
@@ -1247,25 +1287,27 @@ class _UpcomingPaymentBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final formatter = NumberFormat.currency(symbol: '₦', decimalDigits: 0);
+    final warningInk = AppTheme.warningInk(context);
+    final warningBorder = AppTheme.statusBorder(context, AppTheme.warningColor);
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.amber.shade50,
+        color: AppTheme.statusBg(context, AppTheme.warningColor),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.amber.shade200),
+        border: Border.all(color: warningBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.info_outline_rounded, color: Colors.amber.shade700, size: 20),
+              Icon(Icons.info_outline_rounded, color: warningInk, size: 20),
               const SizedBox(width: 8),
               Text(
                 'Upcoming Payment',
                 style: TextStyle(
-                  color: Colors.amber.shade800,
+                  color: warningInk,
                   fontWeight: FontWeight.bold,
                   fontSize: 15,
                 ),
@@ -1289,12 +1331,12 @@ class _UpcomingPaymentBanner extends StatelessWidget {
                 children: [
                   Text(
                     dueText,
-                    style: TextStyle(color: Colors.amber.shade900, fontSize: 13),
+                    style: TextStyle(color: warningInk, fontSize: 13),
                   ),
                   Text(
                     formatter.format(balance),
                     style: TextStyle(
-                      color: Colors.amber.shade900,
+                      color: warningInk,
                       fontWeight: FontWeight.w800,
                       fontSize: 14,
                     ),
@@ -1304,7 +1346,7 @@ class _UpcomingPaymentBanner extends StatelessWidget {
             );
           }),
           const SizedBox(height: 12),
-          Divider(color: Colors.amber.shade200, height: 1),
+          Divider(color: warningBorder, height: 1),
           const SizedBox(height: 8),
           GestureDetector(
             onTap: () => context.push('/payments'),
@@ -1314,13 +1356,13 @@ class _UpcomingPaymentBanner extends StatelessWidget {
                 Text(
                   'Pay Now',
                   style: TextStyle(
-                    color: Colors.amber.shade900,
+                    color: warningInk,
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
                   ),
                 ),
                 const SizedBox(width: 4),
-                Icon(Icons.arrow_forward_rounded, size: 16, color: Colors.amber.shade900),
+                Icon(Icons.arrow_forward_rounded, size: 16, color: warningInk),
               ],
             ),
           ),
@@ -1344,25 +1386,28 @@ class _LeaseRenewalBanner extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final formatter = NumberFormat.currency(symbol: '₦', decimalDigits: 0);
     final offer = offers.first;
+    final isDark = AppTheme.isDark(context);
 
     return GestureDetector(
       onTap: () => _showRenewalSheet(context, offer, ref),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Colors.blue.shade600, Colors.blue.shade800],
+          gradient: const LinearGradient(
+            colors: [AppTheme.brandCobalt, AppTheme.brandCobaltDark],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.blue.shade200,
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          boxShadow: isDark
+              ? const <BoxShadow>[]
+              : [
+                  BoxShadow(
+                    color: AppTheme.brandCobalt.withValues(alpha: 0.25),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
         ),
         child: Row(
           children: [
@@ -1463,10 +1508,13 @@ class _RenewalOfferSheetState extends State<_RenewalOfferSheet> {
   Widget build(BuildContext context) {
     final formatter = NumberFormat.currency(symbol: '₦', decimalDigits: 0);
     final dateFormat = DateFormat('MMM d, yyyy');
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final dangerInk = AppTheme.dangerInk(context);
 
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
+        color: AppTheme.surfaceColor(context),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
@@ -1481,29 +1529,32 @@ class _RenewalOfferSheetState extends State<_RenewalOfferSheet> {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 20),
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
+                  color: AppTheme.hairlineBorder(context),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
             Text(
               'Lease Renewal Offer',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: inkPrimary,
+                  ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 20),
-            _row('New Rent', '${formatter.format(widget.offer.newRent)} / year'),
+            _row(context, 'New Rent', '${formatter.format(widget.offer.newRent)} / year'),
             const SizedBox(height: 10),
-            _row('Start Date', dateFormat.format(widget.offer.newStartDate)),
+            _row(context, 'Start Date', dateFormat.format(widget.offer.newStartDate)),
             const SizedBox(height: 10),
-            _row('End Date', dateFormat.format(widget.offer.newEndDate)),
+            _row(context, 'End Date', dateFormat.format(widget.offer.newEndDate)),
             if (widget.offer.terms?.isNotEmpty ?? false) ...[
               const SizedBox(height: 16),
-              const Divider(),
+              Divider(color: AppTheme.hairlineBorder(context)),
               const SizedBox(height: 8),
-              Text('Terms', style: TextStyle(color: Colors.grey.shade600, fontWeight: FontWeight.bold)),
+              Text('Terms', style: TextStyle(color: inkSecondary, fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
-              Text(widget.offer.terms!),
+              Text(widget.offer.terms!, style: TextStyle(color: inkPrimary)),
             ],
             const SizedBox(height: 28),
             if (_isLoading)
@@ -1515,8 +1566,8 @@ class _RenewalOfferSheetState extends State<_RenewalOfferSheet> {
                     child: OutlinedButton(
                       onPressed: () => _respond(false),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.red,
-                        side: const BorderSide(color: Colors.red),
+                        foregroundColor: dangerInk,
+                        side: BorderSide(color: dangerInk),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
@@ -1528,7 +1579,7 @@ class _RenewalOfferSheetState extends State<_RenewalOfferSheet> {
                     child: ElevatedButton(
                       onPressed: () => _respond(true),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.blue.shade700,
+                        backgroundColor: AppTheme.cobalt(context),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1544,12 +1595,18 @@ class _RenewalOfferSheetState extends State<_RenewalOfferSheet> {
     );
   }
 
-  Widget _row(String label, String value) {
+  Widget _row(BuildContext context, String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(color: Colors.grey.shade600)),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(label, style: TextStyle(color: AppTheme.inkSecondary(context))),
+        Text(
+          value,
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: AppTheme.inkPrimary(context),
+          ),
+        ),
       ],
     );
   }

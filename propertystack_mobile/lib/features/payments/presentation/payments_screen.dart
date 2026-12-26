@@ -36,16 +36,16 @@ class PaymentsScreen extends ConsumerWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.receipt_long_outlined, size: 64, color: Colors.grey.shade400),
+                  Icon(Icons.receipt_long_outlined, size: 64, color: AppTheme.inkSecondary(context)),
                   const SizedBox(height: 16),
                   Text(
                     'No payment history found',
-                    style: TextStyle(fontSize: 16, color: Colors.grey.shade600, fontWeight: FontWeight.w500),
+                    style: TextStyle(fontSize: 16, color: AppTheme.inkSecondary(context), fontWeight: FontWeight.w500),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     'Tap + to submit your proof of payment',
-                    style: TextStyle(fontSize: 13, color: Colors.grey.shade400),
+                    style: TextStyle(fontSize: 13, color: AppTheme.inkSecondary(context)),
                   ),
                 ],
               ),
@@ -72,7 +72,7 @@ class PaymentsScreen extends ConsumerWidget {
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.5,
-                    color: Colors.grey.shade500,
+                    color: AppTheme.inkSecondary(context),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -90,12 +90,12 @@ class PaymentsScreen extends ConsumerWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.error_outline, size: 48, color: Colors.red.shade400),
+              Icon(Icons.error_outline, size: 48, color: AppTheme.dangerInk(context)),
               const SizedBox(height: 16),
               const Text('Failed to load payments', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
-                child: Text(getFriendlyErrorMessage(err), style: TextStyle(color: Colors.grey.shade600), textAlign: TextAlign.center),
+                child: Text(getFriendlyErrorMessage(err), style: TextStyle(color: AppTheme.inkSecondary(context)), textAlign: TextAlign.center),
               ),
               const SizedBox(height: 16),
               ElevatedButton.icon(
@@ -285,9 +285,9 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.85,
       ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceColor(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: SingleChildScrollView(
         padding: EdgeInsets.only(
@@ -306,7 +306,7 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
+                  color: AppTheme.hairlineBorder(context),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -319,23 +319,23 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppTheme.textPrimary.withAlpha(20),
+                    color: AppTheme.softTint(context, AppTheme.brandCobalt),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.receipt_long, color: AppTheme.textPrimary, size: 22),
+                  child: Icon(Icons.receipt_long, color: AppTheme.cobalt(context), size: 22),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'Submit Proof of Payment',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.3),
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: AppTheme.inkPrimary(context)),
                       ),
                       Text(
                         'Upload your payment receipt for verification',
-                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                        style: TextStyle(fontSize: 12, color: AppTheme.inkSecondary(context)),
                       ),
                     ],
                   ),
@@ -347,20 +347,23 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
 
             // Lease selector (if multiple leases)
             if (widget.leases.length > 1) ...[
-              const Text(
+              Text(
                 'SELECT LEASE',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.textSecondary),
+                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.inkSecondary(context)),
               ),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
-                  border: Border.all(color: AppTheme.borderColor),
+                  color: AppTheme.elevatedSurfaceColor(context),
+                  border: Border.all(color: AppTheme.hairlineBorder(context)),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     isExpanded: true,
+                    dropdownColor: AppTheme.surfaceColor(context),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.inkPrimary(context)),
                     value: _selectedLeaseId,
                     items: widget.leases.map<DropdownMenuItem<String>>((lease) {
                       return DropdownMenuItem(
@@ -427,13 +430,13 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'PARTIAL PAYMENT',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.textSecondary),
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.inkSecondary(context)),
                   ),
                   Switch(
                     value: _isPartialPayment,
-                    activeColor: AppTheme.textPrimary,
+                    activeColor: AppTheme.cobalt(context),
                     onChanged: (val) {
                       setState(() => _isPartialPayment = val);
                     },
@@ -467,7 +470,8 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                     decoration: BoxDecoration(
-                      border: Border.all(color: AppTheme.borderColor),
+                      color: AppTheme.elevatedSurfaceColor(context),
+                      border: Border.all(color: AppTheme.hairlineBorder(context)),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
@@ -479,10 +483,10 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
                               : 'Promise Date: ${DateFormat.yMMMd().format(_promiseDate!)}',
                           style: TextStyle(
                             fontSize: 14,
-                            color: _promiseDate == null ? AppTheme.textSecondary : AppTheme.textPrimary,
+                            color: _promiseDate == null ? AppTheme.inkSecondary(context) : AppTheme.inkPrimary(context),
                           ),
                         ),
-                        const Icon(Icons.calendar_today, size: 20, color: AppTheme.textSecondary),
+                        Icon(Icons.calendar_today, size: 20, color: AppTheme.inkSecondary(context)),
                       ],
                     ),
                   ),
@@ -493,9 +497,9 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
             const SizedBox(height: 24),
 
             // Image picker
-            const Text(
+            Text(
               'PROOF OF PAYMENT',
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.textSecondary),
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.inkSecondary(context)),
             ),
             const SizedBox(height: 8),
             if (_pickedImage != null)
@@ -551,9 +555,9 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
             const SizedBox(height: 20),
 
             // Note field
-            const Text(
+            Text(
               'NOTE (OPTIONAL)',
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.textSecondary),
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.inkSecondary(context)),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -573,7 +577,7 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
               child: ElevatedButton(
                 onPressed: _isSubmitting ? null : _submit,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.textPrimary,
+                  backgroundColor: AppTheme.navyOrCobalt(context),
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   elevation: 0,
@@ -618,17 +622,17 @@ class _ImagePickerButton extends StatelessWidget {
         child: Ink(
           padding: const EdgeInsets.symmetric(vertical: 32),
           decoration: BoxDecoration(
-            border: Border.all(color: AppTheme.borderColor, width: 1.5),
+            border: Border.all(color: AppTheme.hairlineBorder(context), width: 1.5),
             borderRadius: BorderRadius.circular(14),
-            color: AppTheme.backgroundColor,
+            color: AppTheme.elevatedSurfaceColor(context),
           ),
           child: Column(
             children: [
-              Icon(icon, size: 32, color: AppTheme.textSecondary),
+              Icon(icon, size: 32, color: AppTheme.inkSecondary(context)),
               const SizedBox(height: 8),
               Text(
                 label,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.inkSecondary(context)),
               ),
             ],
           ),
@@ -715,19 +719,19 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
     Color statusColor;
     IconData statusIcon;
     if (isPaid) {
-      statusColor = Colors.green.shade600;
+      statusColor = AppTheme.successInk(context);
       statusIcon = Icons.check_circle_outline;
     } else if (isUnderReview) {
-      statusColor = Colors.blue.shade500;
+      statusColor = AppTheme.cobalt(context);
       statusIcon = Icons.hourglass_top;
     } else if (isPartial) {
-      statusColor = Colors.orange.shade700;
+      statusColor = AppTheme.warningInk(context);
       statusIcon = Icons.pie_chart_outline;
     } else if (isOverdue) {
-      statusColor = Colors.red.shade500;
+      statusColor = AppTheme.dangerInk(context);
       statusIcon = Icons.warning_amber_rounded;
     } else {
-      statusColor = Colors.orange.shade500;
+      statusColor = AppTheme.warningInk(context);
       statusIcon = Icons.pending_actions_outlined;
     }
 
@@ -766,7 +770,7 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                             const SizedBox(width: 4),
                             Text(
                               'Bal',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.orange.shade700),
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.warningInk(context)),
                             ),
                           ],
                         ],
@@ -778,8 +782,8 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                             : 'Due: ${DateFormat.yMMMd().format(payment.dueDate)}',
                         style: TextStyle(
                             color: isPartialState && payment.promiseDate != null && payment.promiseDate!.isBefore(DateTime.now()) 
-                                ? Colors.red.shade600 
-                                : Colors.grey.shade600, 
+                                ? AppTheme.dangerInk(context) 
+                                : AppTheme.inkSecondary(context), 
                             fontSize: 13, 
                             fontWeight: FontWeight.w500),
                       ),
@@ -814,13 +818,13 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                 child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.green.shade50,
+                    color: AppTheme.statusBg(context, AppTheme.successColor),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.green.shade100),
+                    border: Border.all(color: AppTheme.statusBorder(context, AppTheme.successColor)),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.receipt_outlined, color: Colors.green.shade700, size: 20),
+                      Icon(Icons.receipt_outlined, color: AppTheme.successInk(context), size: 20),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Column(
@@ -828,16 +832,16 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                           children: [
                             Text(
                               'Payment Receipt Issued',
-                              style: TextStyle(color: Colors.green.shade900, fontSize: 13, fontWeight: FontWeight.bold),
+                              style: TextStyle(color: AppTheme.inkPrimary(context), fontSize: 13, fontWeight: FontWeight.bold),
                             ),
                             Text(
                               'ID: ${payment.receiptId}',
-                              style: TextStyle(color: Colors.green.shade700, fontSize: 11),
+                              style: TextStyle(color: AppTheme.successInk(context), fontSize: 11),
                             ),
                           ],
                         ),
                       ),
-                      Icon(Icons.arrow_forward_ios, color: Colors.green.shade300, size: 12),
+                      Icon(Icons.arrow_forward_ios, color: AppTheme.successInk(context), size: 12),
                     ],
                   ),
                 ),
@@ -849,17 +853,21 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(8)),
+                decoration: BoxDecoration(
+                  color: AppTheme.statusBg(context, AppTheme.brandCobalt),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
+                ),
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline, color: Colors.blue.shade700, size: 20),
+                    Icon(Icons.info_outline, color: AppTheme.cobalt(context), size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         hasPartialAmount 
                             ? 'Your partial payment of ${NumberFormat.currency(symbol: '₦ ', decimalDigits: 0).format(payment.amountPaid)} is being reviewed'
                             : 'Your proof is being reviewed by management',
-                        style: TextStyle(color: Colors.blue.shade800, fontSize: 13, height: 1.3),
+                        style: TextStyle(color: AppTheme.inkPrimary(context), fontSize: 13, height: 1.3),
                       ),
                     ),
                   ],
@@ -872,15 +880,19 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: Colors.red.shade50, borderRadius: BorderRadius.circular(8)),
+                decoration: BoxDecoration(
+                  color: AppTheme.statusBg(context, AppTheme.dangerColor),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTheme.statusBorder(context, AppTheme.dangerColor)),
+                ),
                 child: Row(
                   children: [
-                    Icon(Icons.error_outline, color: Colors.red.shade700, size: 20),
+                    Icon(Icons.error_outline, color: AppTheme.dangerInk(context), size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Rejected: ${payment.rejectionReason}',
-                        style: TextStyle(color: Colors.red.shade900, fontSize: 13),
+                        style: TextStyle(color: AppTheme.inkPrimary(context), fontSize: 13),
                       ),
                     ),
                   ],
@@ -891,7 +903,7 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
             // Action buttons — show only for PENDING, REJECTED, or OVERDUE
             if (!isPaid && !isUnderReview) ...[
               const SizedBox(height: 16),
-              const Divider(height: 1),
+              Divider(height: 1, color: AppTheme.hairlineBorder(context)),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -963,7 +975,7 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.surfaceColor(ctx),
             borderRadius: BorderRadius.circular(24),
           ),
           child: Column(
@@ -1001,19 +1013,19 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                       children: [
                     Text(
                       NumberFormat.currency(symbol: '₦ ', decimalDigits: 2).format(amountDue),
-                      style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1),
+                      style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1, color: AppTheme.inkPrimary(ctx)),
                     ),
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: Colors.orange.shade50,
+                        color: AppTheme.statusBg(ctx, AppTheme.warningColor),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.orange.shade200),
+                        border: Border.all(color: AppTheme.statusBorder(ctx, AppTheme.warningColor)),
                       ),
                       child: Text(
                         'DUE: ${DateFormat.yMMMd().format(payment.dueDate)}',
-                        style: TextStyle(color: Colors.orange.shade800, fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(color: AppTheme.warningInk(ctx), fontSize: 12, fontWeight: FontWeight.bold),
                       ),
                     ),
                     const SizedBox(height: 32),
@@ -1023,9 +1035,9 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                     const SizedBox(height: 16),
                     _ReceiptRow(label: 'Date Issued', value: DateFormat.yMMMd().format(payment.dueDate)),
                     const SizedBox(height: 32),
-                    const Divider(),
+                    Divider(color: AppTheme.hairlineBorder(ctx)),
                     const SizedBox(height: 16),
-                    const Text('PAYMENT DETAILS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.grey)),
+                    Text('PAYMENT DETAILS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.inkSecondary(ctx))),
                     const SizedBox(height: 16),
                     if (paymentInfo != null) ...[
                       _ReceiptRow(label: 'Bank Name', value: NigerianBanks.getBankName(paymentInfo.bankCode)),
@@ -1034,7 +1046,7 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                       const SizedBox(height: 12),
                       _ReceiptRow(label: 'Account No.', value: paymentInfo.accountNumber ?? 'N/A'),
                     ] else ...[
-                      const Text('No payment information available.', style: TextStyle(fontSize: 14, color: Colors.grey)),
+                      Text('No payment information available.', style: TextStyle(fontSize: 14, color: AppTheme.inkSecondary(ctx))),
                     ],
                     const SizedBox(height: 24),
                     SizedBox(
@@ -1043,8 +1055,8 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                       child: ElevatedButton(
                         onPressed: () => Navigator.of(ctx).pop(),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.grey.shade200,
-                          foregroundColor: Colors.black87,
+                          backgroundColor: AppTheme.elevatedSurfaceColor(ctx),
+                          foregroundColor: AppTheme.inkPrimary(ctx),
                           elevation: 0,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         ),
@@ -1087,7 +1099,7 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.surfaceColor(ctx),
             borderRadius: BorderRadius.circular(24),
           ),
           child: Column(
@@ -1096,14 +1108,14 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
               // Header
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 24),
-                decoration: const BoxDecoration(
-                  color: AppTheme.textPrimary,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                decoration: BoxDecoration(
+                  color: AppTheme.navyOrCobalt(ctx),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
                 ),
                 child: const Center(
                   child: Column(
                     children: [
-                      Icon(Icons.check_circle, color: Colors.green, size: 48),
+                      Icon(Icons.check_circle, color: Color(0xFF4ADE80), size: 48),
                       SizedBox(height: 12),
                       Text(
                         'PAYMENT RECEIPT',
@@ -1127,14 +1139,14 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                    const Text(
+                    Text(
                       'TOTAL AMOUNT PAID',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTheme.textSecondary, letterSpacing: 1),
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTheme.inkSecondary(ctx), letterSpacing: 1),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       NumberFormat.currency(symbol: '₦ ', decimalDigits: 2).format(payment.amount),
-                      style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1),
+                      style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1, color: AppTheme.inkPrimary(ctx)),
                     ),
                     const SizedBox(height: 32),
                     
@@ -1145,19 +1157,19 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                     
                     if (payment.transactions.isNotEmpty) ...[
                       const SizedBox(height: 24),
-                      const Align(
+                      Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
                           'PAYMENT BREAKDOWN',
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTheme.textSecondary, letterSpacing: 1),
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTheme.inkSecondary(ctx), letterSpacing: 1),
                         ),
                       ),
                       const SizedBox(height: 8),
                       Container(
                         decoration: BoxDecoration(
-                          color: Colors.grey[50],
+                          color: AppTheme.elevatedSurfaceColor(ctx),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppTheme.borderColor),
+                          border: Border.all(color: AppTheme.hairlineBorder(ctx)),
                         ),
                         child: Column(
                           children: payment.transactions.map((t) => Padding(
@@ -1170,17 +1182,17 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                                   children: [
                                     Text(
                                       DateFormat.yMMMMd().format(t.createdAt),
-                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.inkPrimary(ctx)),
                                     ),
                                     Text(
                                       t.note ?? 'Payment',
-                                      style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary),
+                                      style: TextStyle(fontSize: 10, color: AppTheme.inkSecondary(ctx)),
                                     ),
                                   ],
                                 ),
                                 Text(
                                   NumberFormat.currency(symbol: '₦ ', decimalDigits: 2).format(t.amount),
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppTheme.textPrimary),
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppTheme.inkPrimary(ctx)),
                                 ),
                               ],
                             ),
@@ -1189,28 +1201,28 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                       ),
                     ],
                     
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
                       child: Row(
                         children: [
-                          Expanded(child: Divider(color: AppTheme.borderColor, thickness: 2)),
+                          Expanded(child: Divider(color: AppTheme.hairlineBorder(ctx), thickness: 2)),
                           Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 16),
-                            child: Icon(Icons.qr_code_2, color: AppTheme.textSecondary, size: 32),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Icon(Icons.qr_code_2, color: AppTheme.inkSecondary(ctx), size: 32),
                           ),
-                          Expanded(child: Divider(color: AppTheme.borderColor, thickness: 2)),
+                          Expanded(child: Divider(color: AppTheme.hairlineBorder(ctx), thickness: 2)),
                         ],
                       ),
                     ),
                     
-                    const Text(
+                    Text(
                       'RECEIPT NUMBER',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTheme.textSecondary, letterSpacing: 1),
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTheme.inkSecondary(ctx), letterSpacing: 1),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       payment.receiptId ?? 'N/A',
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, fontFamily: 'monospace'),
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, fontFamily: 'monospace', color: AppTheme.inkPrimary(ctx)),
                     ),
                   ],
                 ),
@@ -1226,7 +1238,7 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                     Expanded(
                       child: TextButton(
                         onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Close', style: TextStyle(color: AppTheme.textSecondary, fontWeight: FontWeight.bold)),
+                        child: Text('Close', style: TextStyle(color: AppTheme.inkSecondary(ctx), fontWeight: FontWeight.bold)),
                       ),
                     ),
                     const SizedBox(width: 16),
@@ -1265,7 +1277,7 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                         icon: const Icon(Icons.share_rounded, size: 18),
                         label: const Text('Share'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.textPrimary,
+                          backgroundColor: AppTheme.navyOrCobalt(ctx),
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
@@ -1353,9 +1365,9 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceColor(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom, left: 24, right: 24, top: 12),
       child: SafeArea(
@@ -1364,22 +1376,22 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(child: Container(width: 48, height: 5, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(10)))),
+              Center(child: Container(width: 48, height: 5, decoration: BoxDecoration(color: AppTheme.hairlineBorder(context), borderRadius: BorderRadius.circular(10)))),
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Pay Existing Invoice', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: -0.5)),
+                  Text('Pay Existing Invoice', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: -0.5, color: AppTheme.inkPrimary(context))),
                   if (widget.payment.status == 'PARTIALLY_PAID') ...[
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        const Text('BALANCE DUE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.textSecondary)),
+                        Text('BALANCE DUE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.inkSecondary(context))),
                         const SizedBox(height: 2),
                         Text(
                           NumberFormat.currency(symbol: '₦ ', decimalDigits: 2).format(widget.payment.amount - (widget.payment.amountPaid ?? 0)),
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppTheme.primaryColor),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppTheme.cobalt(context)),
                         ),
                       ],
                     ),
@@ -1392,10 +1404,10 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('PARTIAL PAYMENT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.textSecondary)),
+                    Text('PARTIAL PAYMENT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.inkSecondary(context))),
                     Switch(
                       value: _isPartialPayment,
-                      activeColor: AppTheme.textPrimary,
+                      activeColor: AppTheme.cobalt(context),
                       onChanged: (val) => setState(() => _isPartialPayment = val),
                     ),
                   ],
@@ -1415,12 +1427,16 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      decoration: BoxDecoration(border: Border.all(color: AppTheme.borderColor), borderRadius: BorderRadius.circular(14)),
+                      decoration: BoxDecoration(
+                        color: AppTheme.elevatedSurfaceColor(context),
+                        border: Border.all(color: AppTheme.hairlineBorder(context)),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(_promiseDate == null ? 'Select Promise Date' : 'Promise Date: ${DateFormat.yMMMd().format(_promiseDate!)}', style: TextStyle(fontSize: 14, color: _promiseDate == null ? AppTheme.textSecondary : AppTheme.textPrimary)),
-                          const Icon(Icons.calendar_today, size: 20, color: AppTheme.textSecondary),
+                          Text(_promiseDate == null ? 'Select Promise Date' : 'Promise Date: ${DateFormat.yMMMd().format(_promiseDate!)}', style: TextStyle(fontSize: 14, color: _promiseDate == null ? AppTheme.inkSecondary(context) : AppTheme.inkPrimary(context))),
+                          Icon(Icons.calendar_today, size: 20, color: AppTheme.inkSecondary(context)),
                         ],
                       ),
                     ),
@@ -1429,26 +1445,26 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
                 ],
               ],
 
-              const Text('PROOF OF PAYMENT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.textSecondary)),
+              Text('PROOF OF PAYMENT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.inkSecondary(context))),
               const SizedBox(height: 12),
               if (_pickedImage != null)
-                Container(height: 140, width: double.infinity, decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.borderColor), image: DecorationImage(image: FileImage(File(_pickedImage!.path)), fit: BoxFit.cover)))
+                Container(height: 140, width: double.infinity, decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.hairlineBorder(context)), image: DecorationImage(image: FileImage(File(_pickedImage!.path)), fit: BoxFit.cover)))
               else
                 Row(
                   children: [
-                    Expanded(child: InkWell(onTap: _pickImage, child: Container(height: 100, decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.borderColor)), child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.photo_library_outlined, color: AppTheme.textPrimary, size: 32), SizedBox(height: 8), Text('Gallery', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600))])))),
+                    Expanded(child: InkWell(onTap: _pickImage, child: Container(height: 100, decoration: BoxDecoration(color: AppTheme.elevatedSurfaceColor(context), borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.hairlineBorder(context))), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.photo_library_outlined, color: AppTheme.inkPrimary(context), size: 32), const SizedBox(height: 8), Text('Gallery', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.inkPrimary(context)))])))),
                     const SizedBox(width: 16),
-                    Expanded(child: InkWell(onTap: _takePhoto, child: Container(height: 100, decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.borderColor)), child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.camera_alt_outlined, color: AppTheme.textPrimary, size: 32), SizedBox(height: 8), Text('Camera', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600))])))),
+                    Expanded(child: InkWell(onTap: _takePhoto, child: Container(height: 100, decoration: BoxDecoration(color: AppTheme.elevatedSurfaceColor(context), borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.hairlineBorder(context))), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.camera_alt_outlined, color: AppTheme.inkPrimary(context), size: 32), const SizedBox(height: 8), Text('Camera', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.inkPrimary(context)))])))),
                   ],
                 ),
 
               const SizedBox(height: 24),
-              const Text('NOTE (OPTIONAL)', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.textSecondary)),
+              Text('NOTE (OPTIONAL)', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: AppTheme.inkSecondary(context))),
               const SizedBox(height: 8),
               TextField(controller: _noteController, maxLines: 2, decoration: const InputDecoration(hintText: 'e.g. Bank transfer reference #12345', hintStyle: TextStyle(fontSize: 13))),
 
               const SizedBox(height: 28),
-              SizedBox(width: double.infinity, height: 56, child: ElevatedButton(onPressed: _submit, style: ElevatedButton.styleFrom(backgroundColor: AppTheme.textPrimary, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)), elevation: 0), child: const Text('Submit Proof', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)))),
+              SizedBox(width: double.infinity, height: 56, child: ElevatedButton(onPressed: _submit, style: ElevatedButton.styleFrom(backgroundColor: AppTheme.navyOrCobalt(context), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)), elevation: 0), child: const Text('Submit Proof', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)))),
               const SizedBox(height: 20),
             ],
           ),
@@ -1473,11 +1489,11 @@ class _ReceiptRow extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.inkSecondary(context)),
           ),
           Text(
             value,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(context)),
           ),
         ],
       ),
@@ -1495,9 +1511,10 @@ class _PaymentAccountCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppTheme.backgroundColor, // Light blue
+        color: AppTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.borderColor),
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
+        boxShadow: AppTheme.cardShadow(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1507,20 +1524,20 @@ class _PaymentAccountCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withAlpha(25),
+                  color: AppTheme.softTint(context, AppTheme.brandCobalt),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.account_balance_rounded, color: AppTheme.primaryColor, size: 20),
+                child: Icon(Icons.account_balance_rounded, color: AppTheme.cobalt(context), size: 20),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'PAYMENT ACCOUNT',
                       style: TextStyle(
-                        color: AppTheme.primaryColor,
+                        color: AppTheme.cobalt(context),
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.1,
@@ -1528,10 +1545,10 @@ class _PaymentAccountCard extends StatelessWidget {
                     ),
                     Text(
                       paymentInfo.accountName ?? 'Account Name N/A',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.accentColor,
+                        color: AppTheme.inkPrimary(context),
                       ),
                     ),
                   ],
@@ -1540,7 +1557,7 @@ class _PaymentAccountCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          const Divider(color: AppTheme.borderColor, height: 1),
+          Divider(color: AppTheme.hairlineBorder(context), height: 1),
           const SizedBox(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1548,11 +1565,11 @@ class _PaymentAccountCard extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Account Number', style: TextStyle(color: AppTheme.primaryColor, fontSize: 11)),
+                  Text('Account Number', style: TextStyle(color: AppTheme.cobalt(context), fontSize: 11)),
                   const SizedBox(height: 2),
                   Text(
                     paymentInfo.accountNumber ?? 'N/A',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, fontFamily: 'monospace', color: AppTheme.accentColor),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, fontFamily: 'monospace', color: AppTheme.inkPrimary(context)),
                   ),
                 ],
               ),
@@ -1560,11 +1577,11 @@ class _PaymentAccountCard extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    const Text('Bank', style: TextStyle(color: AppTheme.primaryColor, fontSize: 11)),
+                    Text('Bank', style: TextStyle(color: AppTheme.cobalt(context), fontSize: 11)),
                     const SizedBox(height: 2),
                     Text(
                       NigerianBanks.getBankName(paymentInfo.bankCode),
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.accentColor),
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.inkPrimary(context)),
                     ),
                   ],
                 ),
@@ -1574,26 +1591,26 @@ class _PaymentAccountCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: AppTheme.brandSkyTint,
+              color: AppTheme.statusBg(context, AppTheme.brandCobalt),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTheme.brandSkyBorder),
+              border: Border.all(color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   Icons.verified_user_outlined,
                   size: 14,
-                  color: AppTheme.brandCobalt,
+                  color: AppTheme.cobalt(context),
                 ),
-                SizedBox(width: 6),
+                const SizedBox(width: 6),
                 Flexible(
                   child: Text(
                     'Verified Rent Payment Account · Confirmed by Property Manager',
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.brandNavy,
+                      color: AppTheme.inkPrimary(context),
                     ),
                   ),
                 ),

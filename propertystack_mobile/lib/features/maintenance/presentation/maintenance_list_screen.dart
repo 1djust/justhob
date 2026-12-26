@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:propertystack_mobile/core/theme/app_theme.dart';
 import 'maintenance_notifier.dart';
 import 'package:intl/intl.dart';
 import 'create_maintenance_screen.dart';
@@ -46,12 +47,16 @@ class MaintenanceListScreen extends ConsumerWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.error_outline, size: 48, color: Colors.red.shade400),
+              Icon(Icons.error_outline, size: 48, color: AppTheme.dangerInk(context)),
               const SizedBox(height: 16),
               const Text('Failed to load maintenance requests', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
-                child: Text(getFriendlyErrorMessage(err), style: TextStyle(color: Colors.grey.shade600), textAlign: TextAlign.center),
+                child: Text(
+                  getFriendlyErrorMessage(err),
+                  style: TextStyle(color: AppTheme.inkSecondary(context)),
+                  textAlign: TextAlign.center,
+                ),
               ),
               const SizedBox(height: 16),
               ElevatedButton.icon(
@@ -97,9 +102,10 @@ class _MaintenanceCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.surfaceColor(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.grey.shade200),
+          border: Border.all(color: AppTheme.hairlineBorder(context)),
+          boxShadow: AppTheme.cardShadow(context),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -109,7 +115,10 @@ class _MaintenanceCard extends StatelessWidget {
               children: [
                 Text(
                   'Request #${request.id.substring(0, 8)}',
-                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.inkSecondary(context),
+                  ),
                 ),
                 _StatusChip(status: request.status),
               ],
@@ -117,19 +126,25 @@ class _MaintenanceCard extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               request.description,
-              style: const TextStyle(fontSize: 16),
+              style: TextStyle(
+                fontSize: 16,
+                color: AppTheme.inkPrimary(context),
+              ),
             ),
             const SizedBox(height: 12),
             Row(
               children: [
-                const Icon(Icons.calendar_today, size: 14, color: Colors.grey),
+                Icon(Icons.calendar_today, size: 14, color: AppTheme.inkSecondary(context)),
                 const SizedBox(width: 4),
                 Text(
                   DateFormat.yMMMd().format(request.createdAt),
-                  style: const TextStyle(color: Colors.grey, fontSize: 13),
+                  style: TextStyle(
+                    color: AppTheme.inkSecondary(context),
+                    fontSize: 13,
+                  ),
                 ),
                 const Spacer(),
-                const Icon(Icons.chevron_right, size: 20, color: Colors.grey),
+                Icon(Icons.chevron_right, size: 20, color: AppTheme.inkSecondary(context)),
               ],
             ),
           ],
@@ -146,30 +161,35 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color color;
+    final Color inkColor;
+    final Color bgColor;
     switch (status) {
       case 'PENDING':
-        color = Colors.orange;
+        inkColor = AppTheme.warningInk(context);
+        bgColor = AppTheme.statusBg(context, AppTheme.warningColor);
         break;
       case 'IN_PROGRESS':
-        color = Colors.blue;
+        inkColor = AppTheme.cobalt(context);
+        bgColor = AppTheme.statusBg(context, AppTheme.brandCobalt);
         break;
       case 'COMPLETED':
-        color = Colors.green;
+        inkColor = AppTheme.successInk(context);
+        bgColor = AppTheme.statusBg(context, AppTheme.successColor);
         break;
       default:
-        color = Colors.grey;
+        inkColor = AppTheme.inkSecondary(context);
+        bgColor = AppTheme.elevatedSurfaceColor(context);
     }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withAlpha(25),
+        color: bgColor,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         status,
-        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
+        style: TextStyle(color: inkColor, fontSize: 11, fontWeight: FontWeight.bold),
       ),
     );
   }

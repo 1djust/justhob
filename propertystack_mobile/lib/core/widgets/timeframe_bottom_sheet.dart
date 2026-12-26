@@ -45,10 +45,17 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final surface = AppTheme.surfaceColor(context);
+    final elevated = AppTheme.elevatedSurfaceColor(context);
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final cobalt = AppTheme.cobalt(context);
+
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: EdgeInsets.only(
         top: 12,
@@ -66,7 +73,7 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
               width: 48,
               height: 5,
               decoration: BoxDecoration(
-                color: const Color(0xFFCBD5E1),
+                color: hairline,
                 borderRadius: BorderRadius.circular(3),
               ),
             ),
@@ -77,12 +84,12 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Select Timeframe',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.brandNavy,
+                  color: inkPrimary,
                   letterSpacing: -0.4,
                 ),
               ),
@@ -91,12 +98,12 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
                   if (widget.onSelected != null) widget.onSelected!(_selected);
                   Navigator.of(context).pop(_selected);
                 },
-                child: const Text(
+                child: Text(
                   'Done',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.brandCobalt,
+                    color: cobalt,
                   ),
                 ),
               ),
@@ -120,10 +127,17 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
                   child: Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: isSelected ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC),
+                      color: isSelected
+                          ? AppTheme.softTint(
+                              context,
+                              AppTheme.brandCobalt,
+                              lightAlpha: 0.08,
+                              darkAlpha: 0.18,
+                            )
+                          : elevated,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: isSelected ? AppTheme.brandCobalt : const Color(0xFFE2E8F0),
+                        color: isSelected ? cobalt : hairline,
                         width: isSelected ? 1.5 : 1.0,
                       ),
                     ),
@@ -133,13 +147,13 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: isSelected ? AppTheme.brandCobalt : const Color(0xFFE2E8F0),
+                            color: isSelected ? cobalt : hairline,
                             shape: BoxShape.circle,
                           ),
                           alignment: Alignment.center,
                           child: Icon(
                             isSelected ? Icons.check_rounded : Icons.calendar_today_rounded,
-                            color: isSelected ? Colors.white : const Color(0xFF64748B),
+                            color: isSelected ? Colors.white : inkSecondary,
                             size: 20,
                           ),
                         ),
@@ -153,16 +167,16 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
-                                  color: isSelected ? AppTheme.brandCobalt : AppTheme.brandNavy,
+                                  color: isSelected ? cobalt : inkPrimary,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 option['subtitle']!,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w400,
-                                  color: Color(0xFF64748B),
+                                  color: inkSecondary,
                                 ),
                               ),
                             ],

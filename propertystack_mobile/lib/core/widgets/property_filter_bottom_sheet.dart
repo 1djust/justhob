@@ -106,9 +106,9 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceColor(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: EdgeInsets.only(
         top: 20,
@@ -125,20 +125,20 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'Filter Properties',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.inkPrimary(context),
                     letterSpacing: -0.4,
                   ),
                 ),
                 GestureDetector(
                   onTap: () => Navigator.of(context).pop(),
-                  child: const Icon(
+                  child: Icon(
                     Icons.close_rounded,
-                    color: Color(0xFF64748B),
+                    color: AppTheme.inkSecondary(context),
                     size: 22,
                   ),
                 ),
@@ -247,12 +247,12 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
                     _selectedLocation = 'All';
                   });
                 },
-                child: const Text(
+                child: Text(
                   'Reset Filters',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF64748B),
+                    color: AppTheme.inkSecondary(context),
                   ),
                 ),
               ),
@@ -267,10 +267,10 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
   Widget _buildSectionTitle(String title) {
     return Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w700,
-        color: Color(0xFF64748B),
+        color: AppTheme.inkSecondary(context),
         letterSpacing: 0.8,
       ),
     );
@@ -286,9 +286,9 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.elevatedSurfaceColor(context),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.hairlineBorder(context)),
       ),
       child: Column(
         children: [
@@ -302,17 +302,17 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.brandNavy,
+                      color: AppTheme.inkPrimary(context),
                     ),
                   ),
                   Icon(
                     isExpanded
                         ? Icons.keyboard_arrow_up_rounded
                         : Icons.keyboard_arrow_down_rounded,
-                    color: const Color(0xFF64748B),
+                    color: AppTheme.inkSecondary(context),
                     size: 20,
                   ),
                 ],
@@ -321,9 +321,9 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
           ),
           if (isExpanded)
             Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 border: Border(
-                  top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
+                  top: BorderSide(color: AppTheme.hairlineBorder(context), width: 1),
                 ),
               ),
               child: Column(
@@ -334,9 +334,11 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                       decoration: BoxDecoration(
-                        color: isSelected ? const Color(0xFFEFF6FF) : Colors.transparent,
-                        border: const Border(
-                          bottom: BorderSide(color: Color(0xFFF1F5F9), width: 0.5),
+                        color: isSelected
+                            ? AppTheme.statusBg(context, AppTheme.brandCobalt)
+                            : Colors.transparent,
+                        border: Border(
+                          bottom: BorderSide(color: AppTheme.hairlineBorder(context), width: 0.5),
                         ),
                       ),
                       child: Row(
@@ -347,13 +349,13 @@ class _PropertyFilterBottomSheetState extends State<PropertyFilterBottomSheet> {
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                              color: isSelected ? AppTheme.brandCobalt : const Color(0xFF334155),
+                              color: isSelected ? AppTheme.cobalt(context) : AppTheme.inkPrimary(context),
                             ),
                           ),
                           if (isSelected)
-                            const Icon(
+                            Icon(
                               Icons.check_rounded,
-                              color: AppTheme.brandCobalt,
+                              color: AppTheme.cobalt(context),
                               size: 18,
                             ),
                         ],
