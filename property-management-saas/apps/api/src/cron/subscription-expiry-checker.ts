@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { FastifyInstance } from "fastify";
+import { reportCronFailure } from "../lib/error-reporter";
 import {
   reconcileWorkspaceSubscriptions,
   type RealtimeEmitter,
@@ -31,6 +32,7 @@ async function runSubscriptionLifecycleSweep(
       { trigger, err },
       "[CRON] Subscription expiry lifecycle check failed.",
     );
+    await reportCronFailure("subscription-expiry-checker", err, { trigger });
   }
 }
 

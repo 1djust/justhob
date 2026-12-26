@@ -1,3 +1,6 @@
+import 'dart:async' show unawaited;
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/network/api_client.dart';
@@ -6,6 +9,7 @@ import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
 import 'core/services/lifecycle_service.dart';
+import 'core/services/mobile_error_reporter.dart';
 import 'core/services/quick_unlock_service.dart';
 import 'features/auth/presentation/auth_notifier.dart';
 import 'features/home/presentation/notifications_notifier.dart';
@@ -23,6 +27,31 @@ void main() async {
     FlutterError.presentError(details);
     debugPrint('[GlobalErrorBoundary] Flutter error caught: ${details.exceptionAsString()}');
     debugPrint('[GlobalErrorBoundary] Stack trace:\n${details.stack}');
+    unawaited(
+      MobileErrorReporter.reportError(
+        details.exceptionAsString(),
+        stackTrace: details.stack,
+        context: <String, dynamic>{
+          'origin': 'FlutterError.onError',
+          if (details.library != null) 'library': details.library,
+        },
+      ),
+    );
+  };
+
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    debugPrint('[GlobalErrorBoundary] Uncaught platform/async error: $error');
+    debugPrint('[GlobalErrorBoundary] Stack trace:\n$stack');
+    unawaited(
+      MobileErrorReporter.reportError(
+        error,
+        stackTrace: stack,
+        context: const <String, dynamic>{
+          'origin': 'PlatformDispatcher.onError',
+        },
+      ),
+    );
+    return true;
   };
 
   ErrorWidget.builder = (FlutterErrorDetails details) {

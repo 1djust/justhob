@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { prisma } from "../lib/database";
+import { reportCronFailure } from "../lib/error-reporter";
 import { sendEmail } from "../lib/mailer";
 import { FastifyInstance } from "fastify";
 
@@ -242,6 +243,7 @@ export function setupOverdueChecker(fastify: FastifyInstance) {
       console.log("[CRON] Overdue checker completed successfully.");
     } catch (error) {
       console.error("[CRON] Overdue checker failed:", error);
+      await reportCronFailure("overdue-checker", error);
     }
   });
 }

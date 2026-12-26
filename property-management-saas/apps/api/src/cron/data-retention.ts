@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { prisma } from "../lib/database";
+import { reportCronFailure } from "../lib/error-reporter";
 import { supabaseAdmin } from "../lib/supabase";
 import { sendEmail } from "../lib/mailer";
 import { FastifyInstance } from "fastify";
@@ -134,19 +135,28 @@ export function setupDataRetention(fastify: FastifyInstance): void {
     }
 
     // ─── 4. Remove Orphaned Files from Supabase Storage ───
-    const orphanResult = await cleanOrphanedUploads(fastify);
+    try {
+      const orphanResult = await cleanOrphanedUploads(fastify);
 
-    // ─── 5. Summary Report ───
-    const totalPurged = results.reduce((sum, r) => sum + r.deletedCount, 0);
-    const totalOrphansRemoved = orphanResult.removedCount;
+      // ─── 5. Summary Report ───
+      const totalPurged = results.reduce((sum, r) => sum + r.deletedCount, 0);
+      const totalOrphansRemoved = orphanResult.removedCount;
 
-    const totalCleaned = totalPurged + totalOrphansRemoved;
+      const totalCleaned = totalPurged + totalOrphansRemoved;
+      const combinedErrors = [...errors, ...orphanResult.errors];
+      if (combinedErrors.length > 0) {
+        await reportCronFailure(
+          "data-retention",
+          new Error(combinedErrors.join(" | ")),
+          { errorCount: combinedErrors.length },
+        );
+      }
 
-    const [currentWebhooks, currentErrors, currentSecurity] = await Promise.all([
-      prisma.webhookEvent.count(),
-      prisma.errorLog.count(),
-      prisma.securityAuditLog.count(),
-    ]);
+      const [currentWebhooks, currentErrors, currentSecurity] = await Promise.all([
+        prisma.webhookEvent.count(),
+        prisma.errorLog.count(),
+        prisma.securityAuditLog.count(),
+      ]);
 
     const adminEmail =
       process.env.ADMIN_EMAIL || "propertystackapp@gmail.com";
@@ -350,21 +360,28 @@ export function setupDataRetention(fastify: FastifyInstance): void {
 </html>
 `;
 
-    await sendEmail(
-      adminEmail,
-      `Daily retention run finished, ${totalCleaned} record${totalCleaned === 1 ? "" : "s"} cleaned`,
-      `PropertyStack Data Retention: ${totalCleaned} records cleaned. Active footprint: ${currentWebhooks} Webhooks, ${currentErrors} Errors, ${currentSecurity} Security Logs.`,
-      htmlReport
-    ).catch((emailError) => {
-      fastify.log.error(
-        emailError as Error,
-        "[CRON/RETENTION] Failed to send retention report email",
-      );
-    });
+      await sendEmail(
+        adminEmail,
+        `Daily retention run finished, ${totalCleaned} record${totalCleaned === 1 ? "" : "s"} cleaned`,
+        `PropertyStack Data Retention: ${totalCleaned} records cleaned. Active footprint: ${currentWebhooks} Webhooks, ${currentErrors} Errors, ${currentSecurity} Security Logs.`,
+        htmlReport
+      ).catch((emailError) => {
+        fastify.log.error(
+          emailError as Error,
+          "[CRON/RETENTION] Failed to send retention report email",
+        );
+      });
 
-    fastify.log.info(
-      `[CRON/RETENTION] Cleanup complete: ${totalPurged} DB records purged, ${totalOrphansRemoved} orphaned files removed, ${errors.length} errors`,
-    );
+      fastify.log.info(
+        `[CRON/RETENTION] Cleanup complete: ${totalPurged} DB records purged, ${totalOrphansRemoved} orphaned files removed, ${errors.length} errors`,
+      );
+    } catch (tailError) {
+      fastify.log.error(
+        tailError as Error,
+        "[CRON/RETENTION] Unhandled failure finalizing retention report",
+      );
+      await reportCronFailure("data-retention", tailError);
+    }
   });
 }
 

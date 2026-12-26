@@ -1,5 +1,7 @@
 import cron from "node-cron";
 import { prisma } from "../lib/database";
+import { recordServerError, reportCronFailure } from "../lib/error-reporter";
+import { dispatchRawOperationalWebhook } from "../lib/external-service-alerts";
 import { sendEmail } from "../lib/mailer";
 import { FastifyInstance } from "fastify";
 
@@ -61,7 +63,32 @@ export function setupIntegrityChecker(fastify: FastifyInstance) {
         });
         content += `Please investigate the database constraints and user workspace logs immediately.`;
 
-        await sendEmail(adminEmail, subject, content);
+        await Promise.allSettled([
+          sendEmail(adminEmail, subject, content),
+          recordServerError({
+            level: "error",
+            source: "api",
+            method: "CRON",
+            url: "cron://integrity-checker",
+            statusCode: 500,
+            message: `[CRON:integrity-checker] ${anomalies.length} database integrity anomal${anomalies.length === 1 ? "y" : "ies"} detected`,
+            stack: anomalies.join("\n"),
+            extraContext: {
+              category: "cron_integrity_anomaly",
+              jobName: "integrity-checker",
+              anomalyCount: anomalies.length,
+            },
+            skipEmailAlert: true,
+          }),
+          dispatchRawOperationalWebhook(
+            [
+              `[DB INTEGRITY ALERT] ${anomalies.length} anomal${anomalies.length === 1 ? "y" : "ies"} detected`,
+              ...anomalies.slice(0, 5),
+              `Dashboard: ${(process.env.FRONTEND_URL || "https://propertystack.vercel.app").replace(/\/$/, "")}/super-admin/errors`,
+            ].join("\n"),
+            { category: "cron_integrity_anomaly", anomalyCount: anomalies.length },
+          ),
+        ]);
         fastify.log.error(
           `[CRON] Database integrity anomalies found! Dispatched alert email to ${adminEmail}`,
         );
@@ -75,6 +102,7 @@ export function setupIntegrityChecker(fastify: FastifyInstance) {
         error as Error,
         "[CRON] Database integrity audit failed",
       );
+      await reportCronFailure("integrity-checker", error);
     }
   });
 }

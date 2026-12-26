@@ -69,6 +69,7 @@ interface ErrorsApiResponse {
   summary?: {
     totalMatching: number;
     serverErrors24h: number;
+    clientErrors24h?: number;
     affectedUsers24h: number;
   };
 }
@@ -163,8 +164,8 @@ type SourceFilter = "" | "server" | "api" | "web-server" | "web" | "mobile";
 type LevelFilter = "" | "error" | "warn" | "info";
 
 const SOURCE_OPTIONS: ReadonlyArray<{ id: SourceFilter; label: string }> = [
-  { id: "server", label: "Server Errors (API + SSR)" },
   { id: "", label: "All Sources" },
+  { id: "server", label: "Server Errors (API + SSR)" },
   { id: "api", label: "API Server" },
   { id: "web-server", label: "Next.js Server" },
   { id: "web", label: "Web Client" },
@@ -272,13 +273,19 @@ function getMethodBadgeClass(method: string | null): string {
   if (upper === "DELETE") {
     return "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25";
   }
+  if (upper === "CRON") {
+    return "bg-zinc-900 text-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 border-zinc-800 dark:border-zinc-200";
+  }
+  if (upper === "UPSTREAM") {
+    return "bg-amber-500/15 text-amber-900 dark:text-amber-300 border-amber-500/35";
+  }
   return "bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 border-zinc-500/25";
 }
 
 export function SystemErrorLogs(): React.JSX.Element {
   const queryClient = useQueryClient();
   const [page, setPage] = React.useState<number>(1);
-  const [source, setSource] = React.useState<SourceFilter>("server");
+  const [source, setSource] = React.useState<SourceFilter>("");
   const [level, setLevel] = React.useState<LevelFilter>("");
   const [searchInput, setSearchInput] = React.useState<string>("");
   const [debouncedSearch, setDebouncedSearch] = React.useState<string>("");
@@ -483,6 +490,7 @@ export function SystemErrorLogs(): React.JSX.Element {
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, data?.totalPages ?? 1);
   const serverErrors24h = data?.summary?.serverErrors24h ?? 0;
+  const clientErrors24h = data?.summary?.clientErrors24h ?? 0;
   const affectedUsers24h = data?.summary?.affectedUsers24h ?? 0;
   const isDbHealthy = healthData?.status === "ok";
 
@@ -506,7 +514,7 @@ export function SystemErrorLogs(): React.JSX.Element {
                 </span>
               </div>
               <h3 className="text-lg font-extrabold tracking-tight text-foreground mt-1.5">
-                Server Exceptions, Attributed Users &amp; Stack Traces
+                Server, Cron, Web &amp; Mobile Exceptions with Attributed Users &amp; Stack Traces
               </h3>
             </div>
 
@@ -531,7 +539,7 @@ export function SystemErrorLogs(): React.JSX.Element {
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 pt-3 border-t border-border/70">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3 border-t border-border/70">
             <div>
               <span className="block text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground">
                 Matching Logs
@@ -553,6 +561,21 @@ export function SystemErrorLogs(): React.JSX.Element {
                 )}
               >
                 {serverErrors24h.toLocaleString()}
+              </span>
+            </div>
+            <div className="sm:border-l sm:border-border/70 sm:pl-4">
+              <span className="block text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground">
+                Web &amp; Mobile (24h)
+              </span>
+              <span
+                className={cn(
+                  "text-2xl font-black font-mono tracking-tight",
+                  clientErrors24h > 0
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-emerald-600 dark:text-emerald-400",
+                )}
+              >
+                {clientErrors24h.toLocaleString()}
               </span>
             </div>
             <div className="border-l border-border/70 pl-4">
@@ -1098,9 +1121,9 @@ export function SystemErrorLogs(): React.JSX.Element {
               Zero Matching Server Errors
             </h4>
             <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
-              {debouncedSearch || level || source !== "server"
+              {debouncedSearch || level || source !== ""
                 ? "No recorded error logs match your active search or source/severity filters."
-                : "No unhandled 5xx API exceptions or Next.js server crashes are currently on record."}
+                : "No unhandled server, cron, web, or mobile errors are currently on record."}
             </p>
           </div>
           {(debouncedSearch || level || source !== "") && (

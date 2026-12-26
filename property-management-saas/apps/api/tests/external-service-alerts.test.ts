@@ -17,12 +17,14 @@ import {
 } from "../src/lib/cost-guard";
 import {
   recordServerError,
+  reportCronFailure,
   resetErrorAlertThrottleForTesting,
 } from "../src/lib/error-reporter";
 import {
   classifyUpstreamFailure,
   clearExternalServiceAlerts,
   getExternalServiceAlertsSnapshot,
+  getExternalServiceAlertsSnapshotWithHistory,
   inspectSupabaseAuthFailure,
   reportExternalServiceIssue,
 } from "../src/lib/external-service-alerts";
@@ -34,6 +36,7 @@ import { SecurityService } from "../src/services/security";
 
 const ENV_KEYS = [
   "ENABLE_SERVICE_ALERTS_IN_TEST",
+  "ENABLE_SERVICE_ALERT_DB_IN_TEST",
   "ALERT_WEBHOOK_URL",
   "ALERT_TELEGRAM_CHAT_ID",
   "ADMIN_EMAIL",
@@ -105,6 +108,7 @@ describe("External Service Outage & Credit Exhaustion UX + Multi-Channel Admin A
       savedEnv[key] = process.env[key];
     }
     delete process.env.ENABLE_SERVICE_ALERTS_IN_TEST;
+    delete process.env.ENABLE_SERVICE_ALERT_DB_IN_TEST;
     delete process.env.ALERT_WEBHOOK_URL;
     delete process.env.ALERT_TELEGRAM_CHAT_ID;
     process.env.ADMIN_EMAIL = "propertystackapp@gmail.com";
@@ -616,5 +620,155 @@ describe("External Service Outage & Credit Exhaustion UX + Multi-Channel Admin A
     const snapshot = getExternalServiceAlertsSnapshot();
     expect(snapshot.incidents).toHaveLength(0);
     expect(snapshot.hasActiveIssues).toBe(false);
+  });
+
+  it("buzzes Telegram AND Admin Email on 500 server crashes and survives email failure via Telegram", async () => {
+    // Arrange
+    process.env.ENABLE_SERVICE_ALERTS_IN_TEST = "true";
+    process.env.ALERT_WEBHOOK_URL =
+      "https://api.telegram.org/bot554433:CrashTestToken";
+    process.env.ALERT_TELEGRAM_CHAT_ID = "11223344";
+
+    const createSpy = vi.spyOn(prisma.errorLog, "create").mockResolvedValue({
+      id: "crash-log-1",
+    } as never);
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const sendEmailSpy = vi
+      .spyOn(mailer, "sendEmail")
+      .mockRejectedValueOnce(new Error("SMTP down"));
+
+    // Act
+    await recordServerError({
+      source: "api",
+      level: "error",
+      method: "POST",
+      url: "/api/workspaces/ws-1/leases",
+      statusCode: 500,
+      message: "Unexpected PDF stream failure",
+      stack: "Error: Unexpected PDF stream failure\n    at leases.ts:88:4",
+    });
+
+    // Assert
+    await vi.waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(sendEmailSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    const [calledUrl, calledInit] = fetchSpy.mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
+    expect(calledUrl).toBe(
+      "https://api.telegram.org/bot554433:CrashTestToken/sendMessage",
+    );
+    const body = JSON.parse(String(calledInit.body)) as {
+      chat_id?: string;
+      text?: string;
+    };
+    expect(body.chat_id).toBe("11223344");
+    expect(body.text).toContain("[SERVER CRASH]");
+    expect(body.text).toContain("POST /api/workspaces/ws-1/leases");
+  });
+
+  it("records background cron failures via reportCronFailure with CRON method and cron:// URL", async () => {
+    // Arrange
+    process.env.ENABLE_SERVICE_ALERTS_IN_TEST = "true";
+    process.env.ALERT_WEBHOOK_URL =
+      "https://api.telegram.org/bot554433:CronTestToken?chat_id=99887766";
+
+    const createSpy = vi.spyOn(prisma.errorLog, "create").mockResolvedValue({
+      id: "cron-err-1",
+    } as never);
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    );
+    const sendEmailSpy = vi
+      .spyOn(mailer, "sendEmail")
+      .mockResolvedValueOnce({ messageId: "cron-alert-1", provider: "mock" });
+
+    // Act
+    await reportCronFailure("overdue-checker", new Error("Query timeout"));
+
+    // Assert
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    const createArg = createSpy.mock.calls[0]?.[0] as {
+      data: {
+        level: string;
+        source: string;
+        message: string;
+        context: Record<string, unknown>;
+      };
+    };
+    expect(createArg.data.level).toBe("error");
+    expect(createArg.data.source).toBe("api");
+    expect(createArg.data.message).toBe("[CRON:overdue-checker] Query timeout");
+    expect(createArg.data.context.method).toBe("CRON");
+    expect(createArg.data.context.url).toBe("cron://overdue-checker");
+
+    await vi.waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(sendEmailSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("persists external service incidents to ErrorLog and hydrates them after cold restart", async () => {
+    // Arrange
+    process.env.ENABLE_SERVICE_ALERT_DB_IN_TEST = "true";
+    const createSpy = vi.spyOn(prisma.errorLog, "create").mockResolvedValue({
+      id: "ext-db-row-1",
+    } as never);
+
+    // Act 1: Report OpenAI quota exhaustion
+    await reportExternalServiceIssue({
+      service: "openai",
+      reason: "OUT_OF_CREDIT",
+      upstreamStatus: 429,
+      diagnosticMessage: "Credit balance is zero.",
+      fallbackUsed: true,
+    });
+
+    // Assert 1: Persisted to ErrorLog with [External Service: ...] prefix
+    await vi.waitFor(() => {
+      expect(createSpy).toHaveBeenCalledTimes(1);
+    });
+    const saved = createSpy.mock.calls[0]?.[0] as {
+      data: {
+        level: string;
+        message: string;
+        context: Record<string, unknown>;
+      };
+    };
+    expect(saved.data.level).toBe("warn");
+    expect(saved.data.message).toContain("[External Service: OpenAI API");
+    expect(saved.data.context.method).toBe("UPSTREAM");
+    expect(saved.data.context.service).toBe("openai");
+
+    // Act 2: Simulate container restart and hydrate from DB
+    clearExternalServiceAlerts();
+    vi.spyOn(prisma.errorLog, "findMany").mockResolvedValueOnce([
+      {
+        id: "ext-db-row-1",
+        message:
+          "[External Service: OpenAI API (AI Maintenance Triage)] OUT_OF_CREDIT — Credit balance is zero.",
+        createdAt: new Date("2026-12-26T12:00:00.000Z"),
+        context: saved.data.context,
+      },
+    ] as never);
+
+    const hydrated = await getExternalServiceAlertsSnapshotWithHistory();
+
+    // Assert 2
+    expect(hydrated.hasActiveIssues).toBe(true);
+    expect(hydrated.incidents).toHaveLength(1);
+    expect(hydrated.incidents[0]?.service).toBe("openai");
+    expect(hydrated.incidents[0]?.reason).toBe("OUT_OF_CREDIT");
+    expect(hydrated.incidents[0]?.diagnosticMessage).toBe(
+      "Credit balance is zero.",
+    );
   });
 });

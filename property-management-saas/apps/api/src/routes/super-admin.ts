@@ -31,7 +31,7 @@ import { sendEmail } from "../lib/mailer";
 import { costGuard, getSpendUsage } from "../lib/cost-guard";
 import {
   clearExternalServiceAlerts,
-  getExternalServiceAlertsSnapshot,
+  getExternalServiceAlertsSnapshotWithHistory,
   sendTestExternalServiceAlert,
 } from "../lib/external-service-alerts";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
@@ -246,7 +246,7 @@ export default async function superAdminRoutes(
   });
 
   server.get("/service-alerts", { schema: {} }, async () => {
-    return getExternalServiceAlertsSnapshot();
+    return await getExternalServiceAlertsSnapshotWithHistory();
   });
 
   server.post(
@@ -1646,7 +1646,7 @@ export default async function superAdminRoutes(
             },
             take: 250,
             orderBy: { createdAt: "desc" },
-            select: { context: true },
+            select: { context: true, source: true },
           }),
         ],
       );
@@ -1767,7 +1767,11 @@ export default async function superAdminRoutes(
       }
 
       const affectedUserIds24h = new Set<string>();
+      let clientErrors24h = 0;
       for (const row of recent24hLogs) {
+        if (row.source === "web" || row.source === "mobile") {
+          clientErrors24h += 1;
+        }
         const u = extractRawUser(row.context);
         if (u?.id) affectedUserIds24h.add(u.id);
       }
@@ -1821,6 +1825,7 @@ export default async function superAdminRoutes(
         summary: {
           totalMatching: total,
           serverErrors24h,
+          clientErrors24h,
           affectedUsers24h: affectedUserIds24h.size,
         },
       };

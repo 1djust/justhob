@@ -107,6 +107,11 @@ export function sanitizeFullUrl(rawUrl: string | undefined | null): string {
   const trimmed = sanitizeControlChars(rawUrl);
   if (!trimmed) return "/";
 
+  // Preserve internal diagnostic URI schemes (e.g. cron://overdue-checker, service://openai)
+  if (/^(?:cron|service):\/\/[A-Za-z0-9._-]+(?:\/[^\s?#]*)?$/i.test(trimmed)) {
+    return sanitizeLogString(trimmed, 2_000);
+  }
+
   try {
     const hasOrigin = /^https?:\/\//i.test(trimmed);
     const parsed = new URL(
@@ -586,6 +591,11 @@ export async function dispatchServerErrorEmailAlert(params: {
     0,
     3_500,
   );
+  const stackTopLines = stackPreview
+    .split("\n")
+    .slice(0, 4)
+    .join("\n")
+    .slice(0, 600);
   const timestampIso = new Date(now).toISOString();
 
   const suppressedBannerHtml =
@@ -672,9 +682,93 @@ export async function dispatchServerErrorEmailAlert(params: {
     `View in Admin Flight Recorder: ${viewerUrl}`,
   ].join("\n");
 
-  await sendEmail(recipientEmail, subject, plainText, html, undefined, {
-    category: "security_alert",
-  });
+  const webhookSummary = [
+    `[SERVER CRASH] ${sourceLabel} (HTTP ${params.statusCode})`,
+    `Route: ${params.method.toUpperCase()} ${params.url}`,
+    `User: ${userDisplay}`,
+    ...(priorSuppressed > 0
+      ? [`Suppressed (last 5m): ${priorSuppressed}`]
+      : []),
+    `Error: ${params.message.slice(0, 450)}`,
+    `Stack:\n${stackTopLines}`,
+    `Dashboard: ${viewerUrl}`,
+  ].join("\n");
 
-  return true;
+  const webhookPromise = import("./external-service-alerts")
+    .then(({ dispatchRawOperationalWebhook }) =>
+      dispatchRawOperationalWebhook(webhookSummary, {
+        errorId: params.errorId,
+        source: params.source,
+        statusCode: params.statusCode,
+        method: params.method.toUpperCase(),
+        url: params.url,
+        timestamp: timestampIso,
+        dashboardUrl: viewerUrl,
+      }),
+    )
+    .catch(() => false);
+
+  const emailPromise = sendEmail(
+    recipientEmail,
+    subject,
+    plainText,
+    html,
+    undefined,
+    {
+      category: "security_alert",
+    },
+  );
+
+  const [webhookSettled, emailSettled] = await Promise.allSettled([
+    webhookPromise,
+    emailPromise,
+  ]);
+
+  const webhookOk =
+    webhookSettled.status === "fulfilled" && webhookSettled.value === true;
+  const emailOk = emailSettled.status === "fulfilled";
+
+  if (!emailOk && !webhookOk && emailSettled.status === "rejected") {
+    throw emailSettled.reason;
+  }
+
+  return emailOk || webhookOk;
+}
+
+/**
+ * Records a background node-cron job failure into the 90-day ErrorLog table
+ * and triggers throttled Telegram + Admin Email alerts via recordServerError.
+ */
+export async function reportCronFailure(
+  jobName: string,
+  err: unknown,
+  extraContext?: Record<string, unknown>,
+): Promise<void> {
+  try {
+    const details = extractErrorDetails(
+      err,
+      `Cron job '${jobName}' failed unexpectedly`,
+    );
+    await recordServerError({
+      level: "error",
+      source: "api",
+      method: "CRON",
+      url: `cron://${jobName}`,
+      statusCode: 500,
+      message: `[CRON:${jobName}] ${details.message}`,
+      stack: details.stack,
+      errorName: details.errorName,
+      errorCode: details.errorCode,
+      extraContext: {
+        category: "cron_failure",
+        jobName,
+        ...(extraContext ?? {}),
+      },
+    });
+  } catch (reportErr: unknown) {
+    console.warn(
+      `[ErrorReporter] Failed to record cron failure for '${jobName}':`,
+      reportErr instanceof Error ? reportErr.message : reportErr,
+    );
+  }
 }

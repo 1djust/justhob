@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { prisma } from "../lib/database";
+import { reportCronFailure } from "../lib/error-reporter";
 import { sendEmail } from "../lib/mailer";
 import { FastifyInstance } from "fastify";
 
@@ -97,6 +98,7 @@ export function setupLeaseExpiryReminder(fastify: FastifyInstance) {
       console.log("[CRON] Lease expiry reminder completed successfully.");
     } catch (error) {
       console.error("[CRON] Lease expiry reminder failed:", error);
+      await reportCronFailure("lease-expiry-reminder", error);
     }
   });
 }

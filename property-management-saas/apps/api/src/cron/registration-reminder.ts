@@ -2,6 +2,7 @@ import cron from "node-cron";
 import { FastifyInstance } from "fastify";
 import { supabaseAdmin } from "../lib/supabase";
 import { prisma } from "../lib/database";
+import { reportCronFailure } from "../lib/error-reporter";
 import { sendEmail } from "../lib/mailer";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
 
@@ -665,12 +666,26 @@ export function setupRegistrationReminder(fastify: FastifyInstance): void {
       "[CRON/REGISTRATION_REMINDER] Starting hourly follow-up reminder check...",
     );
     try {
-      await runAllReminders({ logger });
+      const summary = await runAllReminders({ logger });
+      const reminderErrors = [
+        ...summary.registration.errors,
+        ...summary.onboarding.errors,
+      ];
+      if (reminderErrors.length > 0) {
+        await reportCronFailure(
+          "registration-reminder",
+          new Error(reminderErrors.join(" | ")),
+          { trigger: "hourly-cron", errorCount: reminderErrors.length },
+        );
+      }
     } catch (err) {
       fastify.log.error(
         { err },
         "[CRON/REGISTRATION_REMINDER] Unhandled error during hourly cron run",
       );
+      await reportCronFailure("registration-reminder", err, {
+        trigger: "hourly-cron",
+      });
     }
   });
 
@@ -681,12 +696,26 @@ export function setupRegistrationReminder(fastify: FastifyInstance): void {
         "[CRON/REGISTRATION_REMINDER] Initial startup check for pending reminders...",
       );
       try {
-        await runAllReminders({ logger });
+        const summary = await runAllReminders({ logger });
+        const reminderErrors = [
+          ...summary.registration.errors,
+          ...summary.onboarding.errors,
+        ];
+        if (reminderErrors.length > 0) {
+          await reportCronFailure(
+            "registration-reminder",
+            new Error(reminderErrors.join(" | ")),
+            { trigger: "startup", errorCount: reminderErrors.length },
+          );
+        }
       } catch (err) {
         fastify.log.error(
           { err },
           "[CRON/REGISTRATION_REMINDER] Initial startup reminder execution failed",
         );
+        await reportCronFailure("registration-reminder", err, {
+          trigger: "startup",
+        });
       }
     }, 20000).unref();
   }

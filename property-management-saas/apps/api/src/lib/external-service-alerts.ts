@@ -283,6 +283,9 @@ const liveServiceStatus = new Map<
   }
 >();
 let hourlyWindow = { startedAt: 0, count: 0 };
+let hydratedFromDb = false;
+
+const EXTERNAL_SERVICE_LOG_PREFIX = "[External Service:";
 
 const OUT_OF_CREDIT_PATTERN =
   /insufficient[_\s-]?quota|billing[_\s-]?hard[_\s-]?limit|not[_\s-]?enough[_\s-]?credits|out of credits?|credit balance|quota[_\s-]?exceeded|daily[_\s-]?quota|monthly[_\s-]?quota|exceeded your current quota|daily user sending limit|daily sending limit|daily_cap_reached|spend cap|paused by kill switch|over_email_send_rate_limit|storage limit|exceeded.*quota|payment[_\s-]?required|insufficient funds|insufficient balance|account[_\s-]?suspended|550[\s-]5\.4\.5/i;
@@ -613,6 +616,52 @@ function formatWebhookPayload(
       dashboardUrl: viewerUrl,
     }),
   };
+}
+
+/**
+ * Sends a plain operational alert message directly to the configured
+ * ALERT_WEBHOOK_URL (Telegram, Discord, Slack, or generic JSON webhook).
+ * Respects silent test mode unless ENABLE_SERVICE_ALERTS_IN_TEST === "true".
+ */
+export async function dispatchRawOperationalWebhook(
+  summaryLines: string,
+  extra?: Record<string, unknown>,
+): Promise<boolean> {
+  const isSilentTestMode =
+    (process.env.NODE_ENV === "test" || Boolean(process.env.VITEST)) &&
+    process.env.ENABLE_SERVICE_ALERTS_IN_TEST !== "true";
+  if (isSilentTestMode) {
+    return false;
+  }
+
+  const target = resolveWebhookTarget(process.env.ALERT_WEBHOOK_URL || "");
+  if (!target.configured || !target.normalizedUrl) {
+    return false;
+  }
+
+  if (target.platform === "telegram" && !target.telegramChatId) {
+    console.warn(
+      "[ExternalServiceAlerts] Telegram Bot webhook configured without chat_id; skipping dispatch.",
+    );
+    return false;
+  }
+
+  try {
+    const res = await fetch(target.normalizedUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(buildWebhookBody(target, summaryLines, extra)),
+      signal: AbortSignal.timeout(8_000),
+    });
+    return res.ok;
+  } catch (err: unknown) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    console.warn(
+      "[ExternalServiceAlerts] Webhook dispatch failed:",
+      redactWebhookSecrets(rawMsg),
+    );
+    return false;
+  }
 }
 
 async function dispatchWebhookAlert(
@@ -1050,6 +1099,55 @@ async function notifySuperAdminsInApp(
   }
 }
 
+async function persistIncidentToErrorLog(
+  incident: ExternalServiceIncident,
+): Promise<void> {
+  if (incident.service === "supabase_postgres") {
+    return;
+  }
+  const isDbDisabledInTest =
+    (process.env.NODE_ENV === "test" || Boolean(process.env.VITEST)) &&
+    process.env.ENABLE_SERVICE_ALERT_DB_IN_TEST !== "true";
+  if (isDbDisabledInTest) {
+    return;
+  }
+
+  try {
+    if (typeof prisma?.errorLog?.create !== "function") {
+      return;
+    }
+
+    await prisma.errorLog.create({
+      data: {
+        level: incident.fallbackUsed ? "warn" : "error",
+        source: "api",
+        message: `${EXTERNAL_SERVICE_LOG_PREFIX} ${incident.serviceLabel}] ${incident.reason} — ${incident.diagnosticMessage}`,
+        stack: `Remediation: ${incident.remediation}`,
+        context: {
+          category: "external_service_alert",
+          service: incident.service,
+          serviceLabel: incident.serviceLabel,
+          serviceCategory: incident.category,
+          reason: incident.reason,
+          severity: incident.severity,
+          upstreamStatus: incident.upstreamStatus,
+          userFacingMessage: incident.userFacingMessage,
+          remediation: incident.remediation,
+          fallbackUsed: incident.fallbackUsed,
+          endpoint: incident.endpoint,
+          url: incident.endpoint ?? `service://${incident.service}`,
+          method: "UPSTREAM",
+          ...(typeof incident.upstreamStatus === "number"
+            ? { statusCode: incident.upstreamStatus }
+            : {}),
+        },
+      },
+    });
+  } catch {
+    // Best-effort 90-day audit persistence; never break caller on DB failure
+  }
+}
+
 export function markExternalServiceHealthy(service: ExternalServiceId): void {
   const existing = liveServiceStatus.get(service);
   if (!existing) return;
@@ -1148,6 +1246,11 @@ export async function reportExternalServiceIssue(
     occurrences: incident.occurrences,
   });
 
+  // Persist new / alert-eligible incidents to the 90-day ErrorLog table
+  if (!isInCooldown && withinHourlyCap) {
+    void persistIncidentToErrorLog(incident);
+  }
+
   // Skip external network dispatches in unit tests unless explicitly enabled
   const isSilentTestMode =
     (process.env.NODE_ENV === "test" || Boolean(process.env.VITEST)) &&
@@ -1209,9 +1312,153 @@ export function getExternalServiceAlertsSnapshot(): {
   };
 }
 
+function isValidExternalServiceId(
+  value: unknown,
+): value is ExternalServiceId {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(EXTERNAL_SERVICE_CATALOG, value)
+  );
+}
+
+function isValidFailureReason(
+  value: unknown,
+): value is ExternalServiceFailureReason {
+  return (
+    value === "OUT_OF_CREDIT" ||
+    value === "SERVICE_DOWN" ||
+    value === "AUTH_OR_CONFIG_ERROR"
+  );
+}
+
+/**
+ * Returns the live external service snapshot, hydrating up to 24 hours of
+ * persisted incidents from `ErrorLog` once after a cold container restart.
+ */
+export async function getExternalServiceAlertsSnapshotWithHistory(): Promise<
+  ReturnType<typeof getExternalServiceAlertsSnapshot>
+> {
+  const canQueryDb =
+    (!process.env.VITEST && process.env.NODE_ENV !== "test") ||
+    process.env.ENABLE_SERVICE_ALERT_DB_IN_TEST === "true";
+
+  if (!hydratedFromDb && recentIncidents.length === 0 && canQueryDb) {
+    hydratedFromDb = true;
+    try {
+      if (typeof prisma?.errorLog?.findMany === "function") {
+        const rows = await prisma.errorLog.findMany({
+          where: {
+            createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+            message: { startsWith: EXTERNAL_SERVICE_LOG_PREFIX },
+          },
+          orderBy: { createdAt: "desc" },
+          take: 30,
+          select: {
+            id: true,
+            message: true,
+            createdAt: true,
+            context: true,
+          },
+        });
+
+        const grouped = new Map<string, ExternalServiceIncident>();
+        for (const row of rows) {
+          const ctx =
+            row.context && typeof row.context === "object"
+              ? (row.context as Record<string, unknown>)
+              : null;
+          if (!ctx || !isValidExternalServiceId(ctx.service)) continue;
+
+          const serviceId = ctx.service;
+          const catalog = EXTERNAL_SERVICE_CATALOG[serviceId];
+          const reason: ExternalServiceFailureReason = isValidFailureReason(
+            ctx.reason,
+          )
+            ? ctx.reason
+            : "SERVICE_DOWN";
+          const fallbackUsed = Boolean(ctx.fallbackUsed);
+          const createdIso =
+            row.createdAt instanceof Date
+              ? row.createdAt.toISOString()
+              : new Date(row.createdAt).toISOString();
+
+          const rawDiag = row.message.includes(" — ")
+            ? row.message.split(" — ").slice(1).join(" — ")
+            : row.message;
+          const safeDiag = sanitizeLogString(rawDiag, 800);
+          const groupKey = `${serviceId}|${reason}`;
+          const existing = grouped.get(groupKey);
+          if (existing) {
+            existing.occurrences += 1;
+            existing.firstSeenAt = createdIso;
+          } else {
+            grouped.set(groupKey, {
+              id: `db-${row.id}`,
+              service: serviceId,
+              serviceLabel: catalog.label,
+              category: catalog.category,
+              reason,
+              severity: fallbackUsed ? "warning" : "critical",
+              upstreamStatus:
+                typeof ctx.upstreamStatus === "number"
+                  ? ctx.upstreamStatus
+                  : null,
+              diagnosticMessage: safeDiag,
+              userFacingMessage:
+                typeof ctx.userFacingMessage === "string"
+                  ? ctx.userFacingMessage
+                  : catalog.defaultUserMessage,
+              remediation:
+                typeof ctx.remediation === "string"
+                  ? ctx.remediation
+                  : catalog.remediationByReason[reason],
+              fallbackUsed,
+              endpoint:
+                typeof ctx.endpoint === "string" ? ctx.endpoint : null,
+              occurrences: 1,
+              suppressedSinceLastAlert: 0,
+              firstSeenAt: createdIso,
+              lastSeenAt: createdIso,
+            });
+          }
+        }
+
+        for (const inc of grouped.values()) {
+          recentIncidents.push(inc);
+          if (!liveServiceStatus.has(inc.service)) {
+            const hydratedState: ExternalServiceHealthState =
+              inc.reason === "OUT_OF_CREDIT"
+                ? "out_of_credit"
+                : inc.fallbackUsed
+                  ? "degraded"
+                  : "down";
+            liveServiceStatus.set(inc.service, {
+              state: hydratedState,
+              reason: inc.reason,
+              lastIncidentAt: inc.lastSeenAt,
+              lastMessage: inc.diagnosticMessage,
+              occurrences: inc.occurrences,
+            });
+          }
+        }
+        if (recentIncidents.length > MAX_RECENT_INCIDENTS) {
+          recentIncidents.length = MAX_RECENT_INCIDENTS;
+        }
+      }
+    } catch {
+      // Safe no-op if DB is unavailable during startup/outage
+    }
+  }
+
+  return getExternalServiceAlertsSnapshot();
+}
+
 export function clearExternalServiceAlerts(): void {
   recentIncidents.length = 0;
   liveServiceStatus.clear();
   alertThrottles.clear();
   hourlyWindow = { startedAt: 0, count: 0 };
+  // Keep cleared state in production so resolved alerts do not immediately re-hydrate;
+  // allow unit tests to exercise fresh cold-start hydration cleanly.
+  hydratedFromDb = process.env.VITEST ? false : true;
 }
