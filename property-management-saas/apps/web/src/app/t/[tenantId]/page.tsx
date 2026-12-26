@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { apiFetch, API_BASE_URL } from "@/lib/api";
+import { apiFetch, API_BASE_URL, uploadToSignedStorageUrl } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { sanitizeUrl } from "@/lib/sanitize-url";
 
@@ -187,13 +187,7 @@ export default function TenantPortalPage() {
             },
           );
 
-          const uploadRes = await fetch(signedUrl, {
-            method: "PUT",
-            headers: { "Content-Type": file.type },
-            body: file,
-          });
-
-          if (!uploadRes.ok) throw new Error("Failed to upload image");
+          await uploadToSignedStorageUrl(signedUrl, file, file.type);
           uploadedImageUrl = publicUrl;
         }
       }

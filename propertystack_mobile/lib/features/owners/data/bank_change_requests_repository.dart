@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/utils/error_message.dart';
 
 class BankChangeRequestModel {
   final String id;
@@ -85,10 +86,11 @@ class BankChangeRequestsRepository {
       return [];
     } on DioException catch (e) {
       debugPrint('[BankChangeRequestsRepo] fetchRequests error: $e');
-      String message = 'Failed to load bank change requests.';
-      if (e.response?.data is Map && e.response?.data['error'] != null) {
-        message = e.response!.data['error'].toString();
-      }
+      final message = extractApiErrorMessage(
+        e.response?.data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Failed to load bank change requests.',
+      );
       throw Exception(message);
     }
   }
@@ -100,10 +102,11 @@ class BankChangeRequestsRepository {
         data: {},
       );
     } on DioException catch (e) {
-      String message = 'Failed to approve bank change request.';
-      if (e.response?.data is Map && e.response?.data['error'] != null) {
-        message = e.response!.data['error'].toString();
-      }
+      final message = extractApiErrorMessage(
+        e.response?.data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Failed to approve bank change request.',
+      );
       throw Exception(message);
     }
   }
@@ -122,10 +125,11 @@ class BankChangeRequestsRepository {
         },
       );
     } on DioException catch (e) {
-      String message = 'Failed to reject bank change request.';
-      if (e.response?.data is Map && e.response?.data['error'] != null) {
-        message = e.response!.data['error'].toString();
-      }
+      final message = extractApiErrorMessage(
+        e.response?.data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Failed to reject bank change request.',
+      );
       throw Exception(message);
     }
   }
@@ -137,10 +141,11 @@ class BankChangeRequestsRepository {
         data: {},
       );
     } on DioException catch (e) {
-      String message = 'Failed to cancel bank change request.';
-      if (e.response?.data is Map && e.response?.data['error'] != null) {
-        message = e.response!.data['error'].toString();
-      }
+      final message = extractApiErrorMessage(
+        e.response?.data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Failed to cancel bank change request.',
+      );
       throw Exception(message);
     }
   }

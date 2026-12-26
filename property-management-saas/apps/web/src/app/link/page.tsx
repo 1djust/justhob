@@ -180,8 +180,7 @@ function SmartRedirectContent() {
                 objectFit: "contain",
               }}
               onError={(e) => {
-                (e.target as HTMLImageElement).src =
-                  "https://raw.githubusercontent.com/1djust/justhob/main/property-management-saas/apps/web/public/images/assets/logo.png";
+                (e.target as HTMLImageElement).style.display = "none";
               }}
             />
           </div>

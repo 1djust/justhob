@@ -172,6 +172,13 @@ const errorLoggerPlugin: FastifyPluginCallback = (
           ? paramsRecord.workspaceId
           : null;
 
+      const skipEmailAlert = Boolean(
+        request._capturedError &&
+          typeof request._capturedError === "object" &&
+          (request._capturedError as { skipGenericCrashAlert?: boolean })
+            .skipGenericCrashAlert === true,
+      );
+
       const errorId = await recordServerError({
         level: "error",
         source: "api",
@@ -193,6 +200,7 @@ const errorLoggerPlugin: FastifyPluginCallback = (
           "content-type": request.headers["content-type"],
           referer: request.headers.referer,
         },
+        skipEmailAlert,
       });
 
       if (errorId) {

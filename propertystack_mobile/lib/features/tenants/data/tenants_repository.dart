@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/utils/error_message.dart';
 import '../domain/tenant_model.dart';
 
 final tenantsRepositoryProvider = Provider<TenantsRepository>((ref) {
@@ -284,16 +285,21 @@ class TenantsRepository {
       final publicUrl = data['publicUrl'] as String;
 
       final uploadDio = Dio();
-      await uploadDio.put(
-        signedUrl,
-        data: Stream.fromIterable([bytes]),
-        options: Options(
-          headers: {
-            'Content-Type': contentType,
-            'Content-Length': bytes.length,
-          },
-        ),
-      );
+      try {
+        await uploadDio.put(
+          signedUrl,
+          data: Stream.fromIterable([bytes]),
+          options: Options(
+            headers: {
+              'Content-Type': contentType,
+              'Content-Length': bytes.length,
+            },
+          ),
+        );
+      } on DioException catch (uploadErr) {
+        await reportMobileStorageUploadFailure(_apiClient.dio, uploadErr);
+        throw Exception(getStorageUploadErrorMessage(uploadErr));
+      }
       return publicUrl;
     } on DioException catch (e) {
       debugPrint('[TenantsRepository] uploadImageToStorage error: $e');

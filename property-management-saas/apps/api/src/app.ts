@@ -7,6 +7,10 @@ import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { AppError } from "./lib/errors";
+import {
+  markExternalServiceHealthy,
+  reportExternalServiceIssue,
+} from "./lib/external-service-alerts";
 import { prisma } from "./lib/database";
 import errorLoggerPlugin from "./plugins/error-logger";
 import securityFirewallPlugin from "./plugins/security-firewall";
@@ -286,15 +290,22 @@ export function buildApp() {
     ) {
       errorMessage =
         "Password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, one number, and one special character.";
-    } else if (statusCode >= 500 && isProdRuntime) {
+    } else if (
+      statusCode >= 500 &&
+      isProdRuntime &&
+      !(err instanceof AppError && statusCode === 503)
+    ) {
       // In production, mask all unhandled 500 errors to prevent system information disclosure
+      // while allowing intentional customer-safe 503 AppError / ServiceUnavailableError notices through
       errorMessage =
         "An unexpected server error occurred. Please contact support if the issue persists.";
     }
 
     const rawCode = typeof err.code === "string" ? err.code : "";
+    const isIntentional503AppError =
+      err instanceof AppError && statusCode === 503;
     let errorCode: string;
-    if (statusCode >= 500 && isProdRuntime) {
+    if (statusCode >= 500 && isProdRuntime && !isIntentional503AppError) {
       // Never expose Prisma (P2xxx), Node (ECONNREFUSED/ERR_*), or driver error codes on 500s
       errorCode = "INTERNAL_SERVER_ERROR";
     } else if (rawCode === "FST_ERR_VALIDATION") {
@@ -417,10 +428,16 @@ export function buildApp() {
       });
       const latencyMs = Date.now() - startedAt;
       cachedDbHealth = { isHealthy: true, latencyMs, checkedAt: Date.now() };
+      markExternalServiceHealthy("supabase_postgres");
       return { isHealthy: true, latencyMs };
-    } catch {
+    } catch (dbErr: unknown) {
       const latencyMs = Date.now() - startedAt;
       cachedDbHealth = null;
+      void reportExternalServiceIssue({
+        service: "supabase_postgres",
+        rawError: dbErr,
+        endpoint: "/health/ready",
+      }).catch(() => {});
       return { isHealthy: false, latencyMs };
     }
   }

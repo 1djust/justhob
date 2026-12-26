@@ -6,11 +6,22 @@ import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { authenticate } from "../lib/middleware";
 import { costGuard } from "../lib/cost-guard";
+import {
+  classifyUpstreamFailure,
+  markExternalServiceHealthy,
+  reportExternalServiceIssue,
+} from "../lib/external-service-alerts";
 import { prisma } from "../lib/database";
 import { extractUploadsObjectPath } from "../lib/url-security";
 
 const SignedDownloadQuery = Type.Object({
   url: Type.String({ minLength: 1, maxLength: 2048 }),
+});
+
+const StorageFailureReportBody = Type.Object({
+  statusCode: Type.Optional(Type.Integer({ minimum: 0, maximum: 599 })),
+  operation: Type.Union([Type.Literal("upload"), Type.Literal("download")]),
+  reason: Type.Optional(Type.String({ maxLength: 500 })),
 });
 
 const SIGNED_DOWNLOAD_TTL_SECONDS = 300; // 5 minutes
@@ -120,12 +131,32 @@ export default async function uploadRoutes(fastify: FastifyInstance) {
         .from(targetBucket)
         .createSignedUploadUrl(filePath);
 
-      if (error) {
+      if (error || !data?.signedUrl) {
         request.log.error({ err: error }, "Supabase Presigned URL Error");
-        return reply
-          .status(500)
-          .send({ error: "Failed to generate upload URL" });
+        const errStatus =
+          typeof (error as { status?: unknown })?.status === "number"
+            ? ((error as { status: number }).status)
+            : typeof (error as { statusCode?: unknown })?.statusCode === "string"
+              ? Number((error as { statusCode: string }).statusCode) || null
+              : null;
+        void reportExternalServiceIssue({
+          service: "supabase_storage",
+          upstreamStatus: errStatus,
+          reason: classifyUpstreamFailure(errStatus, error?.message || "Presigned upload URL failed"),
+          rawError: error,
+          endpoint: "POST /api/uploads/presigned-url",
+        }).catch(() => {});
+
+        return reply.status(503).send({
+          success: false,
+          error: {
+            message:
+              "File upload storage is temporarily unavailable. Please try again shortly.",
+            code: "STORAGE_UNAVAILABLE",
+          },
+        });
       }
+      markExternalServiceHealthy("supabase_storage");
 
       const publicUrl = `${process.env.SUPABASE_URL}/storage/v1/object/public/${targetBucket}/${filePath}`;
 
@@ -175,15 +206,35 @@ export default async function uploadRoutes(fastify: FastifyInstance) {
         .from(targetBucket)
         .createSignedUploadUrl(filePath);
 
-      if (error) {
+      if (error || !data?.signedUrl) {
         request.log.error(
           { err: error },
           "Supabase Public Presigned URL Error",
         );
-        return reply
-          .status(500)
-          .send({ error: "Failed to generate upload URL" });
+        const errStatus =
+          typeof (error as { status?: unknown })?.status === "number"
+            ? ((error as { status: number }).status)
+            : typeof (error as { statusCode?: unknown })?.statusCode === "string"
+              ? Number((error as { statusCode: string }).statusCode) || null
+              : null;
+        void reportExternalServiceIssue({
+          service: "supabase_storage",
+          upstreamStatus: errStatus,
+          reason: classifyUpstreamFailure(errStatus, error?.message || "Public presigned upload URL failed"),
+          rawError: error,
+          endpoint: "POST /api/uploads/public/presigned-url",
+        }).catch(() => {});
+
+        return reply.status(503).send({
+          success: false,
+          error: {
+            message:
+              "File upload storage is temporarily unavailable. Please try again shortly.",
+            code: "STORAGE_UNAVAILABLE",
+          },
+        });
       }
+      markExternalServiceHealthy("supabase_storage");
 
       const publicUrl = `${process.env.SUPABASE_URL}/storage/v1/object/public/${targetBucket}/${filePath}`;
 
@@ -244,20 +295,92 @@ export default async function uploadRoutes(fastify: FastifyInstance) {
         .createSignedUrl(objectPath, SIGNED_DOWNLOAD_TTL_SECONDS);
 
       if (error || !data?.signedUrl) {
+        const rawMsg = error?.message || "";
+        const errStatus =
+          typeof (error as { status?: unknown })?.status === "number"
+            ? ((error as { status: number }).status)
+            : typeof (error as { statusCode?: unknown })?.statusCode === "string"
+              ? Number((error as { statusCode: string }).statusCode) || null
+              : null;
+        const isNotFound =
+          errStatus === 404 ||
+          /object not found|not found|does not exist/i.test(rawMsg);
+
         request.log.error(
           { err: error, objectPath },
           "Failed to create signed download URL",
         );
-        return reply
-          .status(404)
-          .send({ error: "Document could not be retrieved" });
+
+        if (isNotFound) {
+          return reply
+            .status(404)
+            .send({ error: "Document could not be retrieved" });
+        }
+
+        void reportExternalServiceIssue({
+          service: "supabase_storage",
+          upstreamStatus: errStatus,
+          reason: classifyUpstreamFailure(errStatus, rawMsg || "Signed download URL failed"),
+          rawError: error,
+          endpoint: "GET /api/uploads/signed-url",
+        }).catch(() => {});
+
+        return reply.status(503).send({
+          success: false,
+          error: {
+            message:
+              "Document storage is temporarily unavailable right now. Please try again shortly.",
+            code: "STORAGE_UNAVAILABLE",
+          },
+        });
       }
 
+      markExternalServiceHealthy("supabase_storage");
       return reply.send({
         signedUrl: data.signedUrl,
         expiresIn: SIGNED_DOWNLOAD_TTL_SECONDS,
         path: objectPath,
       });
+    },
+  );
+
+  // Authenticated telemetry endpoint so browser/mobile direct PUT failures to Supabase Storage
+  // (e.g. HTTP 402/413/507 storage quota full or 5xx outage) immediately alert the administrator.
+  server.post<{ Body: Static<typeof StorageFailureReportBody> }>(
+    "/report-failure",
+    {
+      preHandler: [authenticate, costGuard("upload.presign")],
+      schema: { body: StorageFailureReportBody },
+    },
+    async (request, reply) => {
+      const { statusCode, operation, reason } = request.body;
+      const numericStatus = statusCode && statusCode > 0 ? statusCode : null;
+
+      // Ignore client-side 400 validation mistakes unless quota/storage related
+      const diag = `Direct client Supabase Storage ${operation} failed${numericStatus ? ` (HTTP ${numericStatus})` : ""}${reason ? `: ${reason}` : ""}`;
+      if (
+        numericStatus === 402 ||
+        numericStatus === 413 ||
+        numericStatus === 429 ||
+        numericStatus === 507 ||
+        (numericStatus !== null && numericStatus >= 500) ||
+        numericStatus === null ||
+        /quota|limit|exceeded|storage/i.test(reason || "")
+      ) {
+        const failureReason =
+          numericStatus === 413 || numericStatus === 507
+            ? "OUT_OF_CREDIT"
+            : classifyUpstreamFailure(numericStatus, diag);
+        await reportExternalServiceIssue({
+          service: "supabase_storage",
+          upstreamStatus: numericStatus,
+          reason: failureReason,
+          diagnosticMessage: diag,
+          endpoint: `DIRECT_STORAGE_${operation.toUpperCase()}`,
+        });
+      }
+
+      return reply.send({ success: true });
     },
   );
 }

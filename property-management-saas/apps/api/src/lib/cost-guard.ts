@@ -338,25 +338,65 @@ function getActiveSpendStore(): SpendStore {
   return testingSpendStore ?? defaultPostgresStore;
 }
 
-function recordCapReachedAuditOnce(channel: SpendChannel, day: string): void {
-  const dedupeKey = `${day}:${channel}`;
+const CHANNEL_ALERT_SERVICE_MAP: Record<
+  SpendChannel,
+  "email_all" | "openai" | "paystack"
+> = {
+  email: "email_all",
+  email_alert: "email_all",
+  auth_email: "email_all",
+  openai: "openai",
+  paystack: "paystack",
+};
+
+function recordCapReachedAuditOnce(
+  channel: SpendChannel,
+  day: string,
+  cause: "cap_reached" | "kill_switch" | "store_error" = "cap_reached",
+  rawStoreErr?: unknown,
+): void {
+  const dedupeKey = `${day}:${channel}:${cause}`;
   if (loggedCapEvents.has(dedupeKey)) {
     return;
   }
   loggedCapEvents.add(dedupeKey);
 
-  // Skip DB security log write when an in-memory test store is active so unit tests remain offline.
+  // Skip DB security log write & alert dispatch when an in-memory test store is active so unit tests remain offline.
   if (testingSpendStore !== null) {
     return;
   }
 
+  import("./external-service-alerts")
+    .then(({ reportExternalServiceIssue }) => {
+      if (cause === "store_error") {
+        return reportExternalServiceIssue({
+          service: "supabase_postgres",
+          reason: "SERVICE_DOWN",
+          rawError: rawStoreErr,
+          diagnosticMessage: `DailySpendLedger database error while reserving "${channel}" budget (failed closed).`,
+        });
+      }
+      return reportExternalServiceIssue({
+        service: CHANNEL_ALERT_SERVICE_MAP[channel],
+        reason: "OUT_OF_CREDIT",
+        diagnosticMessage:
+          cause === "kill_switch"
+            ? `SPEND_KILL_SWITCH=true blocked outbound "${channel}" spend on ${day}.`
+            : `DailySpendLedger daily spend cap reached for channel "${channel}" on ${day}.`,
+        fallbackUsed: channel === "openai" || channel === "paystack",
+      });
+    })
+    .catch((err: unknown) => {
+      console.error("[CostGuard] Failed to dispatch external service cap alert:", err);
+    });
+
   // Dynamic import avoids circular dependency with SecurityService -> mailer -> cost-guard.
-  // Never triggers an email alert, preventing cap recursion.
   import("../services/security")
     .then(({ SecurityService }) =>
       SecurityService.logEvent("system", "DAILY_SPEND_CAP_REACHED", {
         channel,
         day,
+        cause,
       }),
     )
     .catch((err: unknown) => {
@@ -371,10 +411,10 @@ export async function reserveSpend(
   const day = getCurrentSpendDay();
 
   if (isKillSwitchEnabled()) {
-    recordCapReachedAuditOnce(channel, day);
+    recordCapReachedAuditOnce(channel, day, "kill_switch");
     throw new SpendCapExceededError(
       channel,
-      "Outbound spending is temporarily paused by kill switch.",
+      "This service is temporarily paused for scheduled cost protection. Please try again later.",
     );
   }
 
@@ -398,12 +438,12 @@ export async function reserveSpend(
       `[CostGuard] Store error while reserving spend for channel "${channel}" (failing closed):`,
       err,
     );
-    recordCapReachedAuditOnce(channel, day);
+    recordCapReachedAuditOnce(channel, day, "store_error", err);
     throw new SpendCapExceededError(channel);
   }
 
   if (!allowed) {
-    recordCapReachedAuditOnce(channel, day);
+    recordCapReachedAuditOnce(channel, day, "cap_reached");
     throw new SpendCapExceededError(channel);
   }
 }

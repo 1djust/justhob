@@ -29,7 +29,7 @@ class AuthRepository {
     } else if (e.type == DioExceptionType.connectionError ||
         e.response == null ||
         (e.error != null && e.error.toString().contains('SocketException'))) {
-      return 'Cannot reach the server. Please check your internet connection or verify the API server is running.';
+      return 'Unable to reach PropertyStack right now. Please check your internet connection or try again shortly.';
     } else if (e.response != null) {
       dynamic data = e.response?.data;
       if (data is String) {

@@ -286,6 +286,7 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
         });
 
         // Log SYSTEM message for hybrid timeline if status changed
+        let emailWarning: string | undefined;
         if (status && oldRequest && oldRequest.status !== status) {
           const systemMessage = await prisma.maintenanceMessage.create({
             data: {
@@ -311,11 +312,20 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
           );
           const isPro = effectivePlan !== "FREE";
           if (oldRequest.tenant.email && isPro) {
-            await sendEmail(
-              oldRequest.tenant.email,
-              "Maintenance Request Update - PropertyStack",
-              `Hi ${oldRequest.tenant.name},\n\nThe status of your maintenance request "${maintenanceRequest.description.substring(0, 50)}..." has been updated to: ${status.replace("_", " ")}.`,
-            );
+            try {
+              await sendEmail(
+                oldRequest.tenant.email,
+                "Maintenance Request Update - PropertyStack",
+                `Hi ${oldRequest.tenant.name},\n\nThe status of your maintenance request "${maintenanceRequest.description.substring(0, 50)}..." has been updated to: ${status.replace("_", " ")}.`,
+              );
+            } catch (mailErr: unknown) {
+              request.log.warn(
+                { err: mailErr },
+                "[Maintenance] Status saved, but tenant email notification failed",
+              );
+              emailWarning =
+                "Ticket status updated, but email notification to the tenant is temporarily delayed.";
+            }
           }
         }
 
@@ -336,7 +346,10 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
 
         clearWorkspaceCache(workspaceId);
 
-        return reply.send({ request: maintenanceRequest });
+        return reply.send({
+          request: maintenanceRequest,
+          ...(emailWarning ? { warning: emailWarning } : {}),
+        });
       } catch (e) {
         return reply
           .status(404)

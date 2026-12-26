@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { dispatchVercelOpsAlert } from "@/lib/ops-alert";
 
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024; // 15 MB
 
@@ -146,8 +147,36 @@ export async function GET(req: Request) {
       signal: AbortSignal.timeout(15_000),
     });
     if (!upstream.ok) {
+      if (
+        upstream.status === 402 ||
+        upstream.status === 429 ||
+        upstream.status === 507 ||
+        upstream.status >= 500
+      ) {
+        const isQuota =
+          upstream.status === 402 ||
+          upstream.status === 429 ||
+          upstream.status === 507;
+        void dispatchVercelOpsAlert({
+          serviceLabel: "Supabase Object Storage",
+          condition: isQuota ? "OUT_OF_CREDIT" : "SERVICE_DOWN",
+          summary: `Supabase Storage document fetch failed with HTTP ${upstream.status}.`,
+          diagnostic: `GET ${parsed.pathname} -> HTTP ${upstream.status}`,
+          remediation: isQuota
+            ? "Check Supabase Storage & Egress quota in your Supabase project billing settings."
+            : "Check status.supabase.com for Storage API outages.",
+          dedupeKey: `docproxy:storage:${upstream.status}`,
+        });
+        return NextResponse.json(
+          {
+            error:
+              "Document storage is temporarily unavailable right now. Please try again shortly.",
+          },
+          { status: 503 },
+        );
+      }
       return NextResponse.json(
-        { error: "Failed to fetch document" },
+        { error: "The requested document could not be retrieved." },
         { status: upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502 },
       );
     }
@@ -189,10 +218,21 @@ export async function GET(req: Request) {
         "Cache-Control": "private, max-age=300",
       },
     });
-  } catch {
+  } catch (err: unknown) {
+    void dispatchVercelOpsAlert({
+      serviceLabel: "Supabase Object Storage",
+      condition: "SERVICE_DOWN",
+      summary: "Document proxy timed out or failed connecting to Supabase Storage.",
+      diagnostic: err instanceof Error ? err.message : "Upstream storage fetch failed",
+      remediation: "Check Supabase Storage reachability and project status.",
+      dedupeKey: "docproxy:storage:unreachable",
+    });
     return NextResponse.json(
-      { error: "Failed to load document" },
-      { status: 502 },
+      {
+        error:
+          "Document storage is temporarily unavailable right now. Please try again shortly.",
+      },
+      { status: 503 },
     );
   }
 }

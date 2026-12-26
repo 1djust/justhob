@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/utils/error_message.dart';
 import '../domain/owner_model.dart';
 
 class OwnersRepository {
@@ -24,10 +25,11 @@ class OwnersRepository {
       return [];
     } on DioException catch (e) {
       debugPrint('[OwnersRepository] fetchOwners error: $e');
-      String message = 'Failed to load owners.';
-      if (e.response?.data is Map && e.response?.data['error'] != null) {
-        message = e.response!.data['error'].toString();
-      }
+      final message = extractApiErrorMessage(
+        e.response?.data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Failed to load owners.',
+      );
       throw Exception(message);
     } catch (e) {
       debugPrint('[OwnersRepository] fetchOwners unexpected error: $e');
@@ -75,11 +77,11 @@ class OwnersRepository {
       throw Exception('Unexpected response code: ${response.statusCode}');
     } on DioException catch (e) {
       debugPrint('[OwnersRepository] addOwner error: $e');
-      String message = 'Failed to add owner.';
-      if (e.response?.data is Map) {
-        final err = e.response!.data['error'];
-        if (err != null) message = err.toString();
-      }
+      final message = extractApiErrorMessage(
+        e.response?.data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Failed to add owner.',
+      );
       throw Exception(message);
     } catch (e) {
       throw Exception('Failed to add owner: ${e.toString()}');
@@ -124,10 +126,11 @@ class OwnersRepository {
       return {'success': true, 'requiresApproval': false};
     } on DioException catch (e) {
       debugPrint('[OwnersRepository] updateOwner error: $e');
-      String message = 'Failed to update owner settings.';
-      if (e.response?.data is Map && e.response?.data['error'] != null) {
-        message = e.response!.data['error'].toString();
-      }
+      final message = extractApiErrorMessage(
+        e.response?.data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Failed to update owner settings.',
+      );
       throw Exception(message);
     } catch (e) {
       throw Exception('Failed to update owner: ${e.toString()}');
@@ -146,10 +149,11 @@ class OwnersRepository {
       }
     } on DioException catch (e) {
       debugPrint('[OwnersRepository] deleteOwner error: $e');
-      String message = 'Failed to remove owner.';
-      if (e.response?.data is Map && e.response?.data['error'] != null) {
-        message = e.response!.data['error'].toString();
-      }
+      final message = extractApiErrorMessage(
+        e.response?.data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Failed to remove owner.',
+      );
       throw Exception(message);
     } catch (e) {
       throw Exception('Failed to delete owner: ${e.toString()}');
@@ -173,10 +177,11 @@ class OwnersRepository {
       throw Exception('Unexpected response code: ${response.statusCode}');
     } on DioException catch (e) {
       debugPrint('[OwnersRepository] resendInvite error: $e');
-      String message = 'Failed to resend invitation.';
-      if (e.response?.data is Map && e.response?.data['error'] != null) {
-        message = e.response!.data['error'].toString();
-      }
+      final message = extractApiErrorMessage(
+        e.response?.data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Failed to resend invitation.',
+      );
       throw Exception(message);
     } catch (e) {
       throw Exception('Failed to resend invitation: ${e.toString()}');

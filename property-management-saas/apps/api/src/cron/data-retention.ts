@@ -192,7 +192,7 @@ export function setupDataRetention(fastify: FastifyInstance): void {
                         <td style="vertical-align: middle; padding-right: 12px;">
                           <!-- Official PropertyStack Logo Image -->
                           <img
-                            src="https://raw.githubusercontent.com/1djust/justhob/main/property-management-saas/apps/web/public/images/assets/logo.png"
+                            src="https://propertystack.vercel.app/images/assets/logo.png"
                             alt="PropertyStack Logo"
                             width="36"
                             height="36"

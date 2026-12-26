@@ -184,9 +184,10 @@ export function DashboardStats({
       className="flex flex-col w-full space-y-6"
       aria-label="Dashboard Stats Form"
     >
-      {/* Hero Banner (Contains Cards) */}
-      <div className="relative rounded-3xl overflow-hidden shadow-sm">
-        {/* Realistic houses background image */}
+      {/* Hero Banner (Contains Cards) — Slate architectural fallback guarantees contrast if Unsplash CDN is unreachable */}
+      <div className="relative rounded-3xl overflow-hidden shadow-sm bg-slate-900">
+        {/* Realistic houses background image with local hero fallback */}
+        <div className="absolute inset-0 bg-[url('/images/assets/hero-bg.png')] bg-cover bg-center opacity-50" />
         <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?ixlib=rb-4.0.3&auto=format&fit=crop&w=2075&q=80')] bg-cover bg-center" />
 
         {/* Subtle overlay to ensure white text readability without making it too dark */}

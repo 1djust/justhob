@@ -1,6 +1,13 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import { renderEmailLayout, escapeHtml } from "./email-template";
 import { reserveSpend } from "./cost-guard";
+import { ServiceUnavailableError } from "./errors";
+import {
+  classifyUpstreamFailure,
+  markExternalServiceHealthy,
+  reportExternalServiceIssue,
+  type ExternalServiceId,
+} from "./external-service-alerts";
 
 const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
 const SMTP_PORT = parseInt(process.env.SMTP_PORT || "465", 10);
@@ -286,6 +293,35 @@ export const sendEmail = async (
   const hasSmtp = Boolean(SMTP_HOST && SMTP_USER && SMTP_PASS);
   const antiSpamHeaders = getAntiSpamHeaders(fromAddress);
 
+  const isInternalAlertMail =
+    options?.category === "security_alert" &&
+    options?.skipSpendReservation === true;
+
+  const notifyProviderFailure = (
+    service: ExternalServiceId,
+    err: unknown,
+    fallbackUsed: boolean,
+  ): void => {
+    if (isInternalAlertMail) {
+      return;
+    }
+    const statusMatch =
+      err instanceof Error
+        ? err.message.match(/\bstatus\s+(\d{3})\b/i)
+        : null;
+    const statusCode = statusMatch ? Number(statusMatch[1]) : null;
+    void reportExternalServiceIssue({
+      service,
+      upstreamStatus: statusCode,
+      reason: classifyUpstreamFailure(
+        statusCode,
+        err instanceof Error ? err.message : String(err),
+      ),
+      rawError: err,
+      fallbackUsed,
+    }).catch(() => {});
+  };
+
   // Helper for sending via Nodemailer SMTP (authenticated directly via Google/SMTP with native SPF & DKIM)
   const sendViaSmtp = async () => {
     const info = await transporter.sendMail({
@@ -309,6 +345,8 @@ export const sendEmail = async (
     if (info.messageId === "mock-id") {
       throw new Error("SMTP transporter is in mock mode; live delivery failed");
     }
+    markExternalServiceHealthy("email_smtp");
+    markExternalServiceHealthy("email_all");
     console.log(
       `[Mailer:SMTP] Delivered to ${to} | ID: ${info.messageId} | Accepted: ${JSON.stringify(info.accepted)}`,
     );
@@ -365,14 +403,18 @@ export const sendEmail = async (
           error?: string;
         };
         if (res.ok && data.success && data.messageId) {
+          markExternalServiceHealthy("email_vercel_relay");
+          markExternalServiceHealthy("email_all");
           console.log(
             `[Mailer:VercelRelay] Delivered to ${to} | ID: ${data.messageId} | via ${relayUrl}`,
           );
           return { messageId: data.messageId, provider: "relay-smtp" };
         }
-        lastError = new Error(data.error || `Relay returned status ${res.status}`);
-      } catch (err: any) {
-        lastError = err;
+        lastError = new Error(
+          `Relay status ${res.status}: ${data.error || "Relay delivery failed"}`,
+        );
+      } catch (err: unknown) {
+        lastError = err instanceof Error ? err : new Error(String(err));
       }
     }
 
@@ -409,17 +451,22 @@ export const sendEmail = async (
             }
           : {}),
       }),
+      signal: AbortSignal.timeout(15000),
     });
 
     const data = (await response.json()) as { id?: string; message?: string; name?: string };
 
     if (response.ok && data.id) {
+      markExternalServiceHealthy("email_resend");
+      markExternalServiceHealthy("email_all");
       console.log(
         `[Mailer:Resend] Delivered to ${to} | ID: ${data.id} | From: ${resendFrom}`,
       );
       return { messageId: data.id, provider: "resend" };
     }
-    throw new Error(data.message || `Resend failed: ${JSON.stringify(data)}`);
+    throw new Error(
+      `Resend status ${response.status} (${data.name || "error"}): ${data.message || JSON.stringify(data)}`,
+    );
   };
 
   // Helper for sending via Brevo API (ONLY for custom verified domains, NEVER for @gmail.com)
@@ -459,18 +506,25 @@ export const sendEmail = async (
             }
           : {}),
       }),
+      signal: AbortSignal.timeout(15000),
     });
 
     const data = (await response.json()) as { messageId?: string; message?: string; code?: string };
 
     if (response.ok && data.messageId) {
+      markExternalServiceHealthy("email_brevo");
+      markExternalServiceHealthy("email_all");
       console.log(
         `[Mailer:Brevo] Delivered to ${to} | ID: ${data.messageId} | From: ${fromAddress}`,
       );
       return { messageId: data.messageId, provider: "brevo" };
     }
-    throw new Error(data.message || `Brevo failed: ${JSON.stringify(data)}`);
+    throw new Error(
+      `Brevo status ${response.status} (${data.code || "error"}): ${data.message || JSON.stringify(data)}`,
+    );
   };
+
+  const failureReasons: string[] = [];
 
   // 1. FOR GMAIL SENDERS (@gmail.com):
   // Google DMARC strictly rejects/quarantines emails claiming to be from @gmail.com if sent from Brevo
@@ -481,18 +535,34 @@ export const sendEmail = async (
     if (attachments?.length && hasSmtp) {
       try {
         return await sendViaSmtp();
-      } catch (smtpErr) {
+      } catch (smtpErr: unknown) {
         console.warn("[Mailer:SMTP] Direct attachment send failed, falling back to VercelRelay:", smtpErr);
+        failureReasons.push(`SMTP: ${smtpErr instanceof Error ? smtpErr.message : String(smtpErr)}`);
+        notifyProviderFailure("email_smtp", smtpErr, true);
       }
     }
 
     // Primary: Vercel HTTPS Relay (Google SMTP authenticated on AWS/Vercel with port 465 open)
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        return await sendViaVercelRelay();
-      } catch (relayErr) {
-        console.warn(`[Mailer:VercelRelay] Attempt ${attempt} failed:`, relayErr);
-        if (attempt < 2) await new Promise((r) => setTimeout(r, 1000));
+    if ((process.env.MAIL_RELAY_SECRET || "").trim().length > 0) {
+      let relayFinalErr: unknown = null;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          return await sendViaVercelRelay();
+        } catch (relayErr: unknown) {
+          relayFinalErr = relayErr;
+          console.warn(`[Mailer:VercelRelay] Attempt ${attempt} failed:`, relayErr);
+          if (attempt < 2) await new Promise((r) => setTimeout(r, 1000));
+        }
+      }
+      if (relayFinalErr) {
+        failureReasons.push(
+          `VercelRelay: ${relayFinalErr instanceof Error ? relayFinalErr.message : String(relayFinalErr)}`,
+        );
+        notifyProviderFailure(
+          "email_vercel_relay",
+          relayFinalErr,
+          Boolean(hasSmtp || resendApiKey),
+        );
       }
     }
 
@@ -500,8 +570,10 @@ export const sendEmail = async (
     if (hasSmtp) {
       try {
         return await sendViaSmtp();
-      } catch (smtpErr) {
+      } catch (smtpErr: unknown) {
         console.error("[Mailer:SMTPError] Direct SMTP failed:", smtpErr);
+        failureReasons.push(`SMTP: ${smtpErr instanceof Error ? smtpErr.message : String(smtpErr)}`);
+        notifyProviderFailure("email_smtp", smtpErr, Boolean(resendApiKey));
       }
     }
 
@@ -509,13 +581,27 @@ export const sendEmail = async (
     if (resendApiKey) {
       try {
         return await sendViaResend();
-      } catch (resendErr) {
+      } catch (resendErr: unknown) {
         console.error("[Mailer:ResendError] Resend fallback failed:", resendErr);
+        failureReasons.push(`Resend: ${resendErr instanceof Error ? resendErr.message : String(resendErr)}`);
+        notifyProviderFailure("email_resend", resendErr, false);
       }
     }
 
-    throw new Error(
-      "All delivery channels for @gmail.com sender failed. Ensure Vercel mail relay is online.",
+    const combinedFailure =
+      failureReasons.join(" | ") ||
+      "All delivery channels for @gmail.com sender failed.";
+    if (!isInternalAlertMail) {
+      void reportExternalServiceIssue({
+        service: "email_all",
+        reason: classifyUpstreamFailure(null, combinedFailure),
+        diagnosticMessage: combinedFailure,
+        fallbackUsed: false,
+      }).catch(() => {});
+    }
+    throw new ServiceUnavailableError(
+      "Email delivery is temporarily unavailable right now. Please try again in a few minutes.",
+      "EMAIL_DELIVERY_FAILED",
     );
   }
 
@@ -526,39 +612,70 @@ export const sendEmail = async (
     Boolean(process.env.RENDER) ||
     process.env.NODE_ENV === "production";
 
-  if (isRender) {
+  if (isRender && (process.env.MAIL_RELAY_SECRET || "").trim().length > 0) {
     try {
       return await sendViaVercelRelay();
-    } catch (relayErr) {
+    } catch (relayErr: unknown) {
       console.warn("[Mailer:VercelRelay] Failed on Render, trying fallbacks:", relayErr);
+      failureReasons.push(`VercelRelay: ${relayErr instanceof Error ? relayErr.message : String(relayErr)}`);
+      notifyProviderFailure(
+        "email_vercel_relay",
+        relayErr,
+        Boolean(hasSmtp || brevoApiKey || resendApiKey),
+      );
     }
   }
 
   if (hasSmtp) {
     try {
       return await sendViaSmtp();
-    } catch (smtpErr) {
+    } catch (smtpErr: unknown) {
       console.warn("[Mailer:SMTPError] Direct SMTP failed, trying API drivers:", smtpErr);
+      failureReasons.push(`SMTP: ${smtpErr instanceof Error ? smtpErr.message : String(smtpErr)}`);
+      notifyProviderFailure("email_smtp", smtpErr, Boolean(brevoApiKey || resendApiKey));
     }
   }
 
   if (brevoApiKey) {
     try {
       return await sendViaBrevo();
-    } catch (brevoErr) {
+    } catch (brevoErr: unknown) {
       console.warn("[Mailer:BrevoError] Brevo failed, trying Resend:", brevoErr);
+      failureReasons.push(`Brevo: ${brevoErr instanceof Error ? brevoErr.message : String(brevoErr)}`);
+      notifyProviderFailure("email_brevo", brevoErr, Boolean(resendApiKey));
     }
   }
 
   if (resendApiKey) {
     try {
       return await sendViaResend();
-    } catch (resendErr) {
+    } catch (resendErr: unknown) {
       console.warn("[Mailer:ResendError] Resend failed, trying final SMTP attempt:", resendErr);
+      failureReasons.push(`Resend: ${resendErr instanceof Error ? resendErr.message : String(resendErr)}`);
+      notifyProviderFailure("email_resend", resendErr, false);
     }
   }
 
-  return await sendViaSmtp();
+  try {
+    return await sendViaSmtp();
+  } catch (finalSmtpErr: unknown) {
+    failureReasons.push(
+      `FinalSMTP: ${finalSmtpErr instanceof Error ? finalSmtpErr.message : String(finalSmtpErr)}`,
+    );
+    const combinedFailure = failureReasons.join(" | ");
+    if (!isInternalAlertMail) {
+      void reportExternalServiceIssue({
+        service: "email_all",
+        reason: classifyUpstreamFailure(null, combinedFailure),
+        diagnosticMessage: combinedFailure,
+        fallbackUsed: false,
+      }).catch(() => {});
+    }
+    throw new ServiceUnavailableError(
+      "Email delivery is temporarily unavailable right now. Please try again in a few minutes.",
+      "EMAIL_DELIVERY_FAILED",
+    );
+  }
 };
 
 

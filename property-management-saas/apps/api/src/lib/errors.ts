@@ -65,3 +65,15 @@ export class ConflictError extends AppError {
     super(message, 409, "CONFLICT", details);
   }
 }
+
+export class ServiceUnavailableError extends AppError {
+  public readonly skipGenericCrashAlert: boolean = true;
+
+  constructor(
+    message: string = "This service is temporarily unavailable. Please try again shortly.",
+    code: string = "SERVICE_UNAVAILABLE",
+    details?: Record<string, unknown> | unknown,
+  ) {
+    super(message, 503, code, details);
+  }
+}

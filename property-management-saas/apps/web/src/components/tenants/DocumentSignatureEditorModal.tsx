@@ -3,7 +3,7 @@
 import * as React from "react";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { toast } from "sonner";
-import { apiFetch, API_BASE_URL } from "@/lib/api";
+import { apiFetch, API_BASE_URL, uploadToSignedStorageUrl } from "@/lib/api";
 import { resolveSignedAssetProxyUrl } from "@/lib/signed-asset";
 
 interface DocumentSignatureEditorModalProps {
@@ -600,12 +600,7 @@ export function DocumentSignatureEditorModal({
       method: "POST",
       body: JSON.stringify({ fileName, contentType, bucket: "uploads" }),
     });
-    const putRes = await fetch(presign.signedUrl, {
-      method: "PUT",
-      headers: { "Content-Type": contentType },
-      body: blob,
-    });
-    if (!putRes.ok) throw new Error("Failed to upload signed document.");
+    await uploadToSignedStorageUrl(presign.signedUrl, blob, contentType);
     return presign.publicUrl as string;
   };
 

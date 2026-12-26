@@ -139,7 +139,7 @@ export async function apiFetch(url: string, options: ApiOptions = {}) {
     });
   } catch (networkErr: unknown) {
     const unreachableMessage =
-      "Unable to reach the PropertyStack API server. Please ensure the backend server is running and check your network connection.";
+      "PropertyStack servers are temporarily unreachable. Please check your internet connection or try again in a moment.";
     if (!options.silent && options.method && options.method !== "GET") {
       toast.error(unreachableMessage);
     }
@@ -152,8 +152,16 @@ export async function apiFetch(url: string, options: ApiOptions = {}) {
   }
 
   if (!response.ok) {
-    let errorMessage = "API request failed";
-    let errorCode = undefined;
+    const isUpstreamGatewayOutage =
+      response.status === 502 ||
+      response.status === 503 ||
+      response.status === 504;
+    let errorMessage = isUpstreamGatewayOutage
+      ? "PropertyStack service is temporarily unavailable. Our team has been notified—please try again shortly."
+      : "Request could not be completed. Please try again.";
+    let errorCode: string | undefined = isUpstreamGatewayOutage
+      ? "SERVICE_UNAVAILABLE"
+      : undefined;
     let errorDetails = undefined;
 
     try {
@@ -201,4 +209,70 @@ export async function apiFetch(url: string, options: ApiOptions = {}) {
     return await response.json();
   }
   return await response.text();
+}
+
+/**
+ * Performs a direct browser PUT upload to a Supabase Storage signed URL,
+ * automatically reporting quota/outage failures (402, 413, 507, 5xx, or network failure)
+ * to the API so the founder receives an immediate external-service alert.
+ */
+export async function uploadToSignedStorageUrl(
+  signedUrl: string,
+  body: Blob | File,
+  contentType: string,
+): Promise<void> {
+  let uploadRes: Response;
+  try {
+    uploadRes = await fetch(signedUrl, {
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body,
+    });
+  } catch (networkErr: unknown) {
+    void apiFetch(`${API_BASE_URL}/api/uploads/report-failure`, {
+      method: "POST",
+      silent: true,
+      body: JSON.stringify({
+        statusCode: 0,
+        operation: "upload",
+        reason:
+          networkErr instanceof Error
+            ? networkErr.message.slice(0, 300)
+            : "Storage network error",
+      }),
+    }).catch(() => {});
+    throw new Error(
+      "File storage is temporarily unreachable. Please check your connection and try again shortly.",
+    );
+  }
+
+  if (!uploadRes.ok) {
+    void apiFetch(`${API_BASE_URL}/api/uploads/report-failure`, {
+      method: "POST",
+      silent: true,
+      body: JSON.stringify({
+        statusCode: uploadRes.status,
+        operation: "upload",
+        reason: `Supabase Storage PUT returned HTTP ${uploadRes.status}`,
+      }),
+    }).catch(() => {});
+
+    if (uploadRes.status === 413) {
+      throw new Error(
+        "This file exceeds the maximum allowed upload size. Please choose a smaller file.",
+      );
+    }
+    if (
+      uploadRes.status === 402 ||
+      uploadRes.status === 507 ||
+      uploadRes.status >= 500
+    ) {
+      throw new Error(
+        "File storage is temporarily unavailable right now. Our team has been notified—please try again shortly.",
+      );
+    }
+    throw new Error(
+      "We could not upload your file right now. Please try again shortly.",
+    );
+  }
 }

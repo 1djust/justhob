@@ -1,6 +1,11 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 import { prisma } from "./database";
 import { supabaseAdmin } from "./supabase";
+import {
+  inspectSupabaseAuthFailure,
+  markExternalServiceHealthy,
+  reportExternalServiceIssue,
+} from "./external-service-alerts";
 import { createHash } from "crypto";
 import { SESSION_COOKIE_NAME } from "./session";
 import {
@@ -134,13 +139,42 @@ export const authenticate = async (
     return;
   }
 
-  // Verify the token via Supabase Auth — fail closed if verification fails for any reason
-  const { data, error } = await supabaseAdmin.auth.getUser(token);
-  if (error || !data?.user) {
+  // Verify the token via Supabase Auth — distinguish upstream outages from invalid user tokens
+  let authUser: { id: string } | null = null;
+  let authError: unknown = null;
+  try {
+    const { data, error } = await supabaseAdmin.auth.getUser(token);
+    authUser = data?.user ?? null;
+    authError = error;
+  } catch (thrownErr: unknown) {
+    authError = thrownErr;
+  }
+
+  if (authError || !authUser) {
+    const upstreamCheck = inspectSupabaseAuthFailure(authError);
+    if (upstreamCheck.isUpstreamIssue) {
+      void reportExternalServiceIssue({
+        service: "supabase_auth",
+        reason: upstreamCheck.reason,
+        upstreamStatus: upstreamCheck.statusCode,
+        rawError: authError,
+        endpoint: rawPathname || "/api",
+      }).catch(() => {});
+
+      return reply.status(503).send({
+        success: false,
+        error: {
+          message:
+            "Authentication verification is temporarily unavailable. Please try again in a moment.",
+          code: "AUTH_SERVICE_UNAVAILABLE",
+        },
+      });
+    }
     return reply.status(401).send({ error: "Invalid or expired token" });
   }
 
-  const userId = data.user.id;
+  markExternalServiceHealthy("supabase_auth");
+  const userId = authUser.id;
 
   // Attach platform-level user data
   const dbUser = await prisma.user.findUnique({

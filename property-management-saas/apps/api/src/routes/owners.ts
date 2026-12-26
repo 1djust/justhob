@@ -1009,8 +1009,15 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
           ownerId: member.userId,
           status: "PENDING",
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         request.log.error(err, "Failed to resend landlord invitation");
+        if (
+          err &&
+          typeof err === "object" &&
+          (err as { statusCode?: number }).statusCode === 503
+        ) {
+          throw err;
+        }
         return reply.status(500).send({ error: "Failed to resend landlord invitation" });
       }
     },

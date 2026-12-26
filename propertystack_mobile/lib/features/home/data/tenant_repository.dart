@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/utils/error_message.dart';
 import '../../../../shared/domain/tenant.dart';
 import '../../../../shared/domain/maintenance_request.dart';
 import '../../../../shared/domain/payment.dart';
@@ -82,17 +83,11 @@ class TenantRepository {
         if (e.response?.statusCode == 402) {
           message = 'Free plan limit reached. Please upgrade to submit more maintenance requests.';
         } else {
-          // Try to parse a user-friendly message from the response body
-          final data = e.response?.data;
-          if (data is Map) {
-            if (data['message'] != null) {
-              message = data['message'].toString();
-            } else if (data['error'] != null) {
-              message = data['error'].toString();
-            }
-          } else if (data is String && data.isNotEmpty) {
-            message = data;
-          }
+          message = extractApiErrorMessage(
+            e.response?.data,
+            statusCode: e.response?.statusCode,
+            fallback: 'Failed to create request.',
+          );
         }
       }
       throw Exception(message);

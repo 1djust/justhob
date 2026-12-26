@@ -6,6 +6,11 @@ import {
   requireManagement,
 } from "../lib/middleware";
 import { costGuard, reserveSpend, SpendCapExceededError } from "../lib/cost-guard";
+import {
+  classifyUpstreamFailure,
+  markExternalServiceHealthy,
+  reportExternalServiceIssue,
+} from "../lib/external-service-alerts";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 
@@ -52,6 +57,8 @@ export default async function bankVerificationRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const { accountNumber, bankCode } = request.body;
       const paystackKey = process.env.PAYSTACK_SECRET_KEY;
+      let upstreamServiceUnavailable = false;
+      let invalidAccountFromProvider = false;
 
       if (paystackKey && !paystackKey.includes("mock")) {
         let canCallPaystack = false;
@@ -59,10 +66,18 @@ export default async function bankVerificationRoutes(fastify: FastifyInstance) {
           await reserveSpend("paystack");
           canCallPaystack = true;
         } catch (err: unknown) {
+          upstreamServiceUnavailable = true;
           if (err instanceof SpendCapExceededError) {
             request.log.warn(
               "[Paystack Resolve] Daily Paystack lookup cap reached; falling back to workspace records.",
             );
+            void reportExternalServiceIssue({
+              service: "paystack",
+              reason: "OUT_OF_CREDIT",
+              diagnosticMessage: err.message,
+              fallbackUsed: true,
+              endpoint: "POST /bank/resolve",
+            }).catch(() => {});
           } else {
             request.log.warn(
               { err },
@@ -79,11 +94,16 @@ export default async function bankVerificationRoutes(fastify: FastifyInstance) {
                 headers: {
                   Authorization: `Bearer ${paystackKey}`,
                 },
-              }
+                signal: AbortSignal.timeout(10_000),
+              },
             );
 
             if (res.ok) {
-              const data = (await res.json()) as { status: boolean; data?: { account_name?: string; account_number?: string } };
+              markExternalServiceHealthy("paystack");
+              const data = (await res.json()) as {
+                status: boolean;
+                data?: { account_name?: string; account_number?: string };
+              };
               if (data.status && data.data?.account_name) {
                 return reply.send({
                   accountName: data.data.account_name,
@@ -91,9 +111,41 @@ export default async function bankVerificationRoutes(fastify: FastifyInstance) {
                   verified: true,
                 });
               }
+              invalidAccountFromProvider = true;
+            } else if (res.status === 422 || res.status === 400) {
+              // Normal Paystack response for an invalid account number / bank code pair — not a service outage
+              markExternalServiceHealthy("paystack");
+              invalidAccountFromProvider = true;
+            } else {
+              upstreamServiceUnavailable = true;
+              let upstreamMsg = `Paystack bank/resolve returned HTTP ${res.status}`;
+              try {
+                const errData = (await res.json()) as { message?: string };
+                if (errData?.message) {
+                  upstreamMsg = `Paystack HTTP ${res.status}: ${errData.message}`;
+                }
+              } catch {
+                // Non-JSON response
+              }
+              void reportExternalServiceIssue({
+                service: "paystack",
+                upstreamStatus: res.status,
+                reason: classifyUpstreamFailure(res.status, upstreamMsg),
+                diagnosticMessage: upstreamMsg,
+                fallbackUsed: true,
+                endpoint: "POST /bank/resolve",
+              }).catch(() => {});
             }
-          } catch (err) {
+          } catch (err: unknown) {
+            upstreamServiceUnavailable = true;
             request.log.error({ err }, "[Paystack Resolve Error]");
+            void reportExternalServiceIssue({
+              service: "paystack",
+              reason: "SERVICE_DOWN",
+              rawError: err,
+              fallbackUsed: true,
+              endpoint: "POST /bank/resolve",
+            }).catch(() => {});
           }
         }
       }
@@ -112,6 +164,31 @@ export default async function bankVerificationRoutes(fastify: FastifyInstance) {
         return reply.send({
           accountName: existingMember.accountName,
           verified: true,
+          ...(upstreamServiceUnavailable
+            ? {
+                degradedNotice:
+                  "Live bank verification is temporarily unavailable; matched from verified workspace records.",
+              }
+            : {}),
+        });
+      }
+
+      if (upstreamServiceUnavailable) {
+        return reply.send({
+          accountName: "",
+          verified: false,
+          serviceUnavailable: true,
+          message:
+            "Automatic bank account verification is temporarily unavailable. Please enter the account name manually.",
+        });
+      }
+
+      if (invalidAccountFromProvider) {
+        return reply.send({
+          accountName: "",
+          verified: false,
+          message:
+            "Could not verify that account number with the selected bank. Please double-check the digits or enter the account name manually.",
         });
       }
 

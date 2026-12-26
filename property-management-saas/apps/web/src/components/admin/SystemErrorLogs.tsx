@@ -16,9 +16,11 @@ import {
   Code2,
   Copy,
   Globe,
+  HelpCircle,
   Info,
   RefreshCw,
   Search,
+  Send,
   Server,
   Smartphone,
   Terminal,
@@ -30,6 +32,7 @@ import { toast } from "sonner";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 
 function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
@@ -78,6 +81,82 @@ interface HealthReadyResponse {
   };
   latencyMs?: number;
   timestamp?: string;
+}
+
+type ServiceFailureReason =
+  | "OUT_OF_CREDIT"
+  | "SERVICE_DOWN"
+  | "AUTH_OR_CONFIG_ERROR";
+
+interface ServiceAlertIncident {
+  id: string;
+  service: string;
+  serviceLabel: string;
+  category: string;
+  reason: ServiceFailureReason;
+  severity: "critical" | "warning";
+  upstreamStatus: number | null;
+  diagnosticMessage: string;
+  userFacingMessage: string;
+  remediation: string;
+  fallbackUsed: boolean;
+  endpoint: string | null;
+  occurrences: number;
+  lastSeenAt: string;
+}
+
+type AlertWebhookPlatform =
+  | "telegram"
+  | "discord"
+  | "slack"
+  | "generic"
+  | "unconfigured";
+
+interface AlertChannelsStatus {
+  node?: "render-api" | "vercel-edge";
+  webhook: {
+    configured: boolean;
+    platform: AlertWebhookPlatform;
+    telegramChatIdConfigured: boolean;
+    maskedTarget: string | null;
+  };
+  email: {
+    configured: boolean;
+    recipient: string;
+  };
+}
+
+interface TestAlertChannelResult {
+  attempted: boolean;
+  delivered: boolean;
+  target: string;
+  detail: string;
+}
+
+interface SingleNodeTestAlertResult {
+  node: "render-api" | "vercel-edge";
+  timestamp: string;
+  webhook: TestAlertChannelResult & { platform: AlertWebhookPlatform };
+  email: TestAlertChannelResult;
+}
+
+interface DualNodeTestAlertResult {
+  render: SingleNodeTestAlertResult | { error: string };
+  vercel: SingleNodeTestAlertResult | { error: string };
+}
+
+const TELEGRAM_ENV_TEMPLATE =
+  "ALERT_WEBHOOK_URL=https://api.telegram.org/bot<YOUR_BOT_TOKEN>/sendMessage?chat_id=<YOUR_CHAT_ID>";
+
+interface ServiceAlertsSnapshot {
+  services: Array<{
+    id: string;
+    label: string;
+    state: "healthy" | "degraded" | "down" | "out_of_credit";
+  }>;
+  incidents: ServiceAlertIncident[];
+  hasActiveIssues: boolean;
+  channels?: AlertChannelsStatus;
 }
 
 type SourceFilter = "" | "server" | "api" | "web-server" | "web" | "mobile";
@@ -210,6 +289,9 @@ export function SystemErrorLogs(): React.JSX.Element {
     Record<string, boolean>
   >({});
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
+  const [showTelegramGuide, setShowTelegramGuide] = React.useState<boolean>(false);
+  const [lastTestResult, setLastTestResult] =
+    React.useState<DualNodeTestAlertResult | null>(null);
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -252,6 +334,112 @@ export function SystemErrorLogs(): React.JSX.Element {
       refetchInterval: 30_000,
       retry: false,
     });
+
+  const { data: serviceAlerts, refetch: refetchServiceAlerts } =
+    useQuery<ServiceAlertsSnapshot>({
+      queryKey: ["super-admin-service-alerts"],
+      queryFn: async () => {
+        return (await apiFetch(
+          `${API_BASE_URL}/api/super-admin/service-alerts`,
+          { silent: true },
+        )) as ServiceAlertsSnapshot;
+      },
+      refetchInterval: 30_000,
+      retry: false,
+    });
+
+  const clearServiceAlertsMutation = useMutation({
+    mutationFn: async () => {
+      return apiFetch(`${API_BASE_URL}/api/super-admin/service-alerts`, {
+        method: "DELETE",
+      });
+    },
+    onSuccess: () => {
+      toast.success("Resolved external service alerts cleared");
+      void queryClient.invalidateQueries({
+        queryKey: ["super-admin-service-alerts"],
+      });
+    },
+  });
+
+  const { data: vercelAlertConfig, refetch: refetchVercelAlertConfig } =
+    useQuery<AlertChannelsStatus | null>({
+      queryKey: ["super-admin-vercel-alert-config"],
+      queryFn: async () => {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        const res = await fetch("/api/ops-alert/test", {
+          method: "GET",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok) return null;
+        return (await res.json()) as AlertChannelsStatus;
+      },
+      refetchInterval: 60_000,
+      retry: false,
+    });
+
+  const testAlertsMutation = useMutation({
+    mutationFn: async (): Promise<DualNodeTestAlertResult> => {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+
+      const [renderSettled, vercelSettled] = await Promise.allSettled([
+        apiFetch(`${API_BASE_URL}/api/super-admin/service-alerts/test`, {
+          method: "POST",
+          silent: true,
+        }) as Promise<SingleNodeTestAlertResult>,
+        (async (): Promise<SingleNodeTestAlertResult> => {
+          const res = await fetch("/api/ops-alert/test", {
+            method: "POST",
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            credentials: "include",
+          });
+          if (!res.ok) {
+            let errMsg = `HTTP ${res.status}`;
+            try {
+              const body = (await res.json()) as { error?: string };
+              if (body?.error) errMsg = body.error;
+            } catch {
+              // Ignore non-JSON body
+            }
+            throw new Error(errMsg);
+          }
+          return (await res.json()) as SingleNodeTestAlertResult;
+        })(),
+      ]);
+
+      return {
+        render:
+          renderSettled.status === "fulfilled"
+            ? renderSettled.value
+            : {
+                error:
+                  renderSettled.reason instanceof Error
+                    ? renderSettled.reason.message
+                    : "Render API test failed",
+              },
+        vercel:
+          vercelSettled.status === "fulfilled"
+            ? vercelSettled.value
+            : {
+                error:
+                  vercelSettled.reason instanceof Error
+                    ? vercelSettled.reason.message
+                    : "Vercel Edge test failed",
+              },
+      };
+    },
+    onSuccess: (result) => {
+      setLastTestResult(result);
+      toast.success("Test alert dispatched — review channel delivery results below");
+    },
+    onError: () => {
+      toast.error("Failed to dispatch test alerts");
+    },
+  });
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -327,6 +515,8 @@ export function SystemErrorLogs(): React.JSX.Element {
               onClick={() => {
                 void refetch();
                 void refetchHealth();
+                void refetchServiceAlerts();
+                void refetchVercelAlertConfig();
               }}
               disabled={isFetching}
               className="inline-flex items-center gap-2 min-h-10 px-3.5 bg-background hover:bg-muted border border-border text-xs font-bold text-foreground transition-colors motion-reduce:transition-none cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -420,6 +610,398 @@ export function SystemErrorLogs(): React.JSX.Element {
             </span>
           </div>
         </div>
+      </div>
+
+      {/* External Service Health, Alert Channels & Credit Monitor */}
+      <div
+        aria-label="External Service Health and Alert Channels"
+        className={cn(
+          "bg-card border border-border rounded-none sm:rounded-sm p-4 space-y-3 border-l-4 shadow-xs",
+          serviceAlerts && serviceAlerts.incidents.length > 0
+            ? "border-l-amber-500"
+            : "border-l-emerald-500",
+        )}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {serviceAlerts && serviceAlerts.incidents.length > 0 ? (
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              )}
+              <h4 className="text-xs font-mono font-extrabold uppercase tracking-widest text-foreground">
+                {serviceAlerts && serviceAlerts.incidents.length > 0
+                  ? `External Service Alerts (${serviceAlerts.incidents.length})`
+                  : `All ${serviceAlerts?.services.length ?? 12} Monitored External Services Healthy`}
+              </h4>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {(() => {
+                const renderWh = serviceAlerts?.channels?.webhook;
+                const renderReady = Boolean(
+                  renderWh?.configured &&
+                    (renderWh.platform !== "telegram" ||
+                      renderWh.telegramChatIdConfigured),
+                );
+                const renderLabel = !renderWh
+                  ? "CHECKING"
+                  : !renderWh.configured
+                    ? "NOT CONFIGURED"
+                    : renderWh.platform === "telegram" &&
+                        !renderWh.telegramChatIdConfigured
+                      ? "MISSING CHAT_ID"
+                      : renderWh.platform.toUpperCase();
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setShowTelegramGuide((prev) => !prev)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-mono font-bold uppercase border cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      renderReady
+                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                        : "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30",
+                    )}
+                  >
+                    <Server className="w-3 h-3" />
+                    Render Webhook: {renderLabel}
+                  </button>
+                );
+              })()}
+
+              {(() => {
+                const vercelWh = vercelAlertConfig?.webhook;
+                const vercelReady = Boolean(
+                  vercelWh?.configured &&
+                    (vercelWh.platform !== "telegram" ||
+                      vercelWh.telegramChatIdConfigured),
+                );
+                const vercelLabel = !vercelWh
+                  ? "CHECKING"
+                  : !vercelWh.configured
+                    ? "NOT CONFIGURED"
+                    : vercelWh.platform === "telegram" &&
+                        !vercelWh.telegramChatIdConfigured
+                      ? "MISSING CHAT_ID"
+                      : vercelWh.platform.toUpperCase();
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setShowTelegramGuide((prev) => !prev)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-mono font-bold uppercase border cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      vercelReady
+                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                        : "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30",
+                    )}
+                  >
+                    <Globe className="w-3 h-3" />
+                    Vercel Edge Webhook: {vercelLabel}
+                  </button>
+                );
+              })()}
+
+              <span className="text-[11px] font-mono text-muted-foreground hidden sm:inline">
+                Supabase DB/Auth/Storage · Email Chain · OpenAI · Paystack · Render
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowTelegramGuide((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 min-h-9 px-3 bg-background hover:bg-muted border border-border text-[11px] font-bold text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <HelpCircle className="w-3.5 h-3.5 text-muted-foreground" />
+              Telegram Setup
+            </button>
+
+            <button
+              type="button"
+              onClick={() => testAlertsMutation.mutate()}
+              disabled={testAlertsMutation.isPending}
+              className="inline-flex items-center gap-1.5 min-h-9 px-3.5 bg-[#0066FF] hover:bg-[#0052CC] text-white text-[11px] font-bold border border-[#0066FF] transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
+            >
+              {testAlertsMutation.isPending ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              {testAlertsMutation.isPending
+                ? "Verifying Both Nodes..."
+                : "Send Test Alert"}
+            </button>
+
+            {serviceAlerts && serviceAlerts.incidents.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => clearServiceAlertsMutation.mutate()}
+                disabled={clearServiceAlertsMutation.isPending}
+                className="min-h-9 px-3 bg-background hover:bg-muted border border-border text-[11px] font-bold text-foreground transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {clearServiceAlertsMutation.isPending
+                  ? "Clearing..."
+                  : "Clear Resolved Alerts"}
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Collapsible 60-Second Telegram BotFather Setup Guide */}
+        {showTelegramGuide ? (
+          <div
+            aria-label="Telegram Bot Setup Guide"
+            className="bg-zinc-950 text-zinc-100 border border-zinc-800 border-l-4 border-l-[#0066FF] p-4 space-y-3"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[10px] font-mono font-extrabold uppercase tracking-widest text-blue-400">
+                  60-Second Setup · Instant Mobile Alerts
+                </div>
+                <h5 className="text-sm font-bold text-white mt-0.5">
+                  Configure Telegram Bot Webhook (Render API + Vercel Edge)
+                </h5>
+              </div>
+              <button
+                type="button"
+                aria-label="Close Telegram setup guide"
+                onClick={() => setShowTelegramGuide(false)}
+                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <ol className="space-y-1.5 text-xs text-zinc-300 list-decimal list-inside">
+              <li>
+                Open Telegram, message <span className="font-mono text-white">@BotFather</span>, send{" "}
+                <code className="px-1 py-0.5 bg-zinc-800 text-blue-300 font-mono">/newbot</code>, and copy your{" "}
+                <span className="font-mono text-white">BOT_TOKEN</span>.
+              </li>
+              <li>
+                Start a chat with your new bot and send any message (e.g.{" "}
+                <code className="px-1 py-0.5 bg-zinc-800 text-blue-300 font-mono">hello</code>), then open{" "}
+                <span className="font-mono text-zinc-100">https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</span>{" "}
+                in your browser to copy your numeric <span className="font-mono text-white">chat.id</span>.
+              </li>
+              <li>
+                Add the variable below in <strong>both</strong> Render (<span className="font-mono">apps/api</span>) and Vercel (<span className="font-mono">apps/web</span>), redeploy, and click{" "}
+                <strong className="text-white">Send Test Alert</strong>.
+              </li>
+            </ol>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+              <code className="flex-1 px-3 py-2 bg-zinc-900 border border-zinc-700 text-[11px] font-mono text-emerald-300 break-all">
+                {TELEGRAM_ENV_TEMPLATE}
+              </code>
+              <button
+                type="button"
+                onClick={() =>
+                  void copyToClipboard(
+                    TELEGRAM_ENV_TEMPLATE,
+                    "telegram-env-template",
+                    "Telegram env template",
+                  )
+                }
+                className="inline-flex items-center justify-center gap-1.5 min-h-9 px-3 bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-[11px] font-bold text-white cursor-pointer shrink-0"
+              >
+                {copiedKey === "telegram-env-template" ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                Copy Env Template
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* 4-Path Dual-Node Delivery Verification Matrix */}
+        {lastTestResult ? (
+          <div
+            aria-label="Test Alert Delivery Verification Matrix"
+            className="bg-background border border-border p-3.5 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-mono font-extrabold uppercase tracking-widest text-foreground">
+                Dual-Node Delivery Verification (No Live Counters Modified)
+              </span>
+              <button
+                type="button"
+                aria-label="Dismiss test alert results"
+                onClick={() => setLastTestResult(null)}
+                className="p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {(
+                [
+                  {
+                    key: "render-wh",
+                    title: "Render API → Webhook",
+                    entry:
+                      "error" in lastTestResult.render
+                        ? {
+                            delivered: false,
+                            target: "Render API",
+                            detail: lastTestResult.render.error,
+                          }
+                        : lastTestResult.render.webhook,
+                  },
+                  {
+                    key: "render-mail",
+                    title: "Render API → Admin Email",
+                    entry:
+                      "error" in lastTestResult.render
+                        ? {
+                            delivered: false,
+                            target: "Render API",
+                            detail: lastTestResult.render.error,
+                          }
+                        : lastTestResult.render.email,
+                  },
+                  {
+                    key: "vercel-wh",
+                    title: "Vercel Edge → Webhook",
+                    entry:
+                      "error" in lastTestResult.vercel
+                        ? {
+                            delivered: false,
+                            target: "Vercel Edge",
+                            detail: lastTestResult.vercel.error,
+                          }
+                        : lastTestResult.vercel.webhook,
+                  },
+                  {
+                    key: "vercel-mail",
+                    title: "Vercel Edge → Direct SMTP",
+                    entry:
+                      "error" in lastTestResult.vercel
+                        ? {
+                            delivered: false,
+                            target: "Vercel Edge",
+                            detail: lastTestResult.vercel.error,
+                          }
+                        : lastTestResult.vercel.email,
+                  },
+                ] as const
+              ).map((cell) => (
+                <div
+                  key={cell.key}
+                  className={cn(
+                    "border border-border border-l-4 p-2.5 space-y-1 bg-card",
+                    cell.entry.delivered
+                      ? "border-l-emerald-500"
+                      : "border-l-amber-500",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-foreground">
+                      {cell.title}
+                    </span>
+                    <span
+                      className={cn(
+                        "px-1.5 py-0.5 text-[9px] font-mono font-extrabold uppercase border",
+                        cell.entry.delivered
+                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                          : "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30",
+                      )}
+                    >
+                      {cell.entry.delivered ? "PASS" : "CHECK"}
+                    </span>
+                  </div>
+                  <div className="text-[10px] font-mono text-muted-foreground truncate">
+                    {cell.entry.target}
+                  </div>
+                  <div className="text-[11px] text-foreground/90 break-words">
+                    {cell.entry.detail}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Active Incident Cards */}
+        {serviceAlerts && serviceAlerts.incidents.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+            {serviceAlerts.incidents.map((incident) => {
+              const isQuota = incident.reason === "OUT_OF_CREDIT";
+              const isConfig = incident.reason === "AUTH_OR_CONFIG_ERROR";
+              const badgeLabel = isQuota
+                ? "OUT OF CREDIT / QUOTA"
+                : isConfig
+                  ? "CONFIG / AUTH ERROR"
+                  : "SERVICE DOWN";
+              const borderClass = isQuota
+                ? "border-l-amber-500"
+                : "border-l-rose-600";
+              const badgeClass = isQuota
+                ? "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30"
+                : "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30";
+
+              return (
+                <div
+                  key={incident.id}
+                  className={cn(
+                    "bg-background border border-border border-l-4 p-3.5 space-y-2",
+                    borderClass,
+                  )}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={cn(
+                        "inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-extrabold uppercase tracking-wider border",
+                        badgeClass,
+                      )}
+                    >
+                      {badgeLabel}
+                      {incident.upstreamStatus
+                        ? ` · HTTP ${incident.upstreamStatus}`
+                        : ""}
+                    </span>
+                    <span className="text-[10px] font-mono text-muted-foreground">
+                      {incident.occurrences}x ·{" "}
+                      {formatDistanceToNow(new Date(incident.lastSeenAt), {
+                        addSuffix: true,
+                      })}
+                    </span>
+                  </div>
+
+                  <div className="text-sm font-bold text-foreground">
+                    {incident.serviceLabel}
+                  </div>
+
+                  <div className="text-xs text-muted-foreground">
+                    <span className="font-semibold text-foreground">
+                      Users see:
+                    </span>{" "}
+                    {incident.userFacingMessage}
+                    {incident.fallbackUsed ? (
+                      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#0066FF]/10 text-[#0066FF] dark:text-blue-300 border border-[#0066FF]/25">
+                        Fallback active
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="text-[11px] font-mono bg-zinc-950 text-zinc-200 px-2.5 py-1.5 break-words border border-zinc-800">
+                    {incident.diagnosticMessage}
+                  </div>
+
+                  <div className="text-[11px] text-foreground/90">
+                    <span className="font-bold">Fix:</span>{" "}
+                    {incident.remediation}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
 
       {/* Scope Pills + Search + Severity Controls */}

@@ -6,7 +6,16 @@ import {
   createSupabaseAuthClient,
   findSupabaseAuthUser,
 } from "../lib/supabase";
-import { AppError, UnauthorizedError } from "../lib/errors";
+import {
+  AppError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "../lib/errors";
+import {
+  inspectSupabaseAuthFailure,
+  markExternalServiceHealthy,
+  reportExternalServiceIssue,
+} from "../lib/external-service-alerts";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import {
@@ -230,12 +239,41 @@ export default async function authRoutes(fastify: FastifyInstance) {
         throw new AppError("Database client failed to initialize.", 500);
       }
 
-      const { data: supaData, error: supaError } =
-        await supabaseAdmin.auth.getUser(token);
+      let supaData: { user: import("@supabase/supabase-js").User | null } | null =
+        null;
+      let supaError: unknown = null;
+      try {
+        const res = await supabaseAdmin.auth.getUser(token);
+        supaData = res.data;
+        supaError = res.error;
+      } catch (thrownErr: unknown) {
+        supaError = thrownErr;
+      }
 
       if (supaError || !supaData || !supaData.user) {
-        throw new UnauthorizedError(supaError?.message || "Invalid session.");
+        const upstreamCheck = inspectSupabaseAuthFailure(supaError);
+        if (upstreamCheck.isUpstreamIssue) {
+          void reportExternalServiceIssue({
+            service: "supabase_auth",
+            reason: upstreamCheck.reason,
+            upstreamStatus: upstreamCheck.statusCode,
+            rawError: supaError,
+            endpoint: "POST /api/auth/sync",
+          }).catch(() => {});
+          throw new ServiceUnavailableError(
+            "Authentication service is temporarily unavailable. Please try again in a moment.",
+            "AUTH_SERVICE_UNAVAILABLE",
+          );
+        }
+        throw new UnauthorizedError(
+          supaError &&
+            typeof supaError === "object" &&
+            typeof (supaError as { message?: unknown }).message === "string"
+            ? (supaError as { message: string }).message
+            : "Invalid session.",
+        );
       }
+      markExternalServiceHealthy("supabase_auth");
 
       const supaUser = supaData.user;
       const { name } = request.body || {};
@@ -676,6 +714,20 @@ export default async function authRoutes(fastify: FastifyInstance) {
               },
             });
           if (updateErr || !updatedData?.user) {
+            const upstreamCheck = inspectSupabaseAuthFailure(updateErr);
+            if (upstreamCheck.isUpstreamIssue) {
+              void reportExternalServiceIssue({
+                service: "supabase_auth",
+                reason: upstreamCheck.reason,
+                upstreamStatus: upstreamCheck.statusCode,
+                rawError: updateErr,
+                endpoint: "POST /api/auth/register",
+              }).catch(() => {});
+              throw new ServiceUnavailableError(
+                "Account registration service is temporarily unavailable. Please try again shortly.",
+                "AUTH_SERVICE_UNAVAILABLE",
+              );
+            }
             throw new AppError(
               updateErr?.message || "Registration failed. Please try again.",
               400,
@@ -687,8 +739,11 @@ export default async function authRoutes(fastify: FastifyInstance) {
       }
 
       if (!targetSupaUserId) {
-        const { data: createdData, error: createErr } =
-          await supabaseAdmin.auth.admin.createUser({
+        let createdData: { user: import("@supabase/supabase-js").User | null } | null =
+          null;
+        let createErr: unknown = null;
+        try {
+          const res = await supabaseAdmin.auth.admin.createUser({
             email: cleanEmail,
             password,
             email_confirm: false,
@@ -697,10 +752,33 @@ export default async function authRoutes(fastify: FastifyInstance) {
               role: "PROPERTY_MANAGER",
             },
           });
+          createdData = res.data;
+          createErr = res.error;
+        } catch (thrownErr: unknown) {
+          createErr = thrownErr;
+        }
 
         if (createErr || !createdData?.user) {
+          const upstreamCheck = inspectSupabaseAuthFailure(createErr);
+          if (upstreamCheck.isUpstreamIssue) {
+            void reportExternalServiceIssue({
+              service: "supabase_auth",
+              reason: upstreamCheck.reason,
+              upstreamStatus: upstreamCheck.statusCode,
+              rawError: createErr,
+              endpoint: "POST /api/auth/register",
+            }).catch(() => {});
+            throw new ServiceUnavailableError(
+              "Account registration service is temporarily unavailable. Please try again shortly.",
+              "AUTH_SERVICE_UNAVAILABLE",
+            );
+          }
           throw new AppError(
-            createErr?.message || "Registration failed. Please try again.",
+            createErr &&
+              typeof createErr === "object" &&
+              typeof (createErr as { message?: unknown }).message === "string"
+              ? (createErr as { message: string }).message
+              : "Registration failed. Please try again.",
             400,
             "REGISTRATION_FAILED",
           );
@@ -722,9 +800,8 @@ export default async function authRoutes(fastify: FastifyInstance) {
           { err: mailErr, email: cleanEmail },
           "[Auth/Register] OTP email delivery failed across all mailer channels",
         );
-        throw new AppError(
+        throw new ServiceUnavailableError(
           "We could not deliver your verification email right now. Please try again shortly.",
-          503,
           "EMAIL_DELIVERY_FAILED",
         );
       }
@@ -1046,9 +1123,8 @@ export default async function authRoutes(fastify: FastifyInstance) {
           { err: mailErr, email: cleanEmail },
           "[Auth/ResendOtp] OTP email delivery failed across all mailer channels",
         );
-        throw new AppError(
+        throw new ServiceUnavailableError(
           "We could not deliver your verification email right now. Please try again shortly.",
-          503,
           "EMAIL_DELIVERY_FAILED",
         );
       }
@@ -1088,17 +1164,51 @@ export default async function authRoutes(fastify: FastifyInstance) {
         });
       }
 
-      const { data, error } = await createSupabaseAuthClient().auth.signInWithPassword({
-        email,
-        password,
-      });
+      let signInData: {
+        user: import("@supabase/supabase-js").User | null;
+        session: import("@supabase/supabase-js").Session | null;
+      } | null = null;
+      let signInError: unknown = null;
+      try {
+        const res = await createSupabaseAuthClient().auth.signInWithPassword({
+          email,
+          password,
+        });
+        signInData = res.data;
+        signInError = res.error;
+      } catch (thrownErr: unknown) {
+        signInError = thrownErr;
+      }
 
-      if (error || !data.user || !data.session) {
+      if (signInError || !signInData?.user || !signInData?.session) {
+        const upstreamCheck = inspectSupabaseAuthFailure(signInError);
+        if (upstreamCheck.isUpstreamIssue) {
+          void reportExternalServiceIssue({
+            service: "supabase_auth",
+            reason: upstreamCheck.reason,
+            upstreamStatus: upstreamCheck.statusCode,
+            rawError: signInError,
+            endpoint: "POST /api/auth/login",
+          }).catch(() => {});
+
+          throw new ServiceUnavailableError(
+            "Sign-in service is temporarily unavailable. Your account has not been locked—please try again shortly.",
+            "AUTH_SERVICE_UNAVAILABLE",
+          );
+        }
+
+        const rawReason =
+          signInError &&
+          typeof signInError === "object" &&
+          typeof (signInError as { message?: unknown }).message === "string"
+            ? (signInError as { message: string }).message
+            : "Invalid credentials";
+
         // Record failed attempt, trigger lockout if threshold exceeded, and alert Super Admins
         const failureResult = await SecurityService.recordFailedLogin(
           email,
           clientIp,
-          error?.message || "Invalid credentials",
+          rawReason,
           {
             userAgent,
             client: client || (isMobileClient ? "mobile" : "web"),
@@ -1120,6 +1230,9 @@ export default async function authRoutes(fastify: FastifyInstance) {
           "AUTH_INVALID_CREDENTIALS",
         );
       }
+
+      markExternalServiceHealthy("supabase_auth");
+      const data = { user: signInData.user, session: signInData.session };
 
       // Security: Reset failure counter on successful authentication and record audit log
       SecurityService.recordSuccessfulLogin(email, clientIp, {
@@ -1656,40 +1769,66 @@ export default async function authRoutes(fastify: FastifyInstance) {
 
       await reserveSpend("auth_email");
 
-      try {
-        const existingSupaUser = await findSupabaseUserByEmail(cleanEmail);
-        if (existingSupaUser) {
-          const frontendUrl =
-            process.env.FRONTEND_URL || "https://propertystack.vercel.app";
-          const { data: linkData, error: linkError } =
-            await supabaseAdmin.auth.admin.generateLink({
-              type: "recovery",
-              email: cleanEmail,
-              options: {
-                redirectTo: `${frontendUrl.replace(/\/$/, "")}/reset-password`,
-              },
-            });
-
-          if (linkError || !linkData?.properties?.hashed_token) {
-            request.log.warn(
-              { err: linkError },
-              "[ResetPassword] Failed to generate recovery token",
-            );
-          } else {
-            const rawMetaName = existingSupaUser.user_metadata?.name;
-            await sendPasswordResetEmail({
-              email: cleanEmail,
-              tokenHash: linkData.properties.hashed_token,
-              recipientName:
-                typeof rawMetaName === "string" ? rawMetaName : null,
-            });
-          }
+      const existingSupaUser = await findSupabaseUserByEmail(cleanEmail);
+      if (existingSupaUser) {
+        const frontendUrl =
+          process.env.FRONTEND_URL || "https://propertystack.vercel.app";
+        let linkData: { properties?: { hashed_token?: string } } | null = null;
+        let linkError: unknown = null;
+        try {
+          const res = await supabaseAdmin.auth.admin.generateLink({
+            type: "recovery",
+            email: cleanEmail,
+            options: {
+              redirectTo: `${frontendUrl.replace(/\/$/, "")}/reset-password`,
+            },
+          });
+          linkData = res.data as { properties?: { hashed_token?: string } } | null;
+          linkError = res.error;
+        } catch (thrownErr: unknown) {
+          linkError = thrownErr;
         }
-      } catch (err: unknown) {
-        request.log.error(
-          { err },
-          "[ResetPassword] Failed to dispatch password reset email",
-        );
+
+        if (linkError || !linkData?.properties?.hashed_token) {
+          request.log.error(
+            { err: linkError },
+            "[ResetPassword] Failed to generate recovery token",
+          );
+          const upstreamCheck = inspectSupabaseAuthFailure(linkError);
+          void reportExternalServiceIssue({
+            service: "supabase_auth",
+            reason: upstreamCheck.isUpstreamIssue
+              ? upstreamCheck.reason
+              : "SERVICE_DOWN",
+            upstreamStatus: upstreamCheck.statusCode,
+            rawError: linkError,
+            endpoint: "POST /api/auth/reset-password-request",
+          }).catch(() => {});
+
+          throw new ServiceUnavailableError(
+            "Password reset service is temporarily unavailable right now. Please try again shortly.",
+            "AUTH_SERVICE_UNAVAILABLE",
+          );
+        }
+
+        try {
+          const rawMetaName = existingSupaUser.user_metadata?.name;
+          await sendPasswordResetEmail({
+            email: cleanEmail,
+            tokenHash: linkData.properties.hashed_token,
+            recipientName:
+              typeof rawMetaName === "string" ? rawMetaName : null,
+          });
+        } catch (mailErr: unknown) {
+          request.log.error(
+            { err: mailErr },
+            "[ResetPassword] Failed to dispatch password reset email",
+          );
+          throw new ServiceUnavailableError(
+            "We could not deliver your password reset email right now because email delivery is temporarily unavailable. Please try again shortly.",
+            "EMAIL_DELIVERY_FAILED",
+          );
+        }
       }
 
       // Always return a uniform response to prevent user enumeration

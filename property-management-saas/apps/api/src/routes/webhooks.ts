@@ -1,6 +1,7 @@
 import { FastifyInstance } from "fastify";
 import { prisma } from "../lib/database";
 import { RemitaService } from "../services/remita";
+import { reportExternalServiceIssue } from "../lib/external-service-alerts";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import crypto from "crypto";
@@ -108,7 +109,31 @@ export default async function webhookRoutes(fastify: FastifyInstance) {
         }
 
         // Verify the transaction with Remita to prevent spoofing
-        const isSuccessful = await RemitaService.verifyTransaction(rrr);
+        let isSuccessful = false;
+        try {
+          isSuccessful = await RemitaService.verifyTransaction(rrr);
+        } catch (remitaErr: unknown) {
+          void reportExternalServiceIssue({
+            service: "remita",
+            rawError: remitaErr,
+            endpoint: "POST /api/public/webhooks/remita",
+          }).catch(() => {});
+          return reply.status(503).send({
+            error: "Remita transaction verification is temporarily unavailable",
+          });
+        }
+
+        if (!isSuccessful) {
+          void reportExternalServiceIssue({
+            service: "remita",
+            reason: "AUTH_OR_CONFIG_ERROR",
+            diagnosticMessage: `Signed Remita webhook received for RRR ${rrr}, but RemitaService.verifyTransaction returned false (disabled or unverified).`,
+            endpoint: "POST /api/public/webhooks/remita",
+          }).catch(() => {});
+          return reply.status(503).send({
+            error: "Remita payment verification is currently unavailable",
+          });
+        }
 
         if (isSuccessful) {
           // Find the pending payment

@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/lifecycle_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/error_message.dart';
 
 class SubscriptionPlanConfig {
   final String key;
@@ -274,16 +275,29 @@ class _BillingSubscriptionScreenState extends State<BillingSubscriptionScreen> {
       final publicUrl = data['publicUrl'] as String;
 
       final uploadDio = Dio();
-      await uploadDio.put(
-        signedUrl,
-        data: Stream.fromIterable([bytes]),
-        options: Options(
-          headers: {
-            'Content-Type': contentType,
-            'Content-Length': bytes.length,
-          },
-        ),
-      );
+      try {
+        await uploadDio.put(
+          signedUrl,
+          data: Stream.fromIterable([bytes]),
+          options: Options(
+            headers: {
+              'Content-Type': contentType,
+              'Content-Length': bytes.length,
+            },
+          ),
+        );
+      } on DioException catch (uploadErr) {
+        await reportMobileStorageUploadFailure(_apiClient.dio, uploadErr);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(getStorageUploadErrorMessage(uploadErr)),
+            backgroundColor: const Color(0xFFEF4444),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
 
       if (!mounted) return;
       setState(() {
@@ -353,10 +367,11 @@ class _BillingSubscriptionScreenState extends State<BillingSubscriptionScreen> {
       await _loadBillingData();
     } on DioException catch (e) {
       if (!mounted) return;
-      final dynamic data = e.response?.data;
-      final message = (data is Map && data['error'] != null)
-          ? data['error'].toString()
-          : 'Failed to submit upgrade request.';
+      final message = extractApiErrorMessage(
+        e.response?.data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Failed to submit upgrade request.',
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),

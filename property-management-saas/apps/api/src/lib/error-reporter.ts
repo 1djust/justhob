@@ -52,6 +52,7 @@ export interface RecordServerErrorInput {
   query?: unknown;
   headers?: Record<string, unknown>;
   extraContext?: Record<string, unknown>;
+  skipEmailAlert?: boolean;
 }
 
 const SENSITIVE_KEY_PATTERN =
@@ -417,23 +418,43 @@ export async function recordServerError(
       : {}),
   };
 
-  const created = await withTimeout(
-    prisma.errorLog.create({
-      data: {
-        level: input.level ?? "error",
-        message: safeMessage,
-        stack: safeStack,
-        source: input.source,
-        context: rawContext as Prisma.InputJsonValue,
-      },
-    }),
-    ERROR_WRITE_TIMEOUT_MS,
-  );
+  let createdId: string | null = null;
+  let dbWriteError: unknown = null;
 
-  // Dispatch throttled email alert to propertystackapp@gmail.com for real server errors only
-  if (shouldAlertOnServerError(input.level ?? "error", input.source, safeMessage, safeUrl)) {
+  try {
+    const created = await withTimeout(
+      prisma.errorLog.create({
+        data: {
+          level: input.level ?? "error",
+          message: safeMessage,
+          stack: safeStack,
+          source: input.source,
+          context: rawContext as Prisma.InputJsonValue,
+        },
+      }),
+      ERROR_WRITE_TIMEOUT_MS,
+    );
+    createdId = created.id;
+  } catch (err: unknown) {
+    dbWriteError = err;
+    void import("./external-service-alerts")
+      .then(({ reportExternalServiceIssue }) =>
+        reportExternalServiceIssue({
+          service: "supabase_postgres",
+          rawError: err,
+          endpoint: safeUrl ?? null,
+        }),
+      )
+      .catch(() => {});
+  }
+
+  // Dispatch throttled email alert to propertystackapp@gmail.com even if ErrorLog DB persistence failed
+  if (
+    !input.skipEmailAlert &&
+    shouldAlertOnServerError(input.level ?? "error", input.source, safeMessage, safeUrl)
+  ) {
     void dispatchServerErrorEmailAlert({
-      errorId: created.id,
+      errorId: createdId ?? `db-unavailable-${Date.now()}`,
       source: input.source,
       statusCode: input.statusCode ?? 500,
       method: input.method ?? "GET",
@@ -451,7 +472,11 @@ export async function recordServerError(
     });
   }
 
-  return created.id;
+  if (dbWriteError !== null) {
+    throw dbWriteError;
+  }
+
+  return createdId;
 }
 
 function shouldAlertOnServerError(

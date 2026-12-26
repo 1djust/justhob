@@ -17,6 +17,10 @@ import { logAction } from "../lib/audit";
 import { sanitizePromptInput } from "../lib/ai-guardrails";
 import { sendEmail } from "../lib/mailer";
 import { costGuard } from "../lib/cost-guard";
+import {
+  inspectSupabaseAuthFailure,
+  reportExternalServiceIssue,
+} from "../lib/external-service-alerts";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
 import {
   reconcileWorkspaceIfPastDue,
@@ -1926,6 +1930,21 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
             },
           });
         if (createError) {
+          const upstreamCheck = inspectSupabaseAuthFailure(createError);
+          if (upstreamCheck.isUpstreamIssue) {
+            void reportExternalServiceIssue({
+              service: "supabase_auth",
+              reason: upstreamCheck.reason,
+              upstreamStatus: upstreamCheck.statusCode,
+              rawError: createError,
+              endpoint: "POST /tenants/:id/resend-invite",
+            }).catch(() => {});
+            return reply.status(503).send({
+              error:
+                "Authentication service is temporarily unavailable. Please try again shortly.",
+              code: "AUTH_SERVICE_UNAVAILABLE",
+            });
+          }
           return reply
             .status(500)
             .send({ error: "Failed to provision tenant authentication account" });
@@ -1954,6 +1973,21 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
             },
           });
         if (updateError) {
+          const upstreamCheck = inspectSupabaseAuthFailure(updateError);
+          if (upstreamCheck.isUpstreamIssue) {
+            void reportExternalServiceIssue({
+              service: "supabase_auth",
+              reason: upstreamCheck.reason,
+              upstreamStatus: upstreamCheck.statusCode,
+              rawError: updateError,
+              endpoint: "POST /tenants/:id/resend-invite",
+            }).catch(() => {});
+            return reply.status(503).send({
+              error:
+                "Authentication service is temporarily unavailable. Please try again shortly.",
+              code: "AUTH_SERVICE_UNAVAILABLE",
+            });
+          }
           return reply
             .status(500)
             .send({ error: "Failed to refresh tenant invitation credentials" });

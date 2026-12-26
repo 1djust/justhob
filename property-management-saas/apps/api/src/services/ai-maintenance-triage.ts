@@ -5,6 +5,11 @@ import {
   validateModelOutput,
 } from "../lib/ai-guardrails";
 import { reserveSpend, SpendCapExceededError } from "../lib/cost-guard";
+import {
+  classifyUpstreamFailure,
+  markExternalServiceHealthy,
+  reportExternalServiceIssue,
+} from "../lib/external-service-alerts";
 import { MaintenancePriority } from "@prisma/client";
 
 export interface MaintenanceTriageResult {
@@ -15,6 +20,8 @@ export interface MaintenanceTriageResult {
   triageSummary: string;
   recommendedAction: string;
   guardedInputSnippet: string;
+  isFallback?: boolean;
+  degradedNotice?: string;
 }
 
 const SYSTEM_INSTRUCTIONS_SECRET = "PROPERTYSTACK_CORE_RULESET_V1";
@@ -86,14 +93,14 @@ JSON Schema:
     const userPayload = `${guardedPropertyContext}\n\n${guardedTenantContext}`;
 
     // 5. Model Execution (Uses secure deterministic analysis engine with external LLM fallback)
-    const rawAiOutput = await this.executeModelInference(
+    const inferenceOutcome = await this.executeModelInference(
       systemPrompt,
       userPayload,
       sanitizedDescription,
     );
 
     // 6. Guardrail Step 4: Output Validation
-    const validated = validateModelOutput(rawAiOutput, [
+    const validated = validateModelOutput(inferenceOutcome.rawOutput, [
       SYSTEM_INSTRUCTIONS_SECRET,
       "STRICT SECURITY CONSTRAINTS",
     ]);
@@ -105,7 +112,18 @@ JSON Schema:
     }
 
     // 7. Parse & Strictly Validate Structured Schema
-    return this.parseAndValidateResponse(validated.sanitized, sanitizedDescription);
+    const parsedResult = this.parseAndValidateResponse(
+      validated.sanitized,
+      sanitizedDescription,
+    );
+    if (inferenceOutcome.degradedNotice) {
+      return {
+        ...parsedResult,
+        isFallback: true,
+        degradedNotice: inferenceOutcome.degradedNotice,
+      };
+    }
+    return parsedResult;
   }
 
   /**
@@ -117,8 +135,10 @@ JSON Schema:
     systemPrompt: string,
     userPrompt: string,
     rawDescription: string,
-  ): Promise<string> {
-    const apiKey = process.env.OPENAI_API_KEY;
+  ): Promise<{ rawOutput: string; degradedNotice?: string }> {
+    const apiKey = process.env.OPENAI_API_KEY?.trim();
+    const fallbackNotice =
+      "AI triage service is temporarily unavailable — showing standard automated assessment.";
 
     if (apiKey) {
       let spendReserved = false;
@@ -130,12 +150,23 @@ JSON Schema:
           console.warn(
             "[AiTriage] Daily OpenAI spend cap reached; falling back to deterministic triage engine.",
           );
+          void reportExternalServiceIssue({
+            service: "openai",
+            reason: "OUT_OF_CREDIT",
+            diagnosticMessage: err.message,
+            fallbackUsed: true,
+            endpoint: "POST /maintenance/:id/ai-triage",
+          }).catch(() => {});
         } else {
           console.warn(
             "[AiTriage] Spend reservation failed; falling back to deterministic triage engine:",
             err,
           );
         }
+        return {
+          rawOutput: this.deterministicTriage(rawDescription),
+          degradedNotice: fallbackNotice,
+        };
       }
 
       if (spendReserved) {
@@ -155,21 +186,65 @@ JSON Schema:
                 { role: "user", content: userPrompt },
               ],
             }),
+            signal: AbortSignal.timeout(15_000),
           });
 
           if (response.ok) {
-            const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+            const data = (await response.json()) as {
+              choices?: { message?: { content?: string } }[];
+            };
             const content = data.choices?.[0]?.message?.content;
-            if (content) return content;
+            if (content) {
+              markExternalServiceHealthy("openai");
+              return { rawOutput: content };
+            }
+          } else {
+            let upstreamErrorText = `OpenAI returned HTTP ${response.status}`;
+            try {
+              const errJson = (await response.json()) as {
+                error?: { message?: string; code?: string; type?: string };
+              };
+              if (errJson.error) {
+                upstreamErrorText = `OpenAI HTTP ${response.status} [${errJson.error.code || errJson.error.type || "error"}]: ${errJson.error.message || "Request failed"}`;
+              }
+            } catch {
+              // Ignore non-JSON body
+            }
+
+            void reportExternalServiceIssue({
+              service: "openai",
+              upstreamStatus: response.status,
+              reason: classifyUpstreamFailure(response.status, upstreamErrorText),
+              diagnosticMessage: upstreamErrorText,
+              fallbackUsed: true,
+              endpoint: "POST /maintenance/:id/ai-triage",
+            }).catch(() => {});
+
+            return {
+              rawOutput: this.deterministicTriage(rawDescription),
+              degradedNotice: fallbackNotice,
+            };
           }
         } catch (err: unknown) {
           console.warn("[AiTriage] LLM call failed, using deterministic engine:", err);
+          void reportExternalServiceIssue({
+            service: "openai",
+            reason: "SERVICE_DOWN",
+            rawError: err,
+            fallbackUsed: true,
+            endpoint: "POST /maintenance/:id/ai-triage",
+          }).catch(() => {});
+
+          return {
+            rawOutput: this.deterministicTriage(rawDescription),
+            degradedNotice: fallbackNotice,
+          };
         }
       }
     }
 
     // Fallback: Deterministic high-speed rule-based classification engine
-    return this.deterministicTriage(rawDescription);
+    return { rawOutput: this.deterministicTriage(rawDescription) };
   }
 
   private static deterministicTriage(desc: string): string {

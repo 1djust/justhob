@@ -29,6 +29,11 @@ import { fetchAllowedSupabaseAsset } from "../lib/url-security";
 import { broadcastMobileUpdate, DEFAULT_HIGHLIGHTS } from "../cron/broadcast-mobile-update";
 import { sendEmail } from "../lib/mailer";
 import { costGuard, getSpendUsage } from "../lib/cost-guard";
+import {
+  clearExternalServiceAlerts,
+  getExternalServiceAlertsSnapshot,
+  sendTestExternalServiceAlert,
+} from "../lib/external-service-alerts";
 import { renderEmailLayout, escapeHtml } from "../lib/email-template";
 import {
   AppError,
@@ -238,6 +243,32 @@ export default async function superAdminRoutes(
 
   server.get("/spend/today", { schema: {} }, async () => {
     return await getSpendUsage();
+  });
+
+  server.get("/service-alerts", { schema: {} }, async () => {
+    return getExternalServiceAlertsSnapshot();
+  });
+
+  server.post(
+    "/service-alerts/test",
+    { preHandler: costGuard("admin.bulk"), schema: {} },
+    async (request) => {
+      const result = await sendTestExternalServiceAlert();
+      await logAction({
+        userId: request.userId!,
+        action: "TEST_EXTERNAL_SERVICE_ALERT",
+        entityType: "SYSTEM",
+        entityId: "render-api",
+        details: `Triggered test alert from Super Admin (webhook: ${result.webhook.delivered ? "ok" : "skipped/failed"}, email: ${result.email.delivered ? "ok" : "skipped/failed"}).`,
+        req: request,
+      });
+      return result;
+    },
+  );
+
+  server.delete("/service-alerts", { schema: {} }, async () => {
+    clearExternalServiceAlerts();
+    return { success: true };
   });
 
   // =====================================================================

@@ -592,6 +592,13 @@ function PropertyGridCard({
           alt={property.name}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           loading="lazy"
+          onError={(e) => {
+            const target = e.currentTarget;
+            if (!target.dataset.fallbackApplied) {
+              target.dataset.fallbackApplied = "1";
+              target.src = "/images/assets/hero-bg.png";
+            }
+          }}
         />
         {/* Overlay gradient */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
@@ -725,6 +732,13 @@ function PropertyListRow({
           alt={property.name}
           className="w-full h-full object-cover"
           loading="lazy"
+          onError={(e) => {
+            const target = e.currentTarget;
+            if (!target.dataset.fallbackApplied) {
+              target.dataset.fallbackApplied = "1";
+              target.src = "/images/assets/hero-bg.png";
+            }
+          }}
         />
       </div>
 

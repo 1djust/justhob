@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
+import { dispatchVercelOpsAlert } from "@/lib/ops-alert";
 
 /**
  * Automated Reminders Cron Proxy Route (Vercel Cron)
@@ -50,6 +51,20 @@ export async function GET(request: Request): Promise<NextResponse> {
       signal: AbortSignal.timeout(60_000), // Allow time for cold-starts and email dispatching
     });
 
+    if (res.status >= 500 || res.status === 429) {
+      await dispatchVercelOpsAlert({
+        serviceLabel: "Automated Reminders Cron (Render API)",
+        condition: res.status === 429 ? "OUT_OF_CREDIT" : "SERVICE_DOWN",
+        summary: `Scheduled reminder run returned HTTP ${res.status}.`,
+        diagnostic: `GET ${apiUrl}/api/cron/reminders -> HTTP ${res.status}`,
+        remediation:
+          res.status === 429
+            ? "Check DailySpendLedger DAILY_CAP_EMAIL / DAILY_SPEND_CAP_USD or email provider credits."
+            : "Check Render API logs and email/database connectivity.",
+        dedupeKey: `cron:reminders:${res.status}`,
+      });
+    }
+
     const data = await res.json();
 
     return NextResponse.json({
@@ -60,6 +75,16 @@ export async function GET(request: Request): Promise<NextResponse> {
     });
   } catch (error: unknown) {
     console.error("[CronRemindersProxy] Trigger failure:", error);
+    await dispatchVercelOpsAlert({
+      serviceLabel: "Render Fastify API Host",
+      condition: "SERVICE_DOWN",
+      summary: "Scheduled reminders cron failed to reach Render API.",
+      diagnostic:
+        error instanceof Error ? error.message : "Network or timeout error",
+      remediation:
+        "Verify Render API uptime, billing standing, and CRON_SECRET configuration.",
+      dedupeKey: "cron:reminders:unreachable",
+    });
     return NextResponse.json(
       {
         success: false,
