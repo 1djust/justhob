@@ -496,13 +496,13 @@ export function buildApp() {
   // These clients still look at onrender.com/downloads/version.json due to hardcoded logic.
   fastify.get("/downloads/version.json", { schema: {} }, async () => {
     return {
-      latestVersion: "0.3.11",
-      latestBuildNumber: 2029,
+      latestVersion: "0.3.12",
+      latestBuildNumber: 2030,
       isMandatory: false,
       downloadUrl:
         "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
       releaseNotes:
-        "• Clearer offline and service-unavailability error messages\n• Automatic crash diagnostics & stability improvements\n• Real-time workspace sync & security hardening",
+        "• In-app Android updates with live download progress & SHA-256 verification\n• Hardened 4-digit PIN & biometric quick-unlock flows\n• Real-time workspace sync & security improvements",
     };
   });
 

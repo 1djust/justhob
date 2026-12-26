@@ -12,6 +12,7 @@ Future<VerifiedPassword?> showVerifyPasswordSheet(
   String title = 'Verify your password',
   String description =
       'Enter your account password to continue. You can then set a new 4-digit PIN.',
+  VoidCallback? onForgotPassword,
 }) {
   return showModalBottomSheet<VerifiedPassword>(
     context: context,
@@ -26,6 +27,7 @@ Future<VerifiedPassword?> showVerifyPasswordSheet(
       onVerify: onVerify,
       title: title,
       description: description,
+      onForgotPassword: onForgotPassword,
     ),
   );
 }
@@ -35,12 +37,14 @@ class _VerifyPasswordSheet extends StatefulWidget {
   final Future<User?> Function(String password) onVerify;
   final String title;
   final String description;
+  final VoidCallback? onForgotPassword;
 
   const _VerifyPasswordSheet({
     required this.email,
     required this.onVerify,
     required this.title,
     required this.description,
+    this.onForgotPassword,
   });
 
   @override
@@ -173,7 +177,32 @@ class _VerifyPasswordSheetState extends State<_VerifyPasswordSheet> {
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          if (widget.onForgotPassword != null) ...[
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _isVerifying
+                    ? null
+                    : () {
+                        final callback = widget.onForgotPassword;
+                        Navigator.of(context).pop();
+                        callback?.call();
+                      },
+                style: TextButton.styleFrom(
+                  foregroundColor: AppTheme.cobalt(context),
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  textStyle: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                child: const Text('Forgot password?'),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ] else
+            const SizedBox(height: 20),
           ElevatedButton(
             onPressed: _isVerifying ? null : _submit,
             child: _isVerifying

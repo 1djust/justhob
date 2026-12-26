@@ -325,13 +325,20 @@ class QuickUnlockService {
   }
 
   /// Deactivates quick-unlock PIN & biometric auto-prompt on manual Log Out
-  /// and removes the stored password so the user lands on the Email & Password screen.
+  /// and removes stored passwords so the user lands on the Email & Password screen.
   Future<void> deactivateOnManualLogout() async {
     _cachedProfile = null;
     _hasLoadedOnce = true;
     await _storage.write(_activeKey, 'false');
     await _storage.write(_manualLogoutKey, 'true');
     await _storage.delete(_passwordKey);
+    if (_storage is SecureQuickUnlockStorage) {
+      try {
+        await BiometricService().clearStoredPassword();
+      } catch (e) {
+        debugPrint('[QuickUnlockService] biometric password clear failed: $e');
+      }
+    }
   }
 
   /// Reactivates an existing user's saved PIN after they sign back in with Email & Password.
@@ -405,13 +412,23 @@ class QuickUnlockService {
     await getReturningUser();
   }
 
+  /// Clears any saved returning-user PIN/biometric credentials belonging to a different account.
+  Future<void> clearIfDifferentAccount(String email) async {
+    final normalizedEmail = email.trim();
+    final savedEmail = await _storage.read(_emailKey);
+    if (savedEmail != null &&
+        savedEmail.trim().toLowerCase() != normalizedEmail.toLowerCase()) {
+      await clearReturningUser();
+    }
+    await _dropBiometricForOtherAccount(normalizedEmail);
+  }
+
   /// Prevents fingerprint unlock from signing into a previous account on this device.
   Future<void> _dropBiometricForOtherAccount(String email) async {
     if (_storage is! SecureQuickUnlockStorage) return;
     try {
       final bio = BiometricService();
-      final bioCreds = await bio.getStoredCredentials();
-      final bioEmail = bioCreds?['email']?.trim().toLowerCase();
+      final bioEmail = (await bio.getStoredEmail())?.trim().toLowerCase();
       if (bioEmail != null && bioEmail != email.toLowerCase()) {
         await bio.disableBiometric();
       }
@@ -451,10 +468,8 @@ class QuickUnlockService {
     try {
       final bio = BiometricService();
       if (await bio.isBiometricEnabled()) {
-        final bioCreds = await bio.getStoredCredentials();
-        if (bioCreds != null &&
-            bioCreds['email']?.trim().toLowerCase() ==
-                email.trim().toLowerCase()) {
+        final bioEmail = (await bio.getStoredEmail())?.trim().toLowerCase();
+        if (bioEmail == email.trim().toLowerCase()) {
           await bio.enableBiometric(email.trim(), newPassword);
         }
       }
@@ -478,6 +493,15 @@ class QuickUnlockService {
 
   /// Verifies a 4-digit [pin] against the salted hash with brute-force attempt limiting.
   Future<PinVerifyResult> verifyPin(String pin) async {
+    final activeFlag = await _storage.read(_activeKey);
+    if (activeFlag == 'false') {
+      return const PinVerifyResult(
+        isSuccess: false,
+        isLockedOut: false,
+        remainingAttempts: 0,
+      );
+    }
+
     final email = await _storage.read(_emailKey);
     final password = await _storage.read(_passwordKey);
     final storedHash = await _storage.read(_pinHashKey);
@@ -508,6 +532,7 @@ class QuickUnlockService {
     if (!isValidPinFormat(pin)) {
       final updatedFailures = currentFailures + 1;
       await _storage.write(_failedAttemptsKey, '$updatedFailures');
+      await getReturningUser();
       return PinVerifyResult(
         isSuccess: false,
         isLockedOut: updatedFailures >= maxPinAttempts,

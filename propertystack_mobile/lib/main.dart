@@ -11,6 +11,7 @@ import 'core/theme/theme_mode_provider.dart';
 import 'core/services/lifecycle_service.dart';
 import 'core/services/mobile_error_reporter.dart';
 import 'core/services/quick_unlock_service.dart';
+import 'core/services/update_service.dart';
 import 'features/auth/presentation/auth_notifier.dart';
 import 'features/home/presentation/notifications_notifier.dart';
 
@@ -88,6 +89,7 @@ void main() async {
   await ApiClient().init();
   await ThemeModeService().init();
   await QuickUnlockService().init();
+  unawaited(UpdateService().cleanupOldUpdateApks());
   await SocketService().init();
 
   runApp(

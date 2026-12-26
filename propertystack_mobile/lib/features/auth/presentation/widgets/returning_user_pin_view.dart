@@ -19,6 +19,7 @@ class ReturningUserPinView extends StatefulWidget {
   final VoidCallback onBiometricTap;
   final VoidCallback onForgotPin;
   final VoidCallback onSwitchAccount;
+  final VoidCallback? onClearExternalError;
 
   const ReturningUserPinView({
     super.key,
@@ -31,6 +32,7 @@ class ReturningUserPinView extends StatefulWidget {
     this.isBusy = false,
     this.isLocked = false,
     this.externalError,
+    this.onClearExternalError,
   });
 
   @override
@@ -57,6 +59,7 @@ class _ReturningUserPinViewState extends State<ReturningUserPinView>
 
   void _onDigit(String digit) {
     if (!_canType || _pin.length >= QuickUnlockService.pinLength) return;
+    widget.onClearExternalError?.call();
     setState(() {
       _pin += digit;
       _error = null;
@@ -68,7 +71,18 @@ class _ReturningUserPinViewState extends State<ReturningUserPinView>
 
   void _onBackspace() {
     if (!_canType || _pin.isEmpty) return;
+    widget.onClearExternalError?.call();
     setState(() => _pin = _pin.substring(0, _pin.length - 1));
+  }
+
+  void _handleBiometricTap() {
+    if (!_canType) return;
+    widget.onClearExternalError?.call();
+    setState(() {
+      _pin = '';
+      _error = null;
+    });
+    widget.onBiometricTap();
   }
 
   Future<void> _submit() async {
@@ -147,7 +161,7 @@ class _ReturningUserPinViewState extends State<ReturningUserPinView>
                             onDigit: _onDigit,
                             onBackspace: _onBackspace,
                             onBiometric: widget.isBiometricAvailable
-                                ? widget.onBiometricTap
+                                ? _handleBiometricTap
                                 : null,
                           ),
                           const SizedBox(height: 8),

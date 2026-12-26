@@ -1,7 +1,21 @@
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
+
+class UpdateException implements Exception {
+  final String message;
+
+  const UpdateException(this.message);
+
+  @override
+  String toString() => message;
+}
 
 class UpdateInfo {
   final String latestVersion;
@@ -9,6 +23,8 @@ class UpdateInfo {
   final bool isMandatory;
   final String downloadUrl;
   final String releaseNotes;
+  final String? sha256;
+  final List<String> highlights;
 
   UpdateInfo({
     required this.latestVersion,
@@ -16,6 +32,8 @@ class UpdateInfo {
     required this.isMandatory,
     required this.downloadUrl,
     required this.releaseNotes,
+    this.sha256,
+    this.highlights = const <String>[],
   });
 
   static const Set<String> allowedDownloadHosts = {
@@ -25,6 +43,13 @@ class UpdateInfo {
     'objects.githubusercontent.com',
   };
 
+  static final RegExp _sha256Regex = RegExp(r'^[a-fA-F0-9]{64}$');
+
+  static bool isValidSha256(String? value) {
+    if (value == null) return false;
+    return _sha256Regex.hasMatch(value.trim());
+  }
+
   static bool isTrustedDownloadUrl(String rawUrl) {
     try {
       final uri = Uri.parse(rawUrl);
@@ -33,6 +58,11 @@ class UpdateInfo {
     } catch (_) {
       return false;
     }
+  }
+
+  bool get isDirectApkDownload {
+    if (!isTrustedDownloadUrl(downloadUrl)) return false;
+    return Uri.parse(downloadUrl).path.toLowerCase().endsWith('.apk');
   }
 
   /// Strips Flutter's `--split-per-abi` architecture multiplier (+1000 armeabi-v7a,
@@ -89,21 +119,121 @@ class UpdateInfo {
         ? candidateUrl
         : 'https://propertystack.vercel.app/download';
 
+    final rawSha = json['sha256'] as String?;
+    final normalizedSha =
+        isValidSha256(rawSha) ? rawSha!.trim().toLowerCase() : null;
+
+    final rawHighlights = json['highlights'];
+    final highlights = rawHighlights is List
+        ? rawHighlights
+            .map((item) => item.toString().trim())
+            .where((item) => item.isNotEmpty)
+            .toList(growable: false)
+        : const <String>[];
+
     return UpdateInfo(
       latestVersion: json['latestVersion'] ?? '1.0.0',
       latestBuildNumber: json['latestBuildNumber'] ?? 1,
       isMandatory: json['isMandatory'] ?? false,
       downloadUrl: safeDownloadUrl,
       releaseNotes: json['releaseNotes'] ?? 'A new update is available.',
+      sha256: normalizedSha,
+      highlights: highlights,
     );
   }
 }
 
+/// Platform bridge for checking Android unknown-app install permission and launching
+/// the native Package Installer sheet via a path-confined `FileProvider`.
+abstract class ApkInstallerBridge {
+  bool get supportsInAppApkInstall;
+  Future<bool> canRequestPackageInstalls();
+  Future<bool> openInstallPermissionSettings();
+  Future<bool> installApk(String filePath);
+}
+
+class MethodChannelApkInstallerBridge implements ApkInstallerBridge {
+  static const MethodChannel _channel =
+      MethodChannel('com.propertystack.mobile/app_updater');
+
+  const MethodChannelApkInstallerBridge();
+
+  @override
+  bool get supportsInAppApkInstall => !kIsWeb && Platform.isAndroid;
+
+  @override
+  Future<bool> canRequestPackageInstalls() async {
+    if (!supportsInAppApkInstall) return false;
+    try {
+      final allowed = await _channel.invokeMethod<bool>(
+        'canRequestPackageInstalls',
+      );
+      return allowed ?? false;
+    } on MissingPluginException {
+      return false;
+    } catch (e) {
+      debugPrint('[ApkInstallerBridge] canRequestPackageInstalls error: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> openInstallPermissionSettings() async {
+    if (!supportsInAppApkInstall) return false;
+    try {
+      final opened = await _channel.invokeMethod<bool>(
+        'openInstallPermissionSettings',
+      );
+      return opened ?? false;
+    } on MissingPluginException {
+      return false;
+    } catch (e) {
+      debugPrint(
+        '[ApkInstallerBridge] openInstallPermissionSettings error: $e',
+      );
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> installApk(String filePath) async {
+    if (!supportsInAppApkInstall) return false;
+    try {
+      final launched = await _channel.invokeMethod<bool>(
+        'installApk',
+        <String, dynamic>{'filePath': filePath},
+      );
+      return launched ?? false;
+    } on PlatformException catch (e) {
+      debugPrint('[ApkInstallerBridge] installApk PlatformException: $e');
+      throw UpdateException(
+        e.message ?? 'Unable to launch the Android installer.',
+      );
+    } on MissingPluginException {
+      return false;
+    }
+  }
+}
+
 class UpdateService {
-  final Dio _dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 15),
-    receiveTimeout: const Duration(seconds: 15),
-  ));
+  static const String _updatesSubdir = 'app_updates';
+  static final RegExp _cachedApkNameRegex =
+      RegExp(r'^propertystack-(.+)-(\d+)\.apk$');
+  static const Duration _pendingApkMaxAge = Duration(hours: 24);
+
+  final Dio _dio;
+  final ApkInstallerBridge installerBridge;
+
+  UpdateService({
+    Dio? dio,
+    ApkInstallerBridge? installerBridge,
+  })  : _dio = dio ??
+            Dio(BaseOptions(
+              connectTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 15),
+            )),
+        installerBridge =
+            installerBridge ?? const MethodChannelApkInstallerBridge();
 
   Future<UpdateInfo?> checkForUpdate({bool skipInDebug = true}) async {
     if (skipInDebug && kDebugMode) {
@@ -165,5 +295,193 @@ class UpdateService {
       }
     }
     return null;
+  }
+
+  Future<File> downloadUpdateApk(
+    UpdateInfo info, {
+    required void Function(int received, int total) onProgress,
+    CancelToken? cancelToken,
+    Directory? targetDirectory,
+  }) async {
+    if (!UpdateInfo.isTrustedDownloadUrl(info.downloadUrl)) {
+      throw const UpdateException(
+        'Update download source is not trusted. Please update from the official PropertyStack website.',
+      );
+    }
+
+    final baseDir = targetDirectory ?? await getTemporaryDirectory();
+    final updatesDir = Directory('${baseDir.path}/$_updatesSubdir');
+    if (!await updatesDir.exists()) {
+      await updatesDir.create(recursive: true);
+    }
+
+    final safeVersion =
+        info.latestVersion.replaceAll(RegExp(r'[^0-9a-zA-Z._-]'), '_');
+    final finalFile = File(
+      '${updatesDir.path}/propertystack-$safeVersion-${info.latestBuildNumber}.apk',
+    );
+    final partFile = File('${finalFile.path}.part');
+
+    // Reuse an already-downloaded, verified APK (e.g., if Android 11+ restarted
+    // the app after the user toggled "Allow from this source").
+    if (info.sha256 != null && await finalFile.exists()) {
+      final isValidCached = await _hasApkMagicBytes(finalFile) &&
+          await _verifySha256(finalFile, info.sha256!);
+      if (isValidCached) {
+        final size = await finalFile.length();
+        onProgress(size, size);
+        return finalFile;
+      }
+      await _safeDeleteFile(finalFile);
+    }
+
+    await _safeDeleteFile(partFile);
+
+    try {
+      await _dio.download(
+        info.downloadUrl,
+        partFile.path,
+        onReceiveProgress: onProgress,
+        cancelToken: cancelToken,
+        deleteOnError: true,
+        options: Options(
+          receiveTimeout: const Duration(minutes: 5),
+          followRedirects: true,
+          headers: const {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+          },
+        ),
+      );
+    } on DioException catch (e) {
+      await _safeDeleteFile(partFile);
+      if (CancelToken.isCancel(e)) {
+        rethrow;
+      }
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout) {
+        throw const UpdateException(
+          'Download timed out. Please check your connection and try again.',
+        );
+      }
+      if (e.type == DioExceptionType.connectionError) {
+        throw const UpdateException(
+          'Unable to download update. Please check your internet connection.',
+        );
+      }
+      throw const UpdateException(
+        'Failed to download the update package. Please try again.',
+      );
+    }
+
+    final isValidApk = await _hasApkMagicBytes(partFile);
+    if (!isValidApk) {
+      await _safeDeleteFile(partFile);
+      throw const UpdateException(
+        'Downloaded file is not a valid Android update package.',
+      );
+    }
+
+    final expectedSha256 = info.sha256;
+    if (expectedSha256 != null) {
+      final isVerified = await _verifySha256(partFile, expectedSha256);
+      if (!isVerified) {
+        await _safeDeleteFile(partFile);
+        throw const UpdateException(
+          'Downloaded update failed security verification. Please try again.',
+        );
+      }
+    }
+
+    await _safeDeleteFile(finalFile);
+    return partFile.rename(finalFile.path);
+  }
+
+  Future<void> cleanupOldUpdateApks({
+    Directory? targetDirectory,
+    String? currentVersion,
+    int? currentBuildNumber,
+  }) async {
+    try {
+      final baseDir = targetDirectory ?? await getTemporaryDirectory();
+      final updatesDir = Directory('${baseDir.path}/$_updatesSubdir');
+      if (!await updatesDir.exists()) return;
+
+      String? localVersion = currentVersion;
+      int? localBuild = currentBuildNumber;
+      if (localVersion == null || localBuild == null) {
+        try {
+          final packageInfo = await PackageInfo.fromPlatform();
+          localVersion = packageInfo.version;
+          localBuild = int.tryParse(packageInfo.buildNumber);
+        } catch (e) {
+          debugPrint('[UpdateService] PackageInfo unavailable during cleanup: $e');
+        }
+      }
+
+      final now = DateTime.now();
+      await for (final entity in updatesDir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final lowerPath = entity.path.toLowerCase();
+        if (lowerPath.endsWith('.part')) {
+          await _safeDeleteFile(entity);
+          continue;
+        }
+        if (!lowerPath.endsWith('.apk')) continue;
+
+        final fileName = entity.uri.pathSegments.isNotEmpty
+            ? entity.uri.pathSegments.last
+            : entity.path.split(Platform.pathSeparator).last;
+        final match = _cachedApkNameRegex.firstMatch(fileName);
+        if (localVersion != null && localBuild != null && match != null) {
+          final cachedVersion = match.group(1)!;
+          final cachedBuild = int.tryParse(match.group(2) ?? '');
+          if (cachedBuild != null) {
+            final isNewer = UpdateInfo.isServerUpdateNewer(
+              serverVersion: cachedVersion,
+              serverBuild: cachedBuild,
+              localVersion: localVersion,
+              localBuild: localBuild,
+            );
+            final age = now.difference(await entity.lastModified());
+            if (isNewer && age < _pendingApkMaxAge) {
+              continue;
+            }
+          }
+        }
+
+        await _safeDeleteFile(entity);
+      }
+    } catch (e) {
+      debugPrint('[UpdateService] cleanupOldUpdateApks skipped: $e');
+    }
+  }
+
+  Future<bool> _verifySha256(File file, String expectedSha256) async {
+    final digest = await sha256.bind(file.openRead()).first;
+    return digest.toString().toLowerCase() == expectedSha256.toLowerCase();
+  }
+
+  Future<bool> _hasApkMagicBytes(File file) async {
+    if (!await file.exists()) return false;
+    final length = await file.length();
+    if (length <= 4) return false;
+
+    final raf = await file.open(mode: FileMode.read);
+    try {
+      final header = await raf.read(2);
+      return header.length == 2 && header[0] == 0x50 && header[1] == 0x4B;
+    } finally {
+      await raf.close();
+    }
+  }
+
+  Future<void> _safeDeleteFile(File file) async {
+    try {
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (e) {
+      debugPrint('[UpdateService] Failed to delete ${file.path}: $e');
+    }
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/services/quick_unlock_service.dart';
+import '../domain/user.dart';
 import 'auth_notifier.dart';
 import 'widgets/pin_setup_sheet.dart';
 
@@ -30,7 +31,8 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   Future<void> _submit() async {
     final user = ref.read(authStateProvider).valueOrNull;
-    final requiresCurrentPassword = !(user?.mustChangePassword ?? false);
+    final isForcedChange = user?.mustChangePassword == true;
+    final requiresCurrentPassword = !isForcedChange;
 
     if (requiresCurrentPassword && _currentPasswordController.text.isEmpty) {
       setState(() => _error = 'Please enter your current password');
@@ -51,22 +53,39 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     });
 
     try {
-      final success = await ref.read(authStateProvider.notifier).changePassword(
-        _passwordController.text,
-        currentPassword: requiresCurrentPassword
-            ? _currentPasswordController.text
-            : null,
-      );
+      User? updatedUser;
+      final newPassword = _passwordController.text;
+
+      if (isForcedChange) {
+        // Call the repository directly so authStateProvider does NOT change yet
+        // (changing authStateProvider would make GoRouter unmount this screen
+        // before the user completes their 4-digit PIN setup).
+        updatedUser = await ref
+            .read(authRepositoryProvider)
+            .changePassword(newPassword);
+        if (user != null) {
+          await QuickUnlockService().syncUpdatedPassword(
+            email: user.email,
+            newPassword: newPassword,
+          );
+        }
+      } else {
+        final success = await ref.read(authStateProvider.notifier).changePassword(
+          newPassword,
+          currentPassword: _currentPasswordController.text,
+        );
+        if (!mounted) return;
+        if (!success) {
+          final notifier = ref.read(authStateProvider.notifier);
+          setState(() {
+            _error = notifier.lastError ?? 'Failed to update password. Please try again.';
+          });
+          return;
+        }
+        updatedUser = ref.read(authStateProvider).valueOrNull;
+      }
 
       if (!mounted) return;
-
-      if (!success) {
-        final notifier = ref.read(authStateProvider.notifier);
-        setState(() {
-          _error = notifier.lastError ?? 'Failed to update password. Please try again.';
-        });
-        return;
-      }
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -75,36 +94,47 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         ),
       );
 
-      final updatedUser = ref.read(authStateProvider).valueOrNull;
+      final targetUser = updatedUser ?? user;
       final quickUnlock = QuickUnlockService();
-      if (updatedUser != null &&
-          !(await quickUnlock.hasPinForEmail(updatedUser.email)) &&
+      if (targetUser != null &&
+          !(await quickUnlock.hasPinForEmail(targetUser.email)) &&
           mounted) {
+        setState(() => _isLoading = false);
         final pin = await showPinSetupSheet(
           context,
           firstName: ReturningUserProfile.deriveFirstName(
-            fullName: updatedUser.name,
-            email: updatedUser.email,
+            fullName: targetUser.name,
+            email: targetUser.email,
           ),
+          isDismissible: !isForcedChange,
         );
         if (pin != null) {
           await quickUnlock.savePinAndUser(
-            email: updatedUser.email,
-            password: _passwordController.text,
+            email: targetUser.email,
+            password: newPassword,
             pin: pin,
-            fullName: updatedUser.name,
+            fullName: targetUser.name,
           );
         }
       }
 
       if (!mounted) return;
+      if (isForcedChange) {
+        if (updatedUser != null) {
+          ref.read(authStateProvider.notifier).setUser(updatedUser);
+        } else {
+          await ref.read(authStateProvider.notifier).checkAuth();
+        }
+        if (!mounted) return;
+      }
+
       if (context.canPop()) {
         context.pop();
       } else {
-        final user = ref.read(authStateProvider).valueOrNull;
-        final isLandlord = user?.workspaces.any(
+        final activeUser = ref.read(authStateProvider).valueOrNull;
+        final isLandlord = activeUser?.workspaces.any(
           (m) => m.role == 'LANDLORD' || m.role == 'PROPERTY_MANAGER',
-        ) ?? (user?.role == 'LANDLORD' || user?.role == 'PROPERTY_MANAGER');
+        ) ?? (activeUser?.role == 'LANDLORD' || activeUser?.role == 'PROPERTY_MANAGER');
         context.go(isLandlord ? '/landlord' : '/');
       }
     } catch (e) {

@@ -129,5 +129,54 @@ void main() {
       expect(restored?.firstName, 'Justus');
       expect((await service.verifyPin('1357')).isSuccess, isTrue);
     });
+
+    test('verifyPin returns unsuccessful when deactivated on manual logout',
+        () async {
+      await service.savePinAndUser(
+        email: 'justus@example.com',
+        password: 'Secret123!',
+        pin: '1357',
+      );
+      await service.deactivateOnManualLogout();
+
+      final result = await service.verifyPin('1357');
+      expect(result.isSuccess, isFalse);
+      expect(result.isLockedOut, isFalse);
+      expect(result.remainingAttempts, 0);
+    });
+
+    test('verifyPin updates cached failedPinAttempts even for malformed PINs',
+        () async {
+      await service.savePinAndUser(
+        email: 'justus@example.com',
+        password: 'Secret123!',
+        pin: '1357',
+      );
+
+      final result = await service.verifyPin('12ab');
+      expect(result.isSuccess, isFalse);
+      expect(result.remainingAttempts, QuickUnlockService.maxPinAttempts - 1);
+      expect(service.cachedReturningUser?.failedPinAttempts, 1);
+    });
+
+    test(
+        'clearIfDifferentAccount clears previous user PIN and preserves same user PIN',
+        () async {
+      await service.savePinAndUser(
+        email: 'justus@example.com',
+        password: 'Secret123!',
+        pin: '1357',
+        fullName: 'Justus Adeyemi',
+      );
+
+      // Same account (case-insensitive) preserves PIN
+      await service.clearIfDifferentAccount('JUSTUS@example.com');
+      expect(await service.hasStoredPinForEmail('justus@example.com'), isTrue);
+
+      // Different account clears saved PIN
+      await service.clearIfDifferentAccount('other@example.com');
+      expect(await service.getReturningUser(), isNull);
+      expect(await service.hasStoredPinForEmail('justus@example.com'), isFalse);
+    });
   });
 }

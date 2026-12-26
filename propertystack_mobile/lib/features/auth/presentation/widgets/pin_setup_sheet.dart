@@ -49,13 +49,17 @@ class _PinSetupSheetState extends State<PinSetupSheet> {
   String _pin = '';
   String _firstPin = '';
   bool _isConfirming = false;
+  bool _isProcessing = false;
   String? _error;
 
   void _onDigit(String digit) {
-    if (_pin.length >= QuickUnlockService.pinLength) return;
+    if (_isProcessing || _pin.length >= QuickUnlockService.pinLength) return;
     setState(() {
       _pin += digit;
       _error = null;
+      if (_pin.length == QuickUnlockService.pinLength) {
+        _isProcessing = true;
+      }
     });
     if (_pin.length == QuickUnlockService.pinLength) {
       _onPinCompleted();
@@ -63,7 +67,7 @@ class _PinSetupSheetState extends State<PinSetupSheet> {
   }
 
   void _onBackspace() {
-    if (_pin.isEmpty) return;
+    if (_isProcessing || _pin.isEmpty) return;
     setState(() => _pin = _pin.substring(0, _pin.length - 1));
   }
 
@@ -77,6 +81,7 @@ class _PinSetupSheetState extends State<PinSetupSheet> {
         setState(() {
           _error = 'Choose a less predictable PIN (avoid 1234 or 1111).';
           _pin = '';
+          _isProcessing = false;
         });
         return;
       }
@@ -84,6 +89,7 @@ class _PinSetupSheetState extends State<PinSetupSheet> {
         _firstPin = _pin;
         _pin = '';
         _isConfirming = true;
+        _isProcessing = false;
       });
       return;
     }
@@ -95,6 +101,7 @@ class _PinSetupSheetState extends State<PinSetupSheet> {
         _pin = '';
         _firstPin = '';
         _isConfirming = false;
+        _isProcessing = false;
       });
       return;
     }
@@ -199,7 +206,11 @@ class _PinSetupSheetState extends State<PinSetupSheet> {
                       ),
               ),
             ),
-            PinKeypad(onDigit: _onDigit, onBackspace: _onBackspace),
+            PinKeypad(
+              isEnabled: !_isProcessing,
+              onDigit: _onDigit,
+              onBackspace: _onBackspace,
+            ),
           ],
         ),
       ),

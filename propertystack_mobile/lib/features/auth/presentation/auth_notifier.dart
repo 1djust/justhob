@@ -28,6 +28,8 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     ApiClient().onUnauthorized = () {
       debugPrint('[AuthNotifier] HTTP 401 Unauthorized detected. Redirecting user to login...');
       SocketService().disconnect();
+      BiometricService.resetSession();
+      LoginScreen.resetAutoPrompt();
       state = const AsyncValue.data(null);
     };
   }
@@ -89,6 +91,13 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
           fullName: user.name,
         ),
       );
+      if (ApiClient().isInitialized) {
+        unawaited(
+          SocketService().init().catchError((Object e) {
+            debugPrint('[AuthNotifier] Socket init skipped: $e');
+          }),
+        );
+      }
     }
   }
 

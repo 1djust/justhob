@@ -1,87 +1,1015 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import '../../features/auth/presentation/widgets/auth_watermark_background.dart';
+import '../services/lifecycle_service.dart';
 import '../services/update_service.dart';
+import '../theme/app_theme.dart';
 
-class AppUpdateDialog extends StatelessWidget {
+enum _UpdatePhase {
+  idle,
+  downloading,
+  verifying,
+  needsPermission,
+  readyToInstall,
+  error,
+}
+
+typedef ExternalUrlLaunchFn = Future<bool> Function(Uri url);
+
+class AppUpdateDialog extends StatefulWidget {
   final UpdateInfo updateInfo;
+  final UpdateService? updateService;
+  final ExternalUrlLaunchFn? externalUrlLauncher;
 
-  const AppUpdateDialog({super.key, required this.updateInfo});
+  const AppUpdateDialog({
+    super.key,
+    required this.updateInfo,
+    this.updateService,
+    this.externalUrlLauncher,
+  });
 
-  static Future<void> show(BuildContext context, UpdateInfo updateInfo) async {
-    return showDialog(
-      context: context,
-      barrierDismissible: !updateInfo.isMandatory,
-      builder: (context) => PopScope(
-        canPop: !updateInfo.isMandatory,
-        child: AppUpdateDialog(updateInfo: updateInfo),
-      ),
-    );
+  static bool _isShowing = false;
+  static String? _dismissedVersionKey;
+
+  static String _versionKey(UpdateInfo info) =>
+      '${info.latestVersion}+${info.latestBuildNumber}';
+
+  @visibleForTesting
+  static void resetSessionState() {
+    _isShowing = false;
+    _dismissedVersionKey = null;
   }
 
-  Future<void> _launchDownloadUrl() async {
-    if (!UpdateInfo.isTrustedDownloadUrl(updateInfo.downloadUrl)) {
+  static Future<void> show(
+    BuildContext context,
+    UpdateInfo updateInfo, {
+    UpdateService? updateService,
+    ExternalUrlLaunchFn? externalUrlLauncher,
+  }) async {
+    if (_isShowing) return;
+    if (!updateInfo.isMandatory &&
+        _dismissedVersionKey == _versionKey(updateInfo)) {
+      return;
+    }
+
+    _isShowing = true;
+    try {
+      await Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => PopScope(
+            canPop: !updateInfo.isMandatory,
+            child: AppUpdateDialog(
+              updateInfo: updateInfo,
+              updateService: updateService,
+              externalUrlLauncher: externalUrlLauncher,
+            ),
+          ),
+        ),
+      );
+    } finally {
+      _isShowing = false;
+    }
+  }
+
+  @override
+  State<AppUpdateDialog> createState() => _AppUpdateDialogState();
+}
+
+class _AppUpdateDialogState extends State<AppUpdateDialog>
+    with WidgetsBindingObserver {
+  late final UpdateService _updateService =
+      widget.updateService ?? UpdateService();
+
+  _UpdatePhase _phase = _UpdatePhase.idle;
+  double _progress = 0.0;
+  int _receivedBytes = 0;
+  int _totalBytes = 0;
+  bool _hasDeterminateProgress = false;
+  bool _isHoldingSystemPickerLock = false;
+  String? _errorMessage;
+  File? _downloadedApk;
+  CancelToken? _cancelToken;
+
+  void _acquireExternalHandoffLock() {
+    _isHoldingSystemPickerLock = true;
+    LifecycleService.setSystemPickerActive(true);
+  }
+
+  void _releaseExternalHandoffLock() {
+    if (!_isHoldingSystemPickerLock) return;
+    _isHoldingSystemPickerLock = false;
+    LifecycleService.setSystemPickerActive(false);
+  }
+
+  String _formatMb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(1);
+
+  bool get _canInstallInApp =>
+      _updateService.installerBridge.supportsInAppApkInstall &&
+      widget.updateInfo.isDirectApkDownload;
+
+  bool get _canDismiss =>
+      !widget.updateInfo.isMandatory &&
+      _phase != _UpdatePhase.downloading &&
+      _phase != _UpdatePhase.verifying;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cancelToken?.cancel('disposed');
+    _releaseExternalHandoffLock();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+
+    if (_phase == _UpdatePhase.needsPermission && _downloadedApk != null) {
+      _checkPermissionAfterResume();
+    } else if (_isHoldingSystemPickerLock) {
+      _releaseExternalHandoffLock();
+    }
+  }
+
+  Future<void> _checkPermissionAfterResume() async {
+    final allowed =
+        await _updateService.installerBridge.canRequestPackageInstalls();
+    if (!mounted) {
+      _releaseExternalHandoffLock();
+      return;
+    }
+    if (!allowed || _downloadedApk == null) {
+      _releaseExternalHandoffLock();
+      return;
+    }
+    setState(() {
+      _phase = _UpdatePhase.readyToInstall;
+      _errorMessage = null;
+    });
+    await _launchInstaller();
+  }
+
+  Future<void> _openInstallSettings() async {
+    _acquireExternalHandoffLock();
+    final opened =
+        await _updateService.installerBridge.openInstallPermissionSettings();
+    if (!opened) {
+      _releaseExternalHandoffLock();
+    }
+  }
+
+  void _dismissOptionalUpdate() {
+    if (!_canDismiss) return;
+    AppUpdateDialog._dismissedVersionKey =
+        AppUpdateDialog._versionKey(widget.updateInfo);
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _handlePrimaryAction() async {
+    if (!_canInstallInApp) {
+      await _launchExternalBrowser();
+      return;
+    }
+
+    switch (_phase) {
+      case _UpdatePhase.idle:
+      case _UpdatePhase.error:
+        await _startInAppDownload();
+      case _UpdatePhase.needsPermission:
+        await _openInstallSettings();
+      case _UpdatePhase.readyToInstall:
+        await _launchInstaller();
+      case _UpdatePhase.downloading:
+      case _UpdatePhase.verifying:
+        return;
+    }
+  }
+
+  Future<void> _startInAppDownload() async {
+    final cancelToken = CancelToken();
+    setState(() {
+      _phase = _UpdatePhase.downloading;
+      _progress = 0.0;
+      _receivedBytes = 0;
+      _totalBytes = 0;
+      _hasDeterminateProgress = false;
+      _errorMessage = null;
+      _cancelToken = cancelToken;
+    });
+
+    try {
+      final apkFile = await _updateService.downloadUpdateApk(
+        widget.updateInfo,
+        cancelToken: cancelToken,
+        onProgress: (received, total) {
+          if (!mounted) return;
+          if (total > 0) {
+            final fraction = (received / total).clamp(0.0, 1.0);
+            setState(() {
+              _receivedBytes = received;
+              _totalBytes = total;
+              _hasDeterminateProgress = true;
+              _progress = fraction;
+              if (received >= total) {
+                _phase = _UpdatePhase.verifying;
+              }
+            });
+          } else {
+            setState(() {
+              _receivedBytes = received;
+              _totalBytes = 0;
+              _hasDeterminateProgress = false;
+            });
+          }
+        },
+      );
+      if (!mounted) return;
+
+      _cancelToken = null;
+      _downloadedApk = apkFile;
+      HapticFeedback.mediumImpact();
+
+      final canInstall =
+          await _updateService.installerBridge.canRequestPackageInstalls();
+      if (!mounted) return;
+
+      if (canInstall) {
+        setState(() {
+          _progress = 1.0;
+          _hasDeterminateProgress = true;
+          _phase = _UpdatePhase.readyToInstall;
+        });
+        await _launchInstaller();
+      } else {
+        setState(() {
+          _progress = 1.0;
+          _hasDeterminateProgress = true;
+          _phase = _UpdatePhase.needsPermission;
+        });
+      }
+    } on DioException catch (e) {
+      _cancelToken = null;
+      if (!mounted) return;
+      if (CancelToken.isCancel(e)) {
+        setState(() {
+          _phase = _UpdatePhase.idle;
+          _progress = 0.0;
+          _hasDeterminateProgress = false;
+          _errorMessage = null;
+        });
+        return;
+      }
+      setState(() {
+        _phase = _UpdatePhase.error;
+        _errorMessage =
+            'Failed to download the update package. Please try again.';
+      });
+    } on UpdateException catch (e) {
+      _cancelToken = null;
+      if (!mounted) return;
+      setState(() {
+        _phase = _UpdatePhase.error;
+        _errorMessage = e.message;
+      });
+    } catch (e) {
+      _cancelToken = null;
+      debugPrint('[AppUpdateDialog] Unexpected download error: $e');
+      if (!mounted) return;
+      setState(() {
+        _phase = _UpdatePhase.error;
+        _errorMessage = 'Something went wrong while downloading the update.';
+      });
+    }
+  }
+
+  Future<void> _launchInstaller() async {
+    final apkFile = _downloadedApk;
+    if (apkFile == null) return;
+    _acquireExternalHandoffLock();
+    try {
+      final launched =
+          await _updateService.installerBridge.installApk(apkFile.path);
+      if (!launched) {
+        _releaseExternalHandoffLock();
+        if (mounted) {
+          setState(() {
+            _phase = _UpdatePhase.error;
+            _errorMessage =
+                'Could not open the Android installer. You can retry or download in your browser.';
+          });
+        }
+      }
+    } on UpdateException catch (e) {
+      _releaseExternalHandoffLock();
+      if (!mounted) return;
+      setState(() {
+        _phase = _UpdatePhase.error;
+        _errorMessage = e.message;
+      });
+    } catch (e) {
+      _releaseExternalHandoffLock();
+      debugPrint('[AppUpdateDialog] Installer launch failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _phase = _UpdatePhase.error;
+        _errorMessage =
+            'Could not open the Android installer. You can retry or download in your browser.';
+      });
+    }
+  }
+
+  Future<void> _launchExternalBrowser() async {
+    if (!UpdateInfo.isTrustedDownloadUrl(widget.updateInfo.downloadUrl)) {
       debugPrint('[AppUpdateDialog] Refused to launch untrusted update URL');
       return;
     }
-    final uri = Uri.parse(updateInfo.downloadUrl);
+    final uri = Uri.parse(widget.updateInfo.downloadUrl);
     try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (widget.externalUrlLauncher != null) {
+        await widget.externalUrlLauncher!(uri);
+      } else {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
     } catch (e) {
-      debugPrint('Could not launch $uri: $e');
+      debugPrint('[AppUpdateDialog] Could not launch $uri: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not open download link. Please try again.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  String _headingText() {
+    switch (_phase) {
+      case _UpdatePhase.idle:
+        return widget.updateInfo.isMandatory
+            ? 'New update is available'
+            : 'An update is available';
+      case _UpdatePhase.downloading:
+        return 'Downloading update';
+      case _UpdatePhase.verifying:
+        return 'Verifying update';
+      case _UpdatePhase.needsPermission:
+        return 'Allow app installs';
+      case _UpdatePhase.readyToInstall:
+        return 'Update ready to install';
+      case _UpdatePhase.error:
+        return 'Update could not complete';
+    }
+  }
+
+  String _primaryButtonLabel() {
+    switch (_phase) {
+      case _UpdatePhase.idle:
+        return 'Update Now';
+      case _UpdatePhase.downloading:
+        if (_hasDeterminateProgress) {
+          return 'Downloading ${(_progress * 100).round()}%';
+        }
+        return _receivedBytes > 0
+            ? 'Downloading ${_formatMb(_receivedBytes)} MB...'
+            : 'Downloading...';
+      case _UpdatePhase.verifying:
+        return 'Verifying...';
+      case _UpdatePhase.needsPermission:
+        return 'Open Install Settings';
+      case _UpdatePhase.readyToInstall:
+        return 'Install Update';
+      case _UpdatePhase.error:
+        return 'Retry Download';
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: Row(
+    final info = widget.updateInfo;
+    final inkPrimary = AppTheme.inkPrimary(context);
+    final inkSecondary = AppTheme.inkSecondary(context);
+    final hairline = AppTheme.hairlineBorder(context);
+    final cobalt = AppTheme.cobalt(context);
+
+    return Scaffold(
+      backgroundColor: AppTheme.scaffoldColor(context),
+      body: Stack(
         children: [
-          const Icon(Icons.system_update_rounded, color: Colors.indigo),
-          const SizedBox(width: 8),
-          const Text('Update Available'),
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: AuthWatermarkBackground(height: 260),
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                _buildTopBar(context, inkPrimary),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 12),
+                        _HeroBadge(phase: _phase, isMandatory: info.isMandatory),
+                        const SizedBox(height: 24),
+                        Text(
+                          _headingText(),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.5,
+                            color: inkPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _VersionPill(
+                              label: 'Version ${info.latestVersion}',
+                              color: cobalt,
+                            ),
+                            if (info.isMandatory)
+                              const _VersionPill(
+                                label: 'Required update',
+                                color: AppTheme.dangerColor,
+                              ),
+                          ],
+                        ),
+                        if (info.isMandatory &&
+                            _phase == _UpdatePhase.idle) ...[
+                          const SizedBox(height: 14),
+                          Text(
+                            'This version of PropertyStack is no longer supported. Update now to continue.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              height: 1.45,
+                              color: inkSecondary,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 28),
+                        Divider(height: 1, color: hairline),
+                        const SizedBox(height: 24),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            "What's new in ${info.latestVersion}",
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: inkPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        if (info.highlights.isNotEmpty)
+                          ...info.highlights.map(
+                            (highlight) => _HighlightRow(
+                              text: highlight,
+                              cobalt: cobalt,
+                              inkSecondary: inkSecondary,
+                            ),
+                          )
+                        else
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              info.releaseNotes,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                height: 1.55,
+                                color: inkSecondary,
+                              ),
+                            ),
+                          ),
+                        if (_phase == _UpdatePhase.needsPermission) ...[
+                          const SizedBox(height: 20),
+                          const _InfoBanner(
+                            icon: Icons.admin_panel_settings_outlined,
+                            color: AppTheme.warningColor,
+                            text:
+                                'Turn on "Allow from this source" for PropertyStack once in Settings, then return here to finish installing.',
+                          ),
+                        ],
+                        if (_phase == _UpdatePhase.error &&
+                            _errorMessage != null) ...[
+                          const SizedBox(height: 20),
+                          _InfoBanner(
+                            icon: Icons.error_outline_rounded,
+                            color: AppTheme.dangerColor,
+                            text: _errorMessage!,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                _buildBottomActions(context, inkSecondary),
+              ],
+            ),
+          ),
         ],
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
+    );
+  }
+
+  Widget _buildTopBar(BuildContext context, Color inkPrimary) {
+    return SizedBox(
+      height: 56,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: [
+            if (_canDismiss)
+              IconButton(
+                tooltip: 'Close',
+                onPressed: _dismissOptionalUpdate,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                icon: Icon(Icons.close_rounded, color: inkPrimary),
+              )
+            else
+              const SizedBox(width: 48),
+            Expanded(
+              child: Text(
+                'App Update',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: inkPrimary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 48),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _downloadHelperText() {
+    if (_phase == _UpdatePhase.downloading) {
+      if (_hasDeterminateProgress && _totalBytes > 0) {
+        return '${_formatMb(_receivedBytes)} / ${_formatMb(_totalBytes)} MB • Keep the app open';
+      }
+      if (_receivedBytes > 0) {
+        return '${_formatMb(_receivedBytes)} MB downloaded • Keep the app open';
+      }
+    }
+    return 'Keep the app open while the update downloads.';
+  }
+
+  Widget _buildBottomActions(BuildContext context, Color inkSecondary) {
+    final showHelperNote =
+        _phase == _UpdatePhase.downloading || _phase == _UpdatePhase.verifying;
+    final showBrowserFallback = _canInstallInApp &&
+        (_phase == _UpdatePhase.error ||
+            _phase == _UpdatePhase.needsPermission ||
+            _phase == _UpdatePhase.readyToInstall);
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showHelperNote) ...[
+              Text(
+                _downloadHelperText(),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: inkSecondary),
+              ),
+              const SizedBox(height: 12),
+            ],
+            _buildPrimaryButton(context),
+            const SizedBox(height: 8),
+            if (_phase == _UpdatePhase.downloading &&
+                !widget.updateInfo.isMandatory)
+              TextButton(
+                key: const ValueKey('cancel_download_btn'),
+                onPressed: () => _cancelToken?.cancel('user_cancelled'),
+                style: TextButton.styleFrom(
+                  foregroundColor: inkSecondary,
+                  minimumSize: const Size(88, 48),
+                ),
+                child: const Text('Cancel download'),
+              )
+            else if (_canDismiss)
+              TextButton(
+                key: const ValueKey('not_now_btn'),
+                onPressed: _dismissOptionalUpdate,
+                style: TextButton.styleFrom(
+                  foregroundColor: inkSecondary,
+                  minimumSize: const Size(88, 48),
+                ),
+                child: const Text('Not now'),
+              ),
+            if (showBrowserFallback)
+              TextButton(
+                key: const ValueKey('browser_fallback_btn'),
+                onPressed: _launchExternalBrowser,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppTheme.cobalt(context),
+                  minimumSize: const Size(88, 44),
+                  textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                child: const Text('Download in browser instead'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPrimaryButton(BuildContext context) {
+    final label = _primaryButtonLabel();
+
+    if (_phase == _UpdatePhase.downloading) {
+      return _ProgressActionButton(
+        label: label,
+        progress: _progress,
+        isIndeterminate: !_hasDeterminateProgress,
+      );
+    }
+
+    final isVerifying = _phase == _UpdatePhase.verifying;
+    final backgroundColor = _phase == _UpdatePhase.readyToInstall
+        ? AppTheme.successColor
+        : AppTheme.cobalt(context);
+
+    return SizedBox(
+      width: double.infinity,
+      height: 56,
+      child: ElevatedButton(
+        onPressed: isVerifying ? null : _handlePrimaryAction,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: backgroundColor,
+          disabledBackgroundColor: backgroundColor.withValues(alpha: 0.75),
+          foregroundColor: Colors.white,
+          disabledForegroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          textStyle: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.1,
+          ),
+        ),
+        child: isVerifying
+            ? const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: Colors.white,
+                    ),
+                  ),
+                  SizedBox(width: 10),
+                  Text('Verifying...'),
+                ],
+              )
+            : Text(label),
+      ),
+    );
+  }
+}
+
+class _HeroBadge extends StatelessWidget {
+  final _UpdatePhase phase;
+  final bool isMandatory;
+
+  const _HeroBadge({
+    required this.phase,
+    required this.isMandatory,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cobalt = AppTheme.cobalt(context);
+    final List<Color> gradientColors;
+    final IconData icon;
+    final Color shadowColor;
+
+    switch (phase) {
+      case _UpdatePhase.readyToInstall:
+        gradientColors = const [AppTheme.successColor, Color(0xFF047857)];
+        icon = Icons.check_rounded;
+        shadowColor = AppTheme.successColor;
+      case _UpdatePhase.error:
+        gradientColors = const [AppTheme.dangerColor, Color(0xFFB91C1C)];
+        icon = Icons.error_outline_rounded;
+        shadowColor = AppTheme.dangerColor;
+      case _UpdatePhase.needsPermission:
+        gradientColors = const [AppTheme.warningColor, Color(0xFFB45309)];
+        icon = Icons.admin_panel_settings_outlined;
+        shadowColor = AppTheme.warningColor;
+      case _UpdatePhase.idle:
+      case _UpdatePhase.downloading:
+      case _UpdatePhase.verifying:
+        gradientColors = [cobalt, AppTheme.brandCobaltDark];
+        icon = isMandatory
+            ? Icons.rocket_launch_rounded
+            : Icons.arrow_upward_rounded;
+        shadowColor = cobalt;
+    }
+
+    return Container(
+      width: 84,
+      height: 84,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: gradientColors,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: shadowColor.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Icon(icon, color: Colors.white, size: 42),
+    );
+  }
+}
+
+class _VersionPill extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _VersionPill({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: AppTheme.isDark(context) ? 0.18 : 0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: color.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+class _HighlightRow extends StatelessWidget {
+  final String text;
+  final Color cobalt;
+  final Color inkSecondary;
+
+  const _HighlightRow({
+    required this.text,
+    required this.cobalt,
+    required this.inkSecondary,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Version ${updateInfo.latestVersion} is now available.',
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          Text(updateInfo.releaseNotes),
-          if (updateInfo.isMandatory) ...[
-            const SizedBox(height: 16),
-            const Text(
-              'This is a required update.',
-              style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 12),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: cobalt,
+                shape: BoxShape.circle,
+              ),
             ),
-          ]
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 14.5,
+                height: 1.5,
+                color: inkSecondary,
+              ),
+            ),
+          ),
         ],
       ),
-      actions: [
-        if (!updateInfo.isMandatory)
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(88, 48),
-              tapTargetSize: MaterialTapTargetSize.padded,
-            ),
-            child: const Text('Later', style: TextStyle(color: Colors.grey)),
-          ),
-        ElevatedButton(
-          onPressed: _launchDownloadUrl,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.indigo,
-            foregroundColor: Colors.white,
-            minimumSize: const Size(88, 48),
-            tapTargetSize: MaterialTapTargetSize.padded,
-          ),
-          child: const Text('Download Update'),
-        ),
-      ],
     );
+  }
+}
+
+class _InfoBanner extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  const _InfoBanner({
+    required this.icon,
+    required this.color,
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: color.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                fontWeight: FontWeight.w500,
+                color: isDark ? AppTheme.darkTextPrimary : AppTheme.brandNavy,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressActionButton extends StatelessWidget {
+  final String label;
+  final double progress;
+  final bool isIndeterminate;
+
+  const _ProgressActionButton({
+    required this.label,
+    required this.progress,
+    this.isIndeterminate = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cobalt = AppTheme.cobalt(context);
+    final clamped = progress.clamp(0.0, 1.0);
+    final isDark = AppTheme.isDark(context);
+    final trackColor = cobalt.withValues(alpha: isDark ? 0.22 : 0.14);
+    final baseTextColor = isDark ? AppTheme.darkTextPrimary : cobalt;
+
+    if (isIndeterminate) {
+      return Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                LinearProgressIndicator(
+                  minHeight: 56,
+                  backgroundColor: trackColor,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    cobalt.withValues(alpha: 0.45),
+                  ),
+                ),
+                Center(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : AppTheme.brandNavy,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Semantics(
+      label: label,
+      value: '${(clamped * 100).round()}%',
+      excludeSemantics: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: SizedBox(
+          width: double.infinity,
+          height: 56,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(color: trackColor),
+              Center(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: baseTextColor,
+                  ),
+                ),
+              ),
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: clamped),
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                builder: (context, animatedValue, child) {
+                  return ClipRect(
+                    clipper: _WidthFractionClipper(animatedValue),
+                    child: child,
+                  );
+                },
+                child: ColoredBox(
+                  color: cobalt,
+                  child: Center(
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WidthFractionClipper extends CustomClipper<Rect> {
+  final double fraction;
+
+  const _WidthFractionClipper(this.fraction);
+
+  @override
+  Rect getClip(Size size) {
+    return Rect.fromLTWH(0, 0, size.width * fraction.clamp(0.0, 1.0), size.height);
+  }
+
+  @override
+  bool shouldReclip(covariant _WidthFractionClipper oldClipper) {
+    return oldClipper.fraction != fraction;
   }
 }

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -49,6 +50,66 @@ class ApiClient {
   /// Returns true only when the target request resolves to our own trusted API origin.
   bool _isTrustedApiTarget(RequestOptions options) {
     return isTrustedApiOrigin(options.uri, ApiConfig.baseUrl);
+  }
+
+  /// Returns true when an HTTP 401 from [uri] indicates an expired/invalid session
+  /// (and should log the user out) rather than wrong credentials on an auth endpoint.
+  @visibleForTesting
+  static bool shouldClearSessionOn401(
+    Uri uri,
+    String trustedBaseUrl,
+    dynamic responseData,
+  ) {
+    if (!isTrustedApiOrigin(uri, trustedBaseUrl)) {
+      return false;
+    }
+
+    final path = uri.path.toLowerCase();
+    const publicCredentialPaths = <String>[
+      '/auth/login',
+      '/auth/register',
+      '/auth/verify-otp',
+      '/auth/resend-otp',
+      '/auth/reset-password-request',
+    ];
+    for (final suffix in publicCredentialPaths) {
+      if (path.endsWith(suffix)) {
+        return false;
+      }
+    }
+
+    if (path.endsWith('/auth/change-password')) {
+      final message = _extractErrorMessageFromBody(responseData)?.toLowerCase() ?? '';
+      if (message.contains('current password')) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  static String? _extractErrorMessageFromBody(dynamic responseData) {
+    dynamic data = responseData;
+    if (data is String) {
+      try {
+        data = jsonDecode(data);
+      } catch (_) {
+        return data;
+      }
+    }
+    if (data is Map) {
+      final error = data['error'];
+      if (error is Map && error['message'] != null) {
+        return error['message'].toString();
+      }
+      if (error is String) {
+        return error;
+      }
+      if (data['message'] != null) {
+        return data['message'].toString();
+      }
+    }
+    return null;
   }
 
   /// Removes any legacy plaintext cookie jar directory from older app builds.
@@ -137,7 +198,12 @@ class ApiClient {
           return handler.next(options);
         },
         onError: (DioException e, handler) async {
-          if (e.response?.statusCode == 401 && _isTrustedApiTarget(e.requestOptions)) {
+          if (e.response?.statusCode == 401 &&
+              shouldClearSessionOn401(
+                e.requestOptions.uri,
+                ApiConfig.baseUrl,
+                e.response?.data,
+              )) {
             // Token expired or invalid, purge session data and invoke callback
             await clearSession();
             onUnauthorized?.call();

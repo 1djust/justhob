@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'auth_notifier.dart';
 import '../domain/user.dart';
@@ -56,6 +55,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
     _hasAutoPrompted = false;
   }
 
+  bool get _isDeepLinkEntry =>
+      widget.onboarded || (widget.initialEmail?.trim().isNotEmpty ?? false);
+
   @override
   void initState() {
     super.initState();
@@ -66,9 +68,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
       _dismissInAppBrowserIfOpen();
     }
     WidgetsBinding.instance.addObserver(this);
-    final isDeepLinkEntry = widget.onboarded ||
-        (widget.initialEmail?.trim().isNotEmpty ?? false);
-    if (!isDeepLinkEntry) {
+    if (!_isDeepLinkEntry) {
       _returningUser = QuickUnlockService().cachedReturningUser;
       _loadReturningUser();
     }
@@ -107,22 +107,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
   }
 
   Future<void> _checkBiometricOnResume() async {
-    if (_isPromptingBiometric || _isSubmitting) return;
+    if (_isDeepLinkEntry || _isPromptingBiometric || _isSubmitting) return;
+    await _loadReturningUser();
+    if (!mounted || (_returningUser?.isPinLocked ?? false)) return;
     if (await QuickUnlockService().isManuallyLoggedOut()) return;
     final bio = BiometricService();
+    final readiness = await bio.checkBiometricReadiness();
     final enabled = await bio.isBiometricEnabled();
     if (!mounted) return;
 
-    if (enabled && !_hasAutoPrompted && !BiometricService.isAuthenticated) {
+    if (enabled &&
+        readiness.hasEnrolledBiometrics &&
+        !_hasAutoPrompted &&
+        !BiometricService.isAuthenticated) {
       _hasAutoPrompted = true;
       _handleBiometricLogin();
     }
   }
 
   Future<void> _loadReturningUser() async {
-    final isDeepLinkEntry = widget.onboarded ||
-        (widget.initialEmail?.trim().isNotEmpty ?? false);
-    if (isDeepLinkEntry) {
+    if (_isDeepLinkEntry) {
       if (_returningUser != null && mounted) {
         setState(() => _returningUser = null);
       }
@@ -149,7 +153,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
 
   Future<void> _checkBiometric() async {
     final bio = BiometricService();
-    final supported = await bio.isDeviceSupported();
+    final readiness = await bio.checkBiometricReadiness();
+    final supported = readiness.hasEnrolledBiometrics;
     final manuallyLoggedOut = await QuickUnlockService().isManuallyLoggedOut();
     final enabled = !manuallyLoggedOut && await bio.isBiometricEnabled();
     if (mounted) {
@@ -163,7 +168,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
       final lifecycleState = WidgetsBinding.instance.lifecycleState;
       final isForeground =
           lifecycleState == null || lifecycleState == AppLifecycleState.resumed;
-      if (enabled && !_hasAutoPrompted && !BiometricService.isAuthenticated && isForeground) {
+      if (!_isDeepLinkEntry &&
+          enabled &&
+          supported &&
+          !(_returningUser?.isPinLocked ?? false) &&
+          !_hasAutoPrompted &&
+          !BiometricService.isAuthenticated &&
+          isForeground) {
         _hasAutoPrompted = true;
         _handleBiometricLogin();
       }
@@ -172,7 +183,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
 
   Future<void> _handleBiometricLogin({bool manualTrigger = false}) async {
     if (_isPromptingBiometric || _isSubmitting) return;
+    if (_returningUser?.isPinLocked ?? false) return;
+
     if (manualTrigger) {
+      if (_errorMessage != null) {
+        setState(() => _errorMessage = null);
+      }
       _hasCancelledBiometric = false;
       BiometricService.resetSession();
       final readiness = await BiometricService().checkBiometricReadiness();
@@ -206,36 +222,52 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
 
       if (success) {
         setState(() => _isSubmitting = true);
+        final expectedEmail = _returningUser?.email.trim().toLowerCase();
         final bioCreds = await bio.getStoredCredentials();
-        final credentials =
-            bioCreds ?? await QuickUnlockService().getStoredCredentials();
-        if (credentials != null && mounted) {
-          if (bioCreds == null) {
-            await bio.enableBiometric(
-              credentials['email']!,
-              credentials['password']!,
-            );
+        final bioEmail = bioCreds?['email']?.trim().toLowerCase();
+        final isBioMatch = bioCreds != null &&
+            (expectedEmail == null || bioEmail == expectedEmail);
+
+        Map<String, String>? credentials = isBioMatch ? bioCreds : null;
+        if (credentials == null) {
+          final quickCreds = await QuickUnlockService().getStoredCredentials();
+          final quickEmail = quickCreds?['email']?.trim().toLowerCase();
+          if (quickCreds != null &&
+              (expectedEmail == null || quickEmail == expectedEmail)) {
+            credentials = quickCreds;
           }
-          await ref.read(authStateProvider.notifier).login(
-                credentials['email']!,
-                credentials['password']!,
-              );
+        }
+
+        if (credentials != null && mounted) {
+          final email = credentials['email']!.trim();
+          final password = credentials['password']!;
+          await ref.read(authStateProvider.notifier).login(email, password);
           final authState = ref.read(authStateProvider);
           if (authState.hasValue && authState.value != null && mounted) {
-            setState(() => _isSubmitting = false);
-            GoRouter.maybeOf(context)?.go('/');
+            await QuickUnlockService().resetFailedAttempts();
+            if (!isBioMatch) {
+              await bio.enableBiometric(email, password);
+            }
+            if (mounted) {
+              setState(() => _isSubmitting = false);
+            }
             return;
           } else if (mounted) {
             setState(() {
               _isSubmitting = false;
-              _errorMessage = 'Biometric login failed. Please sign in manually.';
+              _errorMessage = _formatSavedCredentialLoginError(
+                authState.error,
+                isBiometric: true,
+              );
             });
             BiometricService.resetSession();
           }
         } else if (mounted) {
           setState(() {
             _isSubmitting = false;
-            _errorMessage = 'No saved credentials. Please sign in manually.';
+            _errorMessage = _returningUser != null
+                ? 'Saved sign-in details are missing. Tap "Forgot PIN?" to verify your password.'
+                : 'No saved credentials. Please sign in manually.';
           });
           BiometricService.resetSession();
         }
@@ -274,21 +306,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
       });
 
       try {
+        final email = _emailController.text.trim();
         final authRepo = ref.read(authRepositoryProvider);
         final user = await authRepo.login(
-          _emailController.text,
+          email,
           _passwordController.text,
         );
+        if (user == null) {
+          throw Exception('Login failed. Please try again.');
+        }
+
+        // Always isolate accounts immediately so a previous user's PIN or
+        // biometric credentials can never linger (even on temp-password logins).
+        await QuickUnlockService().clearIfDifferentAccount(email);
 
         // Login succeeded, valid credentials!
         await _ensureQuickUnlockPin(
-          email: _emailController.text.trim(),
+          email: email,
           password: _passwordController.text,
           user: user,
         );
 
         // Show dialog BEFORE updating the global auth provider
-        if (_biometricAvailable && !_biometricEnabled && mounted) {
+        if (!user.mustChangePassword &&
+            _biometricAvailable &&
+            !_biometricEnabled &&
+            mounted) {
           setState(() => _isSubmitting = false);
           await _showEnableBiometricDialog();
         }
@@ -437,6 +480,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
     return _signInWithSavedCredentials(email, password);
   }
 
+  String _formatSavedCredentialLoginError(
+    Object? error, {
+    required bool isBiometric,
+  }) {
+    final raw = error?.toString().replaceFirst('Exception: ', '') ?? '';
+    final lower = raw.toLowerCase();
+    final isStalePassword = lower.contains('invalid') ||
+        lower.contains('password') ||
+        lower.contains('credentials') ||
+        lower.contains('unauthorized') ||
+        lower.contains('401');
+
+    if (isStalePassword && _returningUser != null) {
+      return 'Your account password changed. Tap "Forgot PIN?" to verify your new password.';
+    }
+    if (raw.isNotEmpty) {
+      return raw;
+    }
+    return isBiometric
+        ? 'Biometric login failed. Please sign in manually.'
+        : 'Sign-in failed. Please try again.';
+  }
+
   Future<String?> _signInWithSavedCredentials(String email, String password) async {
     await ref.read(authStateProvider.notifier).login(email, password);
     if (!mounted) return null;
@@ -447,10 +513,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
     }
 
     setState(() => _isSubmitting = false);
-    final error = authState.error;
-    return error == null
-        ? 'Sign-in failed. Please try again.'
-        : error.toString().replaceFirst('Exception: ', '');
+    return _formatSavedCredentialLoginError(
+      authState.error,
+      isBiometric: false,
+    );
   }
 
   Future<void> _handleForgotPin() async {
@@ -462,6 +528,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
       email: profile.email,
       onVerify: (password) =>
           ref.read(authRepositoryProvider).login(profile.email, password),
+      onForgotPassword: () =>
+          _showForgotPasswordDialog(context, initialEmail: profile.email),
     );
     if (verified == null || !mounted) return;
 
@@ -566,7 +634,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
           ElevatedButton(
             onPressed: () async {
               await BiometricService().enableBiometric(
-                _emailController.text,
+                _emailController.text.trim(),
                 _passwordController.text,
               );
               if (!mounted) return;
@@ -687,6 +755,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
         onBiometricTap: () => _handleBiometricLogin(manualTrigger: true),
         onForgotPin: _handleForgotPin,
         onSwitchAccount: _handleSwitchAccount,
+        onClearExternalError: () {
+          if (_errorMessage != null) {
+            setState(() => _errorMessage = null);
+          }
+        },
       );
     }
 
@@ -1004,62 +1077,107 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
     );
   }
 
-  void _showForgotPasswordDialog(BuildContext context) {
-    final controller = TextEditingController();
-    showAdaptiveDialog(
+  void _showForgotPasswordDialog(
+    BuildContext context, {
+    String? initialEmail,
+  }) {
+    final parentMessenger = ScaffoldMessenger.of(context);
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog.adaptive(
-        title: const Text('Reset Password'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Enter your email address to receive a password reset link.'),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(
-                labelText: 'Email',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.emailAddress,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () async {
-              final email = controller.text.trim();
-              if (email.isEmpty) return;
+      builder: (_) => _ForgotPasswordDialog(
+        initialEmail: initialEmail,
+        onSendResetLink: (email) async {
+          await ref.read(authStateProvider.notifier).resetPassword(email);
+        },
+        messenger: parentMessenger,
+      ),
+    );
+  }
+}
 
-              Navigator.pop(context);
-              try {
-                await ref.read(authStateProvider.notifier).resetPassword(email);
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('If an account exists, a reset link has been sent.'),
-                    backgroundColor: Colors.green,
-                  ),
-                );
-              } catch (e) {
-                debugPrint('Caught error: $e');
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Error: ${e.toString()}'),
-                    backgroundColor: Colors.red,
-                  ),
-                );
-              }
-            },
-            child: const Text('Send Reset Link'),
+class _ForgotPasswordDialog extends StatefulWidget {
+  final String? initialEmail;
+  final Future<void> Function(String email) onSendResetLink;
+  final ScaffoldMessengerState messenger;
+
+  const _ForgotPasswordDialog({
+    required this.onSendResetLink,
+    required this.messenger,
+    this.initialEmail,
+  });
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialEmail?.trim() ?? '',
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _controller.text.trim();
+    if (email.isEmpty) return;
+
+    Navigator.of(context).pop();
+    try {
+      await widget.onSendResetLink(email);
+      widget.messenger.showSnackBar(
+        const SnackBar(
+          content: Text('If an account exists, a reset link has been sent.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Caught error: $e');
+      widget.messenger.showSnackBar(
+        SnackBar(
+          content: Text('Error: ${e.toString()}'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: const Text('Reset Password'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Enter your email address to receive a password reset link.',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _controller,
+            decoration: const InputDecoration(
+              labelText: 'Email',
+              border: OutlineInputBorder(),
+            ),
+            keyboardType: TextInputType.emailAddress,
+            onSubmitted: (_) => _submit(),
           ),
         ],
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: _submit,
+          child: const Text('Send Reset Link'),
+        ),
+      ],
     );
   }
 }

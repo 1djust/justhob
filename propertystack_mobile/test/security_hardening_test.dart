@@ -154,6 +154,65 @@ void main() {
           isFalse,
         );
       });
+
+      test('shouldClearSessionOn401 ignores credential errors and logs out expired sessions', () {
+        expect(
+          ApiClient.shouldClearSessionOn401(
+            Uri.parse('https://propertystack.onrender.com/api/auth/login'),
+            prodApi,
+            {'error': {'message': 'Invalid email or password.'}},
+          ),
+          isFalse,
+        );
+        expect(
+          ApiClient.shouldClearSessionOn401(
+            Uri.parse('https://propertystack.onrender.com/api/auth/register'),
+            prodApi,
+            {'message': 'Unauthorized'},
+          ),
+          isFalse,
+        );
+        expect(
+          ApiClient.shouldClearSessionOn401(
+            Uri.parse('https://propertystack.onrender.com/api/auth/verify-otp'),
+            prodApi,
+            {'error': 'Invalid code'},
+          ),
+          isFalse,
+        );
+        expect(
+          ApiClient.shouldClearSessionOn401(
+            Uri.parse('https://propertystack.onrender.com/api/auth/change-password'),
+            prodApi,
+            {'error': {'message': 'Current password is incorrect.'}},
+          ),
+          isFalse,
+        );
+        expect(
+          ApiClient.shouldClearSessionOn401(
+            Uri.parse('https://propertystack.onrender.com/api/auth/change-password'),
+            prodApi,
+            {'error': {'message': 'Invalid session'}},
+          ),
+          isTrue,
+        );
+        expect(
+          ApiClient.shouldClearSessionOn401(
+            Uri.parse('https://propertystack.onrender.com/api/auth/me'),
+            prodApi,
+            {'error': {'message': 'Unauthorized'}},
+          ),
+          isTrue,
+        );
+        expect(
+          ApiClient.shouldClearSessionOn401(
+            Uri.parse('https://propertystack.onrender.com/api/leases'),
+            prodApi,
+            null,
+          ),
+          isTrue,
+        );
+      });
     });
 
     group('AuthNotifier cold-start session lock', () {

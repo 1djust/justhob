@@ -1,14 +1,14 @@
 {
-  "latestVersion": "0.3.11",
-  "latestBuildNumber": 2029,
+  "latestVersion": "0.3.12",
+  "latestBuildNumber": 2030,
   "isMandatory": false,
   "downloadUrl": "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
-  "sha256": "9e2436dc344ee49c32e287caa480e8dfff768d9c0039c728c1a35a528c12d7e4",
-  "releaseNotes": "Version 0.3.11 includes clearer offline and service-unavailability error messages, automatic crash diagnostics, and stability improvements.",
+  "sha256": "9312a184759d597313b235a81288c4b535def6f304752d4bcf7be91c40188667",
+  "releaseNotes": "Version 0.3.12 introduces in-app Android APK updates with live download progress and SHA-256 verification, plus major reliability and security upgrades for 4-digit PIN and biometric unlock.",
   "highlights": [
-    "Clearer Service Status Messages: Friendly, easy-to-read notices when the network or a service is temporarily unavailable.",
-    "Stability & Crash Diagnostics: Automatic anonymized crash reporting helps us catch and resolve issues faster.",
-    "4-Digit PIN Quick Unlock: Returning users can unlock their account in seconds with a secure 4-digit PIN or biometrics.",
-    "Real-Time Workspace Sync: Instant live updates across tenants, payments, maintenance, and settings."
+    "In-App Android Updates: Download, verify (SHA-256), and install future PropertyStack updates directly inside the app with live progress.",
+    "Hardened PIN & Biometric Unlock: Fixed session-preservation, cross-account isolation, forced password-change PIN setup, and stale-password recovery.",
+    "Android 11+ Smart Update Cache: Reuses verified downloaded updates seamlessly after granting install permission.",
+    "Real-Time Workspace Sync: Instant Socket.IO connection across email/password, PIN, and Forgot-PIN sign-ins."
   ]
 }

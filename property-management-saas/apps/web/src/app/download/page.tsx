@@ -39,7 +39,7 @@ export default function DownloadPage() {
         {/* Release Pill */}
         <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium mb-6">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          Official Android Release &bull; Version 0.3.11
+          Official Android Release &bull; Version 0.3.12
         </div>
 
         <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mb-4">
@@ -56,7 +56,7 @@ export default function DownloadPage() {
               <h2 className="text-lg font-bold text-white mb-1">PropertyStack for Android</h2>
               <p className="text-xs text-slate-400">Package: propertystack-tenant.apk &bull; Size: ~25 MB &bull; Android 8.0+</p>
               <p className="text-[10px] font-mono text-slate-500 mt-1 break-all">
-                SHA-256: 9e2436dc344ee49c32e287caa480e8dfff768d9c0039c728c1a35a528c12d7e4
+                SHA-256: 9312a184759d597313b235a81288c4b535def6f304752d4bcf7be91c40188667
               </p>
             </div>
             <a

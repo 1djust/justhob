@@ -84,10 +84,16 @@ class BiometricService {
       return false;
     } catch (e) {
       debugPrint('[BiometricService] isBiometricEnabled error: $e');
-      // If secure storage is corrupted from switching encryption types, clear it
-      try {
-        await _storage.deleteAll();
-      } catch (_) {}
+      final lower = e.toString().toLowerCase();
+      final isKeystoreCorruption = lower.contains('badpadding') ||
+          lower.contains('aeadbadtag') ||
+          lower.contains('keystore') ||
+          lower.contains('cipher');
+      if (isKeystoreCorruption) {
+        // Only clear biometric keys on keystore corruption — never wipe unrelated
+        // secure storage keys such as QuickUnlockService PIN hashes/salts.
+        await disableBiometric();
+      }
       return false;
     }
   }
@@ -96,12 +102,39 @@ class BiometricService {
   Future<void> enableBiometric(String email, String password) async {
     try {
       await _storage.write(key: _biometricEnabledKey, value: 'true');
-      await _storage.write(key: _biometricEmailKey, value: email);
+      await _storage.write(key: _biometricEmailKey, value: email.trim());
       await _storage.write(key: _biometricPasswordKey, value: password);
     } on MissingPluginException {
       return;
     } catch (e) {
       debugPrint('[BiometricService] enableBiometric error: $e');
+    }
+  }
+
+  /// Returns the email linked to biometric login even if the password was cleared on logout.
+  Future<String?> getStoredEmail() async {
+    try {
+      final email = await _storage.read(key: _biometricEmailKey);
+      final trimmed = email?.trim();
+      return (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
+    } on MissingPluginException {
+      return null;
+    } catch (e) {
+      debugPrint('[BiometricService] getStoredEmail error: $e');
+      return null;
+    }
+  }
+
+  /// Clears only the saved password (used on manual Log Out) while keeping the
+  /// biometric preference and email so biometrics reactivate after re-login.
+  Future<void> clearStoredPassword() async {
+    resetSession();
+    try {
+      await _storage.delete(key: _biometricPasswordKey);
+    } on MissingPluginException {
+      return;
+    } catch (e) {
+      debugPrint('[BiometricService] clearStoredPassword error: $e');
     }
   }
 
@@ -137,8 +170,11 @@ class BiometricService {
 
   /// Prompt the user for biometric authentication.
   /// Strictly guarantees a single active biometric prompt at any time.
-  Future<bool> authenticate() async {
-    if (_isAuthenticating || _isAuthenticated) {
+  /// Pass [allowWhenAlreadyAuthenticated] as true for in-app re-verification flows
+  /// (e.g., enabling biometrics inside Privacy & Security after unlocking the app).
+  Future<bool> authenticate({bool allowWhenAlreadyAuthenticated = false}) async {
+    if (_isAuthenticating ||
+        (!allowWhenAlreadyAuthenticated && _isAuthenticated)) {
       debugPrint('[BiometricService] Skipping authenticate — already in progress or already authenticated.');
       return false;
     }

@@ -28,8 +28,9 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
 
   Future<void> _loadBiometricState() async {
     final bio = BiometricService();
-    final supported = await bio.isDeviceSupported();
-    final enabled = await bio.isBiometricEnabled();
+    final readiness = await bio.checkBiometricReadiness();
+    final supported = readiness.hasEnrolledBiometrics;
+    final enabled = supported && await bio.isBiometricEnabled();
 
     if (mounted) {
       setState(() {
@@ -62,155 +63,51 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
     }
   }
 
-  void _showEnableBiometricSheet() {
+  Future<void> _showEnableBiometricSheet() async {
     final user = ref.read(authStateProvider).value;
-    final email = user?.email ?? '';
-    final passwordController = TextEditingController();
-    bool isVerifying = false;
-    String? errorText;
+    if (user == null) return;
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setSheetState) => Padding(
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 24,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.fingerprint_rounded, color: AppTheme.brandCobalt, size: 26),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Enable Biometrics',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.brandNavy),
-                        ),
-                        Text(
-                          'Fast & secure login',
-                          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Enter your account password to securely link fingerprint/FaceID on this device.',
-                style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF475569)),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: 'Current Password',
-                  prefixIcon: const Icon(Icons.lock_outline_rounded),
-                  errorText: errorText,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: isVerifying
-                      ? null
-                      : () async {
-                          final password = passwordController.text.trim();
-                          if (password.isEmpty) {
-                            setSheetState(() => errorText = 'Password is required');
-                            return;
-                          }
-
-                          setSheetState(() {
-                            isVerifying = true;
-                            errorText = null;
-                          });
-
-                          final messenger = ScaffoldMessenger.of(context);
-
-                          try {
-                            // Verify password against API
-                            final authRepo = ref.read(authRepositoryProvider);
-                            await authRepo.login(email, password);
-
-                            // Perform biometric scan verification
-                            final bio = BiometricService();
-                            final didAuth = await bio.authenticate();
-
-                            if (didAuth) {
-                              await bio.enableBiometric(email, password);
-                              if (mounted) {
-                                setState(() => _biometricEnabled = true);
-                              }
-                              if (ctx.mounted) {
-                                Navigator.pop(ctx);
-                              }
-                              messenger.showSnackBar(
-                                const SnackBar(
-                                  content: Text('Biometric authentication enabled successfully!'),
-                                  backgroundColor: Color(0xFF16A34A),
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            } else {
-                              setSheetState(() {
-                                isVerifying = false;
-                                errorText = 'Biometric scan was cancelled.';
-                              });
-                            }
-                          } catch (e) {
-                            setSheetState(() {
-                              isVerifying = false;
-                              errorText = 'Incorrect password. Please try again.';
-                            });
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.brandCobalt,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: isVerifying
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                        )
-                      : const Text(
-                          'Confirm & Enable',
-                          style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 15),
-                        ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final verified = await showVerifyPasswordSheet(
+      context,
+      email: user.email,
+      title: 'Enable Biometrics',
+      description:
+          'Enter your account password to securely link fingerprint or Face ID on this device.',
+      onVerify: (password) =>
+          ref.read(authRepositoryProvider).login(user.email, password),
     );
+    if (verified == null || !mounted) return;
+
+    final bio = BiometricService();
+    final didAuth = await bio.authenticate(
+      allowWhenAlreadyAuthenticated: true,
+    );
+    if (!mounted) return;
+
+    if (didAuth) {
+      await bio.enableBiometric(user.email, verified.password);
+      await QuickUnlockService().syncUpdatedPassword(
+        email: user.email,
+        newPassword: verified.password,
+      );
+      if (!mounted) return;
+      setState(() => _biometricEnabled = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Biometric authentication enabled successfully!'),
+          backgroundColor: Color(0xFF16A34A),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Biometric scan was cancelled.'),
+          backgroundColor: AppTheme.brandNavy,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _changeAppPin() async {
