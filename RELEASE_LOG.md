@@ -10,7 +10,7 @@ This log tracks production deployment history, build integrity checklist runs, a
 | :--- | :--- | :--- | :--- |
 | **API Backend** | `https://propertystack.onrender.com` | Subscription Expiry, Real-Time Sync & Hardening | Active & Validated |
 | **Frontend Web** | `https://propertystack.vercel.app` | Main branch deployment | Active & Validated |
-| **Mobile Unified App** | Android Signed Release APK | Build v0.3.10+28 (`versionCode 2028`) | Active & Validated |
+| **Mobile Unified App** | Android Signed Release APK | Build v0.3.11+29 (`versionCode 2029`) | Active & Validated |
 
 ---
 
@@ -49,6 +49,7 @@ Because mobile updates require users to download or install the APK, rollback is
 | **#6** | December 15, 2026 | `main` (OTP Mailer & Cost Guard) | ✅ All Checks Passed | User & Antigravity AI | Routed registration/resend OTPs & password resets through PropertyStack mailer + Vercel SMTP Relay, added orphaned Supabase Auth self-healing, and enabled outbound daily spend & rate-limit cost guards. |
 | **#7** | December 20, 2026 | `main` (Console Sub-Path URL Routing) | ✅ All Checks Passed | User & Antigravity AI | Added persistent zero-remount sub-path URL routing across `/dashboard/*`, `/dashboard/settings/*`, and `/super-admin/*` with semantic `<Link>` navigation, legacy email deep-link redirects, and `?next=` login redirect preservation. |
 | **#8** | December 24, 2026 | `main` (Server Error Logging, Admin Viewer, Email Alerts & Readiness Probe) | ✅ All Checks Passed | User & Antigravity AI | Upgraded Fastify & Next.js (`instrumentation.ts`) server error logging with sanitized full URL, verified user attribution, and stack traces; added throttled `5xx` server error email alerts to `propertystackapp@gmail.com`; launched dedicated `/super-admin/errors` flight-recorder viewer; added `/health/ready` DB readiness probe for UptimeRobot. |
+| **#9** | December 26, 2026 | `main` (`v0.3.11+29` Optional In-App Update) | ✅ All Checks Passed | User & Antigravity AI | Published signed obfuscated ARM64 APK `v0.3.11+29` (`versionCode 2029`, `isMandatory: false`, `[skip-broadcast]`) with clearer offline/service-unavailability messages, structured API error parsing, and WAF-safe mobile crash telemetry wired to `/super-admin/errors`. |
 
 ---
 

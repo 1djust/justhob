@@ -2663,8 +2663,8 @@ export default async function superAdminRoutes(
         success: true,
         activeUsersCount,
         defaultHighlights: DEFAULT_HIGHLIGHTS,
-        currentVersion: "0.3.6",
-        currentBuildNumber: 24,
+        currentVersion: "0.3.11",
+        currentBuildNumber: 29,
         downloadUrl:
           "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
         versionJsonUrl:
@@ -2681,8 +2681,8 @@ export default async function superAdminRoutes(
     async (request, reply) => {
       const body = (request.body as Record<string, unknown>) || {};
       const dryRun = body.dryRun === true;
-      const version = (body.version as string) || "0.3.6";
-      const buildNumber = Number(body.buildNumber) || 24;
+      const version = (body.version as string) || "0.3.11";
+      const buildNumber = Number(body.buildNumber) || 29;
       const title = body.title as string | undefined;
       const customMessage = body.customMessage as string | undefined;
       const targetEmail = body.targetEmail as string | undefined;
