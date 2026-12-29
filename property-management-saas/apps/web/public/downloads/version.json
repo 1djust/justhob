@@ -1,14 +1,14 @@
 {
-  "latestVersion": "0.3.13",
-  "latestBuildNumber": 2031,
-  "isMandatory": false,
-  "downloadUrl": "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
-  "sha256": "f891a7bebe724310895588ebad9a6ed55832aa3135a7ecf6fcb6f3a18b7f9944",
-  "releaseNotes": "Version 0.3.13 brings a complete OLED Brand Navy Dark Mode overhaul across every screen, modal, form, and bottom sheet, with crisp contrast and full Light Mode parity.",
-  "highlights": [
-    "Full OLED Brand Navy Dark Mode: Every screen across Auth, Home, Properties, Owners, Tenants, Payments, Maintenance, Notifications, and Profile now adapts seamlessly.",
-    "Dark-Native Modals, Sheets & Pickers: Adapted all filter sheets, lease/property/tenant creation forms, dropdown menus, dialogs, and date pickers.",
-    "Adaptive Status Bar & Navigation: Dynamic status bar and system navigation bar icons switch cleanly between Light and Dark themes.",
-    "Layout & Polish Fixes: Resolved filter sheet scrolling on compact screens and tightened button/label contrast across both themes."
-  ]
+    "latestVersion":  "0.3.14",
+    "latestBuildNumber":  2032,
+    "isMandatory":  false,
+    "downloadUrl":  "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
+    "sha256":  "29db29dd8baf2df0c6541e7ff308b5e755ad052d12142fdc9f46709b38728769",
+    "releaseNotes":  "Version 0.3.14 delivers major reliability, security, and small-screen polish fixes across Tenant, Landlord, and Manager workflows.",
+    "highlights":  [
+                       "Responsive Layouts on All Screens: Fixed overflow issues on compact phones and large text sizes across Home, Payments, Properties, Tenants, Owners, and Billing.",
+                       "Improved Payments Experience: Added one-tap Copy Account Number, double-submit protection, clearer validation feedback, and accurate past-deadline labels.",
+                       "Maintenance \u0026 Landlord Fixes: Fixed short-ID ticket crashes, corrected ticket status updates, restricted manager-only actions, and added email/NUBAN validation.",
+                       "Quick-Unlock Account Safety: Switching accounts after password login now clears the previous user\u0027s PIN and updates the stored profile cleanly."
+                   ]
 }
