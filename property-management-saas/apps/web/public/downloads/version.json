@@ -1,14 +1,14 @@
 {
-    "latestVersion":  "0.3.14",
-    "latestBuildNumber":  2032,
+    "latestVersion":  "0.3.15",
+    "latestBuildNumber":  2033,
     "isMandatory":  false,
     "downloadUrl":  "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
-    "sha256":  "29db29dd8baf2df0c6541e7ff308b5e755ad052d12142fdc9f46709b38728769",
-    "releaseNotes":  "Version 0.3.14 delivers major reliability, security, and small-screen polish fixes across Tenant, Landlord, and Manager workflows.",
+    "sha256":  "dbe922e4a482d267c52f79bb0bdd27f4e607d8d95301bd64c1fae8f4d1986ef1",
+    "releaseNotes":  "Version 0.3.15 introduces background resumable app updates that keep downloading even when your phone screen locks.",
     "highlights":  [
-                       "Responsive Layouts on All Screens: Fixed overflow issues on compact phones and large text sizes across Home, Payments, Properties, Tenants, Owners, and Billing.",
-                       "Improved Payments Experience: Added one-tap Copy Account Number, double-submit protection, clearer validation feedback, and accurate past-deadline labels.",
-                       "Maintenance \u0026 Landlord Fixes: Fixed short-ID ticket crashes, corrected ticket status updates, restricted manager-only actions, and added email/NUBAN validation.",
-                       "Quick-Unlock Account Safety: Switching accounts after password login now clears the previous user\u0027s PIN and updates the stored profile cleanly."
+                       "Background Update Downloads: Updates now run in a native Android foreground service, so downloads continue even if your screen locks or you switch apps.",
+                       "Automatic Resume on Network Drops: Interrupted downloads save progress and resume automatically using HTTP Range requests instead of restarting from 0%.",
+                       "Live Progress \u0026 Ready Notification: Track download percentage in your notification shade and tap the completion alert to install right away.",
+                       "Seamless Re-Attach on Wake: Reopening PropertyStack shows your live download progress or goes straight to Install Update if it already finished."
                    ]
 }

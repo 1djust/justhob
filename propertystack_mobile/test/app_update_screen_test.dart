@@ -37,6 +37,49 @@ class _FakeApkInstallerBridge implements ApkInstallerBridge {
   }
 }
 
+class _FakeBackgroundDownloadBridge implements BackgroundApkDownloadBridge {
+  @override
+  bool supportsBackgroundDownload;
+
+  BackgroundDownloadSnapshot? currentState;
+  int startCount = 0;
+  int cancelCount = 0;
+  final StreamController<BackgroundDownloadSnapshot> controller =
+      StreamController<BackgroundDownloadSnapshot>.broadcast();
+
+  _FakeBackgroundDownloadBridge({
+    this.currentState,
+  }) : supportsBackgroundDownload = true;
+
+  @override
+  Future<bool> startBackgroundDownload(UpdateInfo info) async {
+    startCount++;
+    return true;
+  }
+
+  @override
+  Future<BackgroundDownloadSnapshot?> getBackgroundDownloadState(
+    UpdateInfo info,
+  ) async =>
+      currentState;
+
+  @override
+  Future<void> cancelBackgroundDownload() async {
+    cancelCount++;
+    currentState = const BackgroundDownloadSnapshot(status: 'idle');
+  }
+
+  @override
+  Stream<BackgroundDownloadSnapshot> get downloadEvents => controller.stream;
+
+  void emit(BackgroundDownloadSnapshot snapshot) {
+    currentState = snapshot;
+    controller.add(snapshot);
+  }
+
+  Future<void> dispose() => controller.close();
+}
+
 class _FakeUpdateService extends UpdateService {
   final Future<File> Function(
     UpdateInfo info,
@@ -45,6 +88,7 @@ class _FakeUpdateService extends UpdateService {
 
   _FakeUpdateService({
     required super.installerBridge,
+    super.backgroundDownloadBridge,
     required this.onDownload,
   });
 
@@ -388,5 +432,160 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(LifecycleService.isSystemPickerActive, isFalse);
+  });
+
+  test('BackgroundDownloadSnapshot.fromMap and matches validate update identity', () {
+    final info = buildInfo();
+    final snap = BackgroundDownloadSnapshot.fromMap({
+      'status': 'downloading',
+      'version': '0.3.12',
+      'buildNumber': 2030,
+      'receivedBytes': 1024,
+      'totalBytes': 2048,
+      'filePath': '/cache/app_updates/propertystack-0.3.12-2030.apk',
+    });
+    expect(snap.status, 'downloading');
+    expect(snap.receivedBytes, 1024);
+    expect(snap.totalBytes, 2048);
+    expect(snap.matches(info), isTrue);
+
+    final other = BackgroundDownloadSnapshot.fromMap({
+      'status': 'downloading',
+      'version': '0.3.11',
+      'buildNumber': 2029,
+    });
+    expect(other.matches(info), isFalse);
+  });
+
+  testWidgets(
+      'background download starts via native bridge, survives dialog close, and auto-installs on completion',
+      (tester) async {
+    final bridge = _FakeApkInstallerBridge(canInstall: true);
+    final bgBridge = _FakeBackgroundDownloadBridge();
+    addTearDown(bgBridge.dispose);
+    final service = _FakeUpdateService(
+      installerBridge: bridge,
+      backgroundDownloadBridge: bgBridge,
+      onDownload: (_, __) async => throw StateError('Should use native background bridge'),
+    );
+
+    await pumpHostAndOpenUpdate(
+      tester,
+      info: buildInfo(),
+      updateService: service,
+    );
+
+    await tester.tap(find.text('Update Now'));
+    await tester.pump();
+    expect(bgBridge.startCount, 1);
+
+    const sixMb = 6 * 1024 * 1024;
+    const tenMb = 10 * 1024 * 1024;
+    bgBridge.emit(const BackgroundDownloadSnapshot(
+      status: 'downloading',
+      version: '0.3.12',
+      buildNumber: 2030,
+      receivedBytes: sixMb,
+      totalBytes: tenMb,
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+
+    expect(find.text('6.0 / 10.0 MB • Continues if screen locks'), findsOneWidget);
+    expect(find.text('Downloading 60%'), findsWidgets);
+
+    // Dismissing optional dialog while background download runs does NOT cancel it
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    expect(bgBridge.cancelCount, 0);
+
+    // Reopen dialog -> immediately re-attaches to live 60% progress
+    await tester.tap(find.text('OPEN_UPDATE'));
+    await tester.pumpAndSettle();
+    expect(find.text('Downloading 60%'), findsWidgets);
+
+    // Background download completes -> transitions to ready and launches installer
+    bgBridge.emit(const BackgroundDownloadSnapshot(
+      status: 'completed',
+      version: '0.3.12',
+      buildNumber: 2030,
+      receivedBytes: tenMb,
+      totalBytes: tenMb,
+      filePath: '/cache/app_updates/propertystack-0.3.12-2030.apk',
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update ready to install'), findsOneWidget);
+    expect(find.text('Install Update'), findsOneWidget);
+    expect(
+      bridge.installedPaths,
+      ['/cache/app_updates/propertystack-0.3.12-2030.apk'],
+    );
+  });
+
+  testWidgets(
+      'reopening dialog after background download already finished shows Install Update without re-downloading',
+      (tester) async {
+    final bridge = _FakeApkInstallerBridge(canInstall: true);
+    final bgBridge = _FakeBackgroundDownloadBridge(
+      currentState: const BackgroundDownloadSnapshot(
+        status: 'completed',
+        version: '0.3.12',
+        buildNumber: 2030,
+        receivedBytes: 1000,
+        totalBytes: 1000,
+        filePath: '/cache/app_updates/propertystack-0.3.12-2030.apk',
+      ),
+    );
+    addTearDown(bgBridge.dispose);
+    final service = _FakeUpdateService(
+      installerBridge: bridge,
+      backgroundDownloadBridge: bgBridge,
+      onDownload: (_, __) async => throw StateError('Should not re-download'),
+    );
+
+    await pumpHostAndOpenUpdate(
+      tester,
+      info: buildInfo(),
+      updateService: service,
+    );
+
+    expect(find.text('Update ready to install'), findsOneWidget);
+    expect(find.text('Install Update'), findsOneWidget);
+    expect(bgBridge.startCount, 0);
+  });
+
+  testWidgets(
+      'tapping Cancel download calls native cancelBackgroundDownload and returns to idle',
+      (tester) async {
+    final bridge = _FakeApkInstallerBridge(canInstall: true);
+    final bgBridge = _FakeBackgroundDownloadBridge(
+      currentState: const BackgroundDownloadSnapshot(
+        status: 'downloading',
+        version: '0.3.12',
+        buildNumber: 2030,
+        receivedBytes: 3 * 1024 * 1024,
+        totalBytes: 10 * 1024 * 1024,
+      ),
+    );
+    addTearDown(bgBridge.dispose);
+    final service = _FakeUpdateService(
+      installerBridge: bridge,
+      backgroundDownloadBridge: bgBridge,
+      onDownload: (_, __) async => throw StateError('Should use native bridge'),
+    );
+
+    await pumpHostAndOpenUpdate(
+      tester,
+      info: buildInfo(),
+      updateService: service,
+    );
+
+    expect(find.text('Downloading 30%'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('cancel_download_btn')));
+    await tester.pumpAndSettle();
+
+    expect(bgBridge.cancelCount, 1);
+    expect(find.text('Update Now'), findsOneWidget);
   });
 }

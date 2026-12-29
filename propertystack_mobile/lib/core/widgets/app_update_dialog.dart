@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -95,6 +96,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog>
   String? _errorMessage;
   File? _downloadedApk;
   CancelToken? _cancelToken;
+  StreamSubscription<BackgroundDownloadSnapshot>? _bgSubscription;
+  bool _usingBackgroundDownload = false;
 
   void _acquireExternalHandoffLock() {
     _isHoldingSystemPickerLock = true;
@@ -115,19 +118,34 @@ class _AppUpdateDialogState extends State<AppUpdateDialog>
 
   bool get _canDismiss =>
       !widget.updateInfo.isMandatory &&
-      _phase != _UpdatePhase.downloading &&
-      _phase != _UpdatePhase.verifying;
+      (_usingBackgroundDownload ||
+          (_phase != _UpdatePhase.downloading &&
+              _phase != _UpdatePhase.verifying));
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (_updateService.supportsBackgroundDownload) {
+      _bgSubscription =
+          _updateService.backgroundDownloadEvents.listen((snapshot) {
+        if (!mounted || !snapshot.matches(widget.updateInfo)) return;
+        final wasInFlight = _phase == _UpdatePhase.downloading ||
+            _phase == _UpdatePhase.verifying;
+        _applyBackgroundSnapshot(snapshot, autoLaunchOnComplete: wasInFlight);
+      });
+      unawaited(_syncBackgroundDownloadState());
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _cancelToken?.cancel('disposed');
+    _bgSubscription?.cancel();
+    _bgSubscription = null;
+    if (!_usingBackgroundDownload) {
+      _cancelToken?.cancel('disposed');
+    }
     _releaseExternalHandoffLock();
     super.dispose();
   }
@@ -136,10 +154,115 @@ class _AppUpdateDialogState extends State<AppUpdateDialog>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
 
+    if (_updateService.supportsBackgroundDownload) {
+      unawaited(_syncBackgroundDownloadState());
+    }
+
     if (_phase == _UpdatePhase.needsPermission && _downloadedApk != null) {
       _checkPermissionAfterResume();
     } else if (_isHoldingSystemPickerLock) {
       _releaseExternalHandoffLock();
+    }
+  }
+
+  Future<void> _syncBackgroundDownloadState() async {
+    final snapshot =
+        await _updateService.getBackgroundDownloadState(widget.updateInfo);
+    if (!mounted || snapshot == null || !snapshot.matches(widget.updateInfo)) {
+      return;
+    }
+    if (snapshot.status == 'idle' && _phase == _UpdatePhase.idle) {
+      return;
+    }
+    _applyBackgroundSnapshot(snapshot, autoLaunchOnComplete: false);
+  }
+
+  void _applyBackgroundSnapshot(
+    BackgroundDownloadSnapshot snapshot, {
+    required bool autoLaunchOnComplete,
+  }) {
+    if (!mounted) return;
+    switch (snapshot.status) {
+      case 'downloading':
+        final total = snapshot.totalBytes;
+        final received = snapshot.receivedBytes;
+        setState(() {
+          _usingBackgroundDownload = true;
+          _phase = _UpdatePhase.downloading;
+          _receivedBytes = received;
+          _totalBytes = total;
+          _hasDeterminateProgress = total > 0;
+          _progress = total > 0 ? (received / total).clamp(0.0, 1.0) : 0.0;
+          _errorMessage = null;
+        });
+      case 'verifying':
+        setState(() {
+          _usingBackgroundDownload = true;
+          _phase = _UpdatePhase.verifying;
+          _receivedBytes = snapshot.receivedBytes;
+          _totalBytes = snapshot.totalBytes;
+          _progress = 1.0;
+          _hasDeterminateProgress = true;
+          _errorMessage = null;
+        });
+      case 'completed':
+        final path = snapshot.filePath;
+        if (path == null || path.isEmpty) return;
+        _downloadedApk = File(path);
+        unawaited(
+          _finalizeDownloadedApk(autoLaunch: autoLaunchOnComplete),
+        );
+      case 'error':
+        setState(() {
+          _usingBackgroundDownload = true;
+          _phase = _UpdatePhase.error;
+          _receivedBytes = snapshot.receivedBytes;
+          _totalBytes = snapshot.totalBytes;
+          _errorMessage = snapshot.errorMessage ??
+              'Download paused due to a network error. Tap Retry Download to resume.';
+        });
+      case 'idle':
+        if (_usingBackgroundDownload &&
+            (_phase == _UpdatePhase.downloading ||
+                _phase == _UpdatePhase.verifying)) {
+          setState(() {
+            _usingBackgroundDownload = false;
+            _phase = _UpdatePhase.idle;
+            _progress = 0.0;
+            _receivedBytes = 0;
+            _totalBytes = 0;
+            _hasDeterminateProgress = false;
+            _errorMessage = null;
+          });
+        }
+    }
+  }
+
+  Future<void> _finalizeDownloadedApk({required bool autoLaunch}) async {
+    if (autoLaunch) {
+      HapticFeedback.mediumImpact();
+    }
+    final canInstall =
+        await _updateService.installerBridge.canRequestPackageInstalls();
+    if (!mounted) return;
+
+    if (canInstall) {
+      setState(() {
+        _progress = 1.0;
+        _hasDeterminateProgress = true;
+        _phase = _UpdatePhase.readyToInstall;
+        _errorMessage = null;
+      });
+      if (autoLaunch) {
+        await _launchInstaller();
+      }
+    } else {
+      setState(() {
+        _progress = 1.0;
+        _hasDeterminateProgress = true;
+        _phase = _UpdatePhase.needsPermission;
+        _errorMessage = null;
+      });
     }
   }
 
@@ -172,8 +295,13 @@ class _AppUpdateDialogState extends State<AppUpdateDialog>
 
   void _dismissOptionalUpdate() {
     if (!_canDismiss) return;
-    AppUpdateDialog._dismissedVersionKey =
-        AppUpdateDialog._versionKey(widget.updateInfo);
+    // Do not suppress future prompts while a background download is still active
+    if (!_usingBackgroundDownload ||
+        (_phase != _UpdatePhase.downloading &&
+            _phase != _UpdatePhase.verifying)) {
+      AppUpdateDialog._dismissedVersionKey =
+          AppUpdateDialog._versionKey(widget.updateInfo);
+    }
     Navigator.of(context).pop();
   }
 
@@ -198,8 +326,48 @@ class _AppUpdateDialogState extends State<AppUpdateDialog>
   }
 
   Future<void> _startInAppDownload() async {
+    if (_updateService.supportsBackgroundDownload) {
+      setState(() {
+        _usingBackgroundDownload = true;
+        _phase = _UpdatePhase.downloading;
+        _progress = 0.0;
+        _receivedBytes = 0;
+        _totalBytes = 0;
+        _hasDeterminateProgress = false;
+        _errorMessage = null;
+        _cancelToken = null;
+      });
+      try {
+        final started =
+            await _updateService.startBackgroundDownload(widget.updateInfo);
+        if (!mounted) return;
+        if (!started) {
+          // Fall back to direct Dart download if native service could not start
+          _usingBackgroundDownload = false;
+          await _startDirectDartDownload();
+        }
+      } on UpdateException catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _phase = _UpdatePhase.error;
+          _errorMessage = e.message;
+        });
+      } catch (e) {
+        debugPrint('[AppUpdateDialog] Failed starting background download: $e');
+        if (!mounted) return;
+        _usingBackgroundDownload = false;
+        await _startDirectDartDownload();
+      }
+      return;
+    }
+
+    await _startDirectDartDownload();
+  }
+
+  Future<void> _startDirectDartDownload() async {
     final cancelToken = CancelToken();
     setState(() {
+      _usingBackgroundDownload = false;
       _phase = _UpdatePhase.downloading;
       _progress = 0.0;
       _receivedBytes = 0;
@@ -568,6 +736,17 @@ class _AppUpdateDialogState extends State<AppUpdateDialog>
   }
 
   String _downloadHelperText() {
+    if (_usingBackgroundDownload) {
+      if (_phase == _UpdatePhase.downloading) {
+        if (_hasDeterminateProgress && _totalBytes > 0) {
+          return '${_formatMb(_receivedBytes)} / ${_formatMb(_totalBytes)} MB • Continues if screen locks';
+        }
+        if (_receivedBytes > 0) {
+          return '${_formatMb(_receivedBytes)} MB downloaded • Continues if screen locks';
+        }
+      }
+      return 'Download continues in the background even if your screen locks.';
+    }
     if (_phase == _UpdatePhase.downloading) {
       if (_hasDeterminateProgress && _totalBytes > 0) {
         return '${_formatMb(_receivedBytes)} / ${_formatMb(_totalBytes)} MB • Keep the app open';
@@ -608,7 +787,13 @@ class _AppUpdateDialogState extends State<AppUpdateDialog>
                 !widget.updateInfo.isMandatory)
               TextButton(
                 key: const ValueKey('cancel_download_btn'),
-                onPressed: () => _cancelToken?.cancel('user_cancelled'),
+                onPressed: () {
+                  if (_usingBackgroundDownload) {
+                    unawaited(_cancelNativeDownload());
+                  } else {
+                    _cancelToken?.cancel('user_cancelled');
+                  }
+                },
                 style: TextButton.styleFrom(
                   foregroundColor: inkSecondary,
                   minimumSize: const Size(88, 48),
@@ -643,6 +828,20 @@ class _AppUpdateDialogState extends State<AppUpdateDialog>
         ),
       ),
     );
+  }
+
+  Future<void> _cancelNativeDownload() async {
+    await _updateService.cancelBackgroundDownload();
+    if (!mounted) return;
+    setState(() {
+      _usingBackgroundDownload = false;
+      _phase = _UpdatePhase.idle;
+      _progress = 0.0;
+      _receivedBytes = 0;
+      _totalBytes = 0;
+      _hasDeterminateProgress = false;
+      _errorMessage = null;
+    });
   }
 
   Widget _buildPrimaryButton(BuildContext context) {

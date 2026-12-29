@@ -222,6 +222,151 @@ class MethodChannelApkInstallerBridge implements ApkInstallerBridge {
   }
 }
 
+class BackgroundDownloadSnapshot {
+  final String status;
+  final String? version;
+  final int? buildNumber;
+  final int receivedBytes;
+  final int totalBytes;
+  final String? filePath;
+  final String? errorMessage;
+
+  const BackgroundDownloadSnapshot({
+    required this.status,
+    this.version,
+    this.buildNumber,
+    this.receivedBytes = 0,
+    this.totalBytes = 0,
+    this.filePath,
+    this.errorMessage,
+  });
+
+  bool matches(UpdateInfo info) {
+    return version == info.latestVersion &&
+        buildNumber == info.latestBuildNumber;
+  }
+
+  factory BackgroundDownloadSnapshot.fromMap(Map<dynamic, dynamic> map) {
+    int parseInt(dynamic raw) {
+      if (raw is int) return raw;
+      if (raw is num) return raw.toInt();
+      return int.tryParse(raw?.toString() ?? '') ?? 0;
+    }
+
+    final rawBuild = map['buildNumber'];
+    return BackgroundDownloadSnapshot(
+      status: (map['status'] ?? 'idle').toString(),
+      version: map['version']?.toString(),
+      buildNumber: rawBuild == null ? null : parseInt(rawBuild),
+      receivedBytes: parseInt(map['receivedBytes']),
+      totalBytes: parseInt(map['totalBytes']),
+      filePath: map['filePath']?.toString(),
+      errorMessage: map['errorMessage']?.toString(),
+    );
+  }
+}
+
+abstract class BackgroundApkDownloadBridge {
+  bool get supportsBackgroundDownload;
+  Future<bool> startBackgroundDownload(UpdateInfo info);
+  Future<BackgroundDownloadSnapshot?> getBackgroundDownloadState(
+    UpdateInfo info,
+  );
+  Future<void> cancelBackgroundDownload();
+  Stream<BackgroundDownloadSnapshot> get downloadEvents;
+}
+
+class MethodChannelBackgroundDownloadBridge
+    implements BackgroundApkDownloadBridge {
+  static const MethodChannel _channel =
+      MethodChannel('com.propertystack.mobile/app_updater');
+  static const EventChannel _eventsChannel =
+      EventChannel('com.propertystack.mobile/app_updater_events');
+
+  const MethodChannelBackgroundDownloadBridge();
+
+  @override
+  bool get supportsBackgroundDownload => !kIsWeb && Platform.isAndroid;
+
+  @override
+  Future<bool> startBackgroundDownload(UpdateInfo info) async {
+    if (!supportsBackgroundDownload) return false;
+    try {
+      final started = await _channel.invokeMethod<bool>(
+        'startBackgroundDownload',
+        <String, dynamic>{
+          'url': info.downloadUrl,
+          'version': info.latestVersion,
+          'buildNumber': info.latestBuildNumber,
+          'sha256': info.sha256,
+        },
+      );
+      return started ?? false;
+    } on PlatformException catch (e) {
+      debugPrint(
+        '[BackgroundDownloadBridge] startBackgroundDownload error: $e',
+      );
+      throw UpdateException(
+        e.message ?? 'Unable to start background update download.',
+      );
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  @override
+  Future<BackgroundDownloadSnapshot?> getBackgroundDownloadState(
+    UpdateInfo info,
+  ) async {
+    if (!supportsBackgroundDownload) return null;
+    try {
+      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+        'getBackgroundDownloadState',
+        <String, dynamic>{
+          'version': info.latestVersion,
+          'buildNumber': info.latestBuildNumber,
+          'sha256': info.sha256,
+        },
+      );
+      if (result == null) return null;
+      return BackgroundDownloadSnapshot.fromMap(result);
+    } on MissingPluginException {
+      return null;
+    } catch (e) {
+      debugPrint(
+        '[BackgroundDownloadBridge] getBackgroundDownloadState error: $e',
+      );
+      return null;
+    }
+  }
+
+  @override
+  Future<void> cancelBackgroundDownload() async {
+    if (!supportsBackgroundDownload) return;
+    try {
+      await _channel.invokeMethod<bool>('cancelBackgroundDownload');
+    } on MissingPluginException {
+      return;
+    } catch (e) {
+      debugPrint(
+        '[BackgroundDownloadBridge] cancelBackgroundDownload error: $e',
+      );
+    }
+  }
+
+  @override
+  Stream<BackgroundDownloadSnapshot> get downloadEvents {
+    if (!supportsBackgroundDownload) {
+      return const Stream<BackgroundDownloadSnapshot>.empty();
+    }
+    return _eventsChannel.receiveBroadcastStream().where((event) {
+      return event is Map;
+    }).map((event) {
+      return BackgroundDownloadSnapshot.fromMap(event as Map<dynamic, dynamic>);
+    });
+  }
+}
+
 class UpdateService {
   static const String _updatesSubdir = 'app_updates';
   static final RegExp _cachedApkNameRegex =
@@ -230,17 +375,53 @@ class UpdateService {
 
   final Dio _dio;
   final ApkInstallerBridge installerBridge;
+  final BackgroundApkDownloadBridge? backgroundDownloadBridge;
 
   UpdateService({
     Dio? dio,
     ApkInstallerBridge? installerBridge,
+    BackgroundApkDownloadBridge? backgroundDownloadBridge,
   })  : _dio = dio ??
             Dio(BaseOptions(
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 15),
             )),
         installerBridge =
-            installerBridge ?? const MethodChannelApkInstallerBridge();
+            installerBridge ?? const MethodChannelApkInstallerBridge(),
+        backgroundDownloadBridge = backgroundDownloadBridge ??
+            (installerBridge == null ||
+                    installerBridge is MethodChannelApkInstallerBridge
+                ? const MethodChannelBackgroundDownloadBridge()
+                : null);
+
+  bool get supportsBackgroundDownload =>
+      backgroundDownloadBridge?.supportsBackgroundDownload ?? false;
+
+  Future<bool> startBackgroundDownload(UpdateInfo info) {
+    final bridge = backgroundDownloadBridge;
+    if (bridge == null) return Future<bool>.value(false);
+    return bridge.startBackgroundDownload(info);
+  }
+
+  Future<BackgroundDownloadSnapshot?> getBackgroundDownloadState(
+    UpdateInfo info,
+  ) {
+    final bridge = backgroundDownloadBridge;
+    if (bridge == null) {
+      return Future<BackgroundDownloadSnapshot?>.value(null);
+    }
+    return bridge.getBackgroundDownloadState(info);
+  }
+
+  Future<void> cancelBackgroundDownload() async {
+    final bridge = backgroundDownloadBridge;
+    if (bridge == null) return;
+    await bridge.cancelBackgroundDownload();
+  }
+
+  Stream<BackgroundDownloadSnapshot> get backgroundDownloadEvents =>
+      backgroundDownloadBridge?.downloadEvents ??
+      const Stream<BackgroundDownloadSnapshot>.empty();
 
   Future<UpdateInfo?> checkForUpdate({bool skipInDebug = true}) async {
     if (skipInDebug && kDebugMode) {
