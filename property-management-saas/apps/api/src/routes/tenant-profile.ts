@@ -11,6 +11,12 @@ import {
   resolveEffectiveWorkspacePlan,
   type RealtimeEmitter,
 } from "../services/subscription-lifecycle";
+import {
+  parsePositiveMoney,
+  parseValidDate,
+  isSafeImageOrPdfUri,
+  isSafeImageUri,
+} from "../lib/validation";
 
 const DashboardQuery = Type.Object({ status: Type.Optional(Type.String()) });
 const MaintenanceBody = Type.Object({
@@ -142,9 +148,6 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
         workspace: {
           select: {
             allowPartialPayments: true,
-            bankCode: true,
-            accountNumber: true,
-            accountName: true,
           },
         },
         leases: {
@@ -297,11 +300,23 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
         return reply.status(403).send({ error: "No tenant profile found" });
 
       const { propertyId, description, imageUrl } = request.body;
+      const trimmedDescription = (description || "").trim();
 
-      if (!propertyId || !description) {
+      if (!propertyId || !trimmedDescription) {
         return reply
           .status(400)
           .send({ error: "Property ID and description are required" });
+      }
+      if (trimmedDescription.length > 2000) {
+        return reply
+          .status(400)
+          .send({ error: "Description must not exceed 2000 characters" });
+      }
+      const trimmedImageUrl = imageUrl?.trim();
+      if (trimmedImageUrl && !isSafeImageUri(trimmedImageUrl)) {
+        return reply
+          .status(400)
+          .send({ error: "Image URL must be a valid HTTP(S) or image data URL" });
       }
 
       await reconcileWorkspaceIfPastDue(workspaceId, {
@@ -345,8 +360,8 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
               tenantId: tenant.id,
               propertyId,
               workspaceId,
-              description,
-              imageUrl,
+              description: trimmedDescription,
+              imageUrl: trimmedImageUrl || null,
               status: "PENDING",
             },
           });
@@ -447,25 +462,39 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
 
       const { amount, amountPaid, promiseDate, leaseId, note } = request.body;
 
-      if (!leaseId || !amount) {
+      if (!leaseId || amount === undefined || amount === null) {
         return reply
           .status(400)
           .send({ error: "Lease ID and amount are required" });
       }
 
-      if (Number(amount) <= 0 || isNaN(Number(amount))) {
-        return reply
-          .status(400)
-          .send({ error: "Amount must be a positive number" });
+      const parsedAmount = parsePositiveMoney(amount);
+      if (!parsedAmount.ok) {
+        return reply.status(400).send({ error: parsedAmount.error });
       }
 
-      if (
-        amountPaid !== undefined &&
-        (Number(amountPaid) <= 0 || isNaN(Number(amountPaid)))
-      ) {
-        return reply
-          .status(400)
-          .send({ error: "Amount paid must be a positive number" });
+      let parsedAmountPaid: number | undefined;
+      if (amountPaid !== undefined && amountPaid !== null) {
+        const res = parsePositiveMoney(amountPaid);
+        if (!res.ok) {
+          return reply
+            .status(400)
+            .send({ error: res.error.replace("Amount", "Amount paid") });
+        }
+        if (res.value > parsedAmount.value + 0.005) {
+          return reply.status(400).send({
+            error: "Amount paid cannot exceed the total invoice amount",
+          });
+        }
+        parsedAmountPaid = res.value;
+      }
+
+      let parsedPromiseDate: Date | null = null;
+      if (promiseDate !== undefined && promiseDate !== null && String(promiseDate).trim() !== "") {
+        parsedPromiseDate = parseValidDate(promiseDate);
+        if (!parsedPromiseDate) {
+          return reply.status(400).send({ error: "Invalid promise date" });
+        }
       }
 
       // Verify lease belongs to this tenant
@@ -490,7 +519,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
           where: { id: workspaceId },
         });
 
-        if (amountPaid && Number(amountPaid) < Number(amount)) {
+        if (parsedAmountPaid !== undefined && parsedAmountPaid < parsedAmount.value) {
           const globalAllow = workspace?.allowPartialPayments ?? true;
           const canPartial =
             globalAllow || tenant.allowPartialPayments === true;
@@ -499,7 +528,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
               error: "Partial payments are not enabled for this account",
             });
           }
-          if (!promiseDate) {
+          if (!parsedPromiseDate) {
             return reply
               .status(400)
               .send({ error: "Promise date is required for partial payments" });
@@ -534,8 +563,8 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
           data: {
             leaseId,
             workspaceId,
-            amount: Number(amount),
-            balancePromise: promiseDate ? new Date(promiseDate) : null,
+            amount: parsedAmount.value,
+            balancePromise: parsedPromiseDate,
             dueDate: new Date(),
             status: "PENDING",
             note,
@@ -607,10 +636,29 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
           .status(400)
           .send({ error: "Proof image URL (or Base64 string) is required" });
       }
-      if (!/^(https?:\/\/|data:(image\/|application\/pdf))/i.test(trimmedProofUrl)) {
+      if (!isSafeImageOrPdfUri(trimmedProofUrl)) {
         return reply
           .status(400)
-          .send({ error: "Proof must be a valid HTTP(S) or image/PDF upload URL" });
+          .send({ error: "Proof must be a valid HTTP(S) or raster image/PDF upload URL" });
+      }
+
+      let parsedProofAmount: number | undefined;
+      if (amountPaid !== undefined && amountPaid !== null) {
+        const res = parsePositiveMoney(amountPaid);
+        if (!res.ok) {
+          return reply
+            .status(400)
+            .send({ error: res.error.replace("Amount", "Amount paid") });
+        }
+        parsedProofAmount = res.value;
+      }
+
+      let parsedProofPromise: Date | null = null;
+      if (promiseDate !== undefined && promiseDate !== null && String(promiseDate).trim() !== "") {
+        parsedProofPromise = parseValidDate(promiseDate);
+        if (!parsedProofPromise) {
+          return reply.status(400).send({ error: "Invalid promise date" });
+        }
       }
 
       const { user, tenant, workspaceId } = await getAuthenticatedTenant(userId);
@@ -640,13 +688,23 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
             .send({ error: "This payment has already been settled." });
         }
 
+        const remainingBalance = Math.max(
+          0,
+          Math.round((payment.amount - (payment.amountPaid || 0)) * 100) / 100,
+        );
+        if (parsedProofAmount !== undefined && parsedProofAmount > remainingBalance + 0.005) {
+          return reply.status(400).send({
+            error: `Amount paid cannot exceed the remaining balance (₦${remainingBalance.toLocaleString()}).`,
+          });
+        }
+
         const updatedPayment = await prisma.payment.update({
           where: { id },
           data: {
             status: "UNDER_REVIEW",
             proofUrl: trimmedProofUrl,
             ...(note ? { note } : {}),
-            ...(promiseDate ? { balancePromise: new Date(promiseDate) } : {}),
+            ...(parsedProofPromise ? { balancePromise: parsedProofPromise } : {}),
           },
         });
 
@@ -655,9 +713,9 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
           data: {
             paymentId: id,
             amount:
-              amountPaid !== undefined && amountPaid !== null
-                ? Number(amountPaid)
-                : payment.amount - (payment.amountPaid || 0),
+              parsedProofAmount !== undefined
+                ? parsedProofAmount
+                : remainingBalance,
             status: "PENDING",
             proofUrl: trimmedProofUrl,
             note: note || "Proof of payment submitted",

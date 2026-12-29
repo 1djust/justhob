@@ -87,6 +87,8 @@ export default function DashboardPage(): React.JSX.Element {
 
   const [user, setUser] = React.useState<User | null>(null);
   const [loading, setLoading] = React.useState(true);
+  const [authUnavailable, setAuthUnavailable] = React.useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [profileAddress, setProfileAddress] = React.useState("");
   const [profileOccupation, setProfileOccupation] = React.useState("");
   const [savingProfile, setSavingProfile] = React.useState(false);
@@ -170,9 +172,11 @@ export default function DashboardPage(): React.JSX.Element {
     currentSearch,
   ]);
 
-  React.useEffect(() => {
-    apiFetch(`${API_BASE_URL}/api/auth/me`)
-      .then(async (data) => {
+  const loadAuthMe = React.useCallback(async () => {
+    setAuthUnavailable(false);
+    for (let attempt = 0; attempt <= 1; attempt++) {
+      try {
+        const data = await apiFetch(`${API_BASE_URL}/api/auth/me`);
         if (
           data.user?.mustChangePassword &&
           data.user?.role !== "PROPERTY_MANAGER" &&
@@ -181,7 +185,6 @@ export default function DashboardPage(): React.JSX.Element {
           router.push("/login");
           return;
         }
-        // Block tenant users from accessing the web dashboard
         if (data.user?.globalRole === "TENANT") {
           try {
             const { supabase } = await import("@/lib/supabase");
@@ -192,8 +195,6 @@ export default function DashboardPage(): React.JSX.Element {
           router.push("/login");
           return;
         }
-
-        // Strict Isolation: Super Admins are restricted exclusively to the God Mode console (/super-admin)
         if (
           data.user?.globalRole === "SUPER_ADMIN" ||
           data.user?.role === "SUPER_ADMIN"
@@ -220,19 +221,37 @@ export default function DashboardPage(): React.JSX.Element {
           );
         }
         setLoading(false);
-      })
-      .catch(() => {
-        const currentLoc =
-          typeof window !== "undefined"
-            ? `${window.location.pathname}${window.location.search}`
-            : "/dashboard";
-        if (currentLoc !== "/dashboard" && currentLoc.startsWith("/dashboard")) {
-          router.push(`/login?next=${encodeURIComponent(currentLoc)}`);
-        } else {
-          router.push("/login");
+        return;
+      } catch (err: unknown) {
+        const status =
+          typeof (err as { status?: unknown })?.status === "number"
+            ? (err as { status: number }).status
+            : 0;
+        if (status === 401 || status === 403) {
+          const currentLoc =
+            typeof window !== "undefined"
+              ? `${window.location.pathname}${window.location.search}`
+              : "/dashboard";
+          if (currentLoc !== "/dashboard" && currentLoc.startsWith("/dashboard")) {
+            router.push(`/login?next=${encodeURIComponent(currentLoc)}`);
+          } else {
+            router.push("/login");
+          }
+          return;
         }
-      });
+        if (attempt < 1) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 1200));
+          continue;
+        }
+        setAuthUnavailable(true);
+        setLoading(false);
+      }
+    }
   }, [router]);
+
+  React.useEffect(() => {
+    void loadAuthMe();
+  }, [loadAuthMe]);
 
   const reloadWorkspaceEntities = React.useCallback(
     (wsId: string, scope: "all" | "properties" | "leases" = "all") => {
@@ -571,7 +590,7 @@ export default function DashboardPage(): React.JSX.Element {
           <PropertiesList
             workspaceId={selectedWorkspaceId}
             onPropertiesLoaded={setProperties}
-            isPropertyManager={isPropertyManager}
+            isPropertyManager={activeRole === "PROPERTY_MANAGER"}
             plan={
               user?.workspaces?.find(
                 (w) => w?.workspace?.id === selectedWorkspaceId,
@@ -623,7 +642,7 @@ export default function DashboardPage(): React.JSX.Element {
         return (
           <MaintenanceList
             workspaceId={selectedWorkspaceId}
-            isPropertyManager={isPropertyManager}
+            isPropertyManager={activeRole === "PROPERTY_MANAGER"}
           />
         );
       case "settings":
@@ -648,6 +667,31 @@ export default function DashboardPage(): React.JSX.Element {
         return null;
     }
   };
+
+  if (authUnavailable) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-6">
+        <div className="max-w-md w-full rounded-2xl border border-border bg-card p-6 text-center space-y-4 shadow-sm">
+          <h2 className="text-lg font-bold text-foreground">
+            Service temporarily unavailable
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            We could not reach the server to verify your session. Your account has not been signed out.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              void loadAuthMe();
+            }}
+            className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (user && user.globalRole !== "SUPER_ADMIN" && !selectedWorkspaceId) {
     return (
@@ -689,9 +733,14 @@ export default function DashboardPage(): React.JSX.Element {
           isSuperAdmin={user?.globalRole === "SUPER_ADMIN"}
           userRole={activeRole}
           currentSearch={currentSearch}
+          onCollapseChange={setSidebarCollapsed}
         />
 
-        <main className="flex-1 lg:ml-64 transition-all duration-300 min-h-screen">
+        <main
+          className={`flex-1 transition-all duration-200 min-h-screen min-w-0 ${
+            sidebarCollapsed ? "lg:ml-20" : "lg:ml-64"
+          }`}
+        >
           <div className="max-w-7xl mx-auto p-4 md:p-6 lg:p-8 pb-24">
             {renderActiveView()}
           </div>

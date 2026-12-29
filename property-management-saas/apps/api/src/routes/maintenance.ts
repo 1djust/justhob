@@ -244,7 +244,7 @@ export default async function maintenanceRoutes(fastify: FastifyInstance) {
   }>(
     "/:id",
     {
-      preHandler: [requireManagement, costGuard("maintenance.update")],
+      preHandler: [requireManager, costGuard("maintenance.update")],
       schema: { params: MaintenanceParams, body: UpdateStatusBody },
     },
     async (request, reply) => {

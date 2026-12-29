@@ -46,8 +46,16 @@ export function ResetPasswordForm() {
       setError("Passwords do not match");
       return;
     }
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters");
+    const isStrong =
+      password.length >= 8 &&
+      /[A-Z]/.test(password) &&
+      /[a-z]/.test(password) &&
+      /[0-9]/.test(password) &&
+      /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(password);
+    if (!isStrong) {
+      setError(
+        "Password must be at least 8 characters and include uppercase, lowercase, a number, and a special character.",
+      );
       return;
     }
 
@@ -125,9 +133,9 @@ export function ResetPasswordForm() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          placeholder="Minimum 6 characters"
+          placeholder="Minimum 8 characters (A-Z, a-z, 0-9, symbol)"
           required
-          minLength={6}
+          minLength={8}
         />
       </div>
 
@@ -146,7 +154,7 @@ export function ResetPasswordForm() {
           className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           placeholder="Repeat your new password"
           required
-          minLength={6}
+          minLength={8}
         />
       </div>
 

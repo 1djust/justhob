@@ -131,9 +131,16 @@ class UpdateInfo {
             .toList(growable: false)
         : const <String>[];
 
+    final rawBuild = json['latestBuildNumber'];
+    final parsedBuild = rawBuild is int
+        ? rawBuild
+        : rawBuild is num
+            ? rawBuild.toInt()
+            : int.tryParse(rawBuild?.toString().trim() ?? '') ?? 1;
+
     return UpdateInfo(
-      latestVersion: json['latestVersion'] ?? '1.0.0',
-      latestBuildNumber: json['latestBuildNumber'] ?? 1,
+      latestVersion: json['latestVersion']?.toString() ?? '1.0.0',
+      latestBuildNumber: parsedBuild,
       isMandatory: json['isMandatory'] ?? false,
       downloadUrl: safeDownloadUrl,
       releaseNotes: json['releaseNotes'] ?? 'A new update is available.',
@@ -315,8 +322,10 @@ class UpdateService {
       await updatesDir.create(recursive: true);
     }
 
-    final safeVersion =
-        info.latestVersion.replaceAll(RegExp(r'[^0-9a-zA-Z._-]'), '_');
+    final safeVersion = info.latestVersion
+        .replaceAll('..', '_')
+        .replaceAll(RegExp(r'[^0-9a-zA-Z._-]'), '_')
+        .replaceAll(RegExp(r'_+'), '_');
     final finalFile = File(
       '${updatesDir.path}/propertystack-$safeVersion-${info.latestBuildNumber}.apk',
     );

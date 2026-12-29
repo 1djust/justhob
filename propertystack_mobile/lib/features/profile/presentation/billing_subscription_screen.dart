@@ -564,19 +564,19 @@ class _BillingSubscriptionScreenState extends State<BillingSubscriptionScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Flexible(
-                      child: Text(
-                        'Upgrade Your Workspace',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: titleColor,
-                        ),
+                    Text(
+                      'Upgrade Your Workspace',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: titleColor,
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -589,7 +589,7 @@ class _BillingSubscriptionScreenState extends State<BillingSubscriptionScreen> {
                       child: Text(
                         'FREE TIER',
                         style: TextStyle(
-                          fontSize: 9,
+                          fontSize: 10,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 0.5,
                           color: titleColor,
@@ -643,7 +643,10 @@ class _BillingSubscriptionScreenState extends State<BillingSubscriptionScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 '$_currentPlan PLAN',
@@ -653,7 +656,6 @@ class _BillingSubscriptionScreenState extends State<BillingSubscriptionScreen> {
                   color: inkPrimary,
                 ),
               ),
-              const SizedBox(width: 10),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
@@ -785,22 +787,22 @@ class _BillingSubscriptionScreenState extends State<BillingSubscriptionScreen> {
                             ]
                           : null,
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 2,
                       children: [
-                        Flexible(
-                          child: Text(
-                            'Yearly',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: isYearly ? inkPrimary : inkSecondary,
-                            ),
+                        Text(
+                          'Yearly',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: isYearly ? inkPrimary : inkSecondary,
                           ),
                         ),
-                        const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,

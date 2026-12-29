@@ -31,6 +31,7 @@ export function PartialPaymentModal({
   const [amount, setAmount] = React.useState("");
   const [date, setDate] = React.useState("");
   const [note, setNote] = React.useState("");
+  const isSubmittingRef = React.useRef(false);
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -48,9 +49,9 @@ export function PartialPaymentModal({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            amount: parseFloat(amount),
-            balancePromiseDate: date || undefined,
-            balancePromiseNote: note || undefined,
+            amountPaid: parseFloat(amount),
+            balancePromise: date || undefined,
+            balanceNote: note || undefined,
           }),
           credentials: "include",
         },
@@ -66,10 +67,15 @@ export function PartialPaymentModal({
     onError: (err: Error) => {
       alert(err.message || "Failed to record partial payment");
     },
+    onSettled: () => {
+      isSubmittingRef.current = false;
+    },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || partialMutation.isPending) return;
+    isSubmittingRef.current = true;
     partialMutation.mutate();
   };
   const loading = partialMutation.isPending;

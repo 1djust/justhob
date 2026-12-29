@@ -7,6 +7,10 @@ import {
   requireManagement,
 } from "../lib/middleware";
 import { logAction } from "../lib/audit";
+import {
+  parsePositiveMoney,
+  parseValidDate,
+} from "../lib/validation";
 import { Prisma, PaymentStatus } from "@prisma/client";
 import { generateReceiptPDF } from "../lib/pdf";
 import { sendEmail } from "../lib/mailer";
@@ -56,10 +60,39 @@ const ReviewPaymentBody = Type.Object({
   approvedAmountPaid: Type.Optional(Type.Number()),
 });
 
+function isTxContentionError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code = typeof (err as { code?: unknown }).code === "string" ? (err as { code: string }).code : "";
+  const msg = typeof (err as { message?: unknown }).message === "string" ? (err as { message: string }).message : "";
+  return (
+    code === "P2028" ||
+    code === "P2034" ||
+    code === "40P01" ||
+    code === "55P03" ||
+    msg.includes("Transaction already closed") ||
+    msg.includes("write conflict") ||
+    msg.includes("deadlock detected") ||
+    msg.includes("could not obtain lock") ||
+    msg.includes("expired transaction")
+  );
+}
+
+const TX_OPTIONS = { timeout: 15000, maxWait: 10000 } as const;
+
 export default async function paymentRoutes(fastify: FastifyInstance) {
   const server = fastify.withTypeProvider<TypeBoxTypeProvider>();
   server.addHook("preHandler", authenticate);
   server.addHook("preHandler", verifyWorkspaceAccess);
+
+  // Short-TTL idempotency store to prevent duplicate invoices from rapid double/triple clicks
+  const recentInvoiceKeys = new Map<string, number>();
+  const INVOICE_DEDUPE_TTL_MS = 10_000;
+  function pruneInvoiceKeys() {
+    const cutoff = Date.now() - INVOICE_DEDUPE_TTL_MS;
+    for (const [k, ts] of recentInvoiceKeys.entries()) {
+      if (ts < cutoff) recentInvoiceKeys.delete(k);
+    }
+  }
 
   // List all payments for a workspace (across all leases - Management only)
   server.get<{
@@ -155,17 +188,41 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
       const { workspaceId } = request.params;
       const { leaseId, amount, dueDate, paidDate, status, note } = request.body;
 
-      if (!leaseId || !amount || !dueDate) {
+      if (!leaseId || amount === undefined || amount === null || !dueDate) {
         return reply
           .status(400)
           .send({ error: "Lease ID, amount, and due date are required" });
       }
 
-      if (Number(amount) <= 0 || isNaN(Number(amount))) {
-        return reply
-          .status(400)
-          .send({ error: "Amount must be a positive number" });
+      const parsedAmount = parsePositiveMoney(amount);
+      if (!parsedAmount.ok) {
+        return reply.status(400).send({ error: parsedAmount.error });
       }
+      const parsedDueDate = parseValidDate(dueDate);
+      if (!parsedDueDate) {
+        return reply.status(400).send({ error: "Invalid due date" });
+      }
+      let parsedPaidDate: Date | null = null;
+      if (paidDate !== undefined && paidDate !== null && String(paidDate).trim() !== "") {
+        parsedPaidDate = parseValidDate(paidDate);
+        if (!parsedPaidDate) {
+          return reply.status(400).send({ error: "Invalid paid date" });
+        }
+      }
+
+      const idempotencyHeader = request.headers["idempotency-key"];
+      const dedupeKey =
+        typeof idempotencyHeader === "string" && idempotencyHeader.trim()
+          ? `hdr:${workspaceId}:${idempotencyHeader.trim()}`
+          : `${workspaceId}:${leaseId}:${parsedAmount.value}:${parsedDueDate.toISOString()}:${(note || "").trim()}`;
+      pruneInvoiceKeys();
+      if (recentInvoiceKeys.has(dedupeKey)) {
+        return reply.status(409).send({
+          error:
+            "Duplicate invoice submission detected. Please wait a moment before trying again.",
+        });
+      }
+      recentInvoiceKeys.set(dedupeKey, Date.now());
 
       // Verify lease belongs to this workspace (and landlord if caller is landlord)
       const leaseWhere: Prisma.LeaseWhereInput = {
@@ -213,21 +270,24 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
         }
 
         const initialStatus = status || "PENDING";
-        const numericAmount = Number(amount);
+        const numericAmount = parsedAmount.value;
+        const generatedReceiptId =
+          initialStatus === "PAID"
+            ? `RCPT-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+            : undefined;
         const result = await prisma.payment.create({
           data: {
             leaseId,
             workspaceId,
             amount: numericAmount,
             amountPaid: initialStatus === "PAID" ? numericAmount : 0,
-            dueDate: new Date(dueDate),
+            dueDate: parsedDueDate,
             paidDate:
               initialStatus === "PAID"
-                ? paidDate
-                  ? new Date(paidDate)
-                  : new Date()
+                ? parsedPaidDate ?? new Date()
                 : null,
             status: initialStatus,
+            receiptId: generatedReceiptId,
             note,
             ...(initialStatus === "PAID"
               ? {
@@ -265,6 +325,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
 
         return reply.status(201).send({ payment: result });
       } catch (err: unknown) {
+        recentInvoiceKeys.delete(dedupeKey);
         const errorObj = err as { statusCode?: number };
         if (errorObj.statusCode === 402) throw err;
         throw err;
@@ -287,75 +348,106 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
       const { approvedAmountPaid } = request.body || {};
 
       try {
-        const paymentWhere: Prisma.PaymentWhereInput = {
-          id,
-          workspaceId,
-        };
-        if (request.userRole === "LANDLORD") {
-          paymentWhere.lease = { property: { ownerId: request.userId! } };
-        }
-        const existingPayment = await prisma.payment.findFirst({
-          where: paymentWhere,
-        });
+        const txOutcome = await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${id} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
 
-        if (!existingPayment)
+          const paymentWhere: Prisma.PaymentWhereInput = {
+            id,
+            workspaceId,
+          };
+          if (request.userRole === "LANDLORD") {
+            paymentWhere.lease = { property: { ownerId: request.userId! } };
+          }
+          const existingPayment = await tx.payment.findFirst({
+            where: paymentWhere,
+          });
+
+          if (!existingPayment) {
+            return { kind: "not_found" as const };
+          }
+
+          if (existingPayment.status === "PAID") {
+            return { kind: "already_paid" as const };
+          }
+
+          const remainingBalance = Math.max(
+            0,
+            Math.round((existingPayment.amount - (existingPayment.amountPaid || 0)) * 100) / 100,
+          );
+          if (approvedAmountPaid !== undefined) {
+            if (
+              !Number.isFinite(approvedAmountPaid) ||
+              approvedAmountPaid <= 0 ||
+              approvedAmountPaid > remainingBalance + 0.005
+            ) {
+              return {
+                kind: "bad_amount" as const,
+                message: `Approved amount must be greater than 0 and cannot exceed the remaining balance (₦${remainingBalance.toLocaleString()}).`,
+              };
+            }
+          }
+
+          const amountReceived =
+            approvedAmountPaid !== undefined
+              ? Math.round(approvedAmountPaid * 100) / 100
+              : remainingBalance;
+          const newTotalAmountPaid =
+            Math.round(((existingPayment.amountPaid || 0) + amountReceived) * 100) / 100;
+
+          const isPartial = newTotalAmountPaid < existingPayment.amount - 0.005;
+          const newStatus = isPartial ? "PARTIALLY_PAID" : "PAID";
+          const receiptId =
+            !isPartial
+              ? existingPayment.receiptId ||
+                `RCPT-${Date.now()}-${id.substring(0, 4)}`.toUpperCase()
+              : existingPayment.receiptId;
+
+          const updated = await tx.payment.update({
+            where: { payment_workspace_id: { id, workspaceId } },
+            data: {
+              status: newStatus,
+              paidDate: !isPartial ? new Date() : existingPayment.paidDate,
+              receiptId,
+              amountPaid: isPartial ? newTotalAmountPaid : existingPayment.amount,
+              dueDate:
+                isPartial && existingPayment.balancePromise
+                  ? existingPayment.balancePromise
+                  : existingPayment.dueDate,
+              transactions: {
+                create: {
+                  amount: amountReceived,
+                  status: "COMPLETED",
+                  note: isPartial
+                    ? "Partial payment approved manually"
+                    : "Payment marked as settled manually",
+                  receiptId: !isPartial ? receiptId : undefined,
+                },
+              },
+            },
+          });
+
+          return {
+            kind: "ok" as const,
+            payment: updated,
+            isPartial,
+            newStatus,
+            amountReceived,
+          };
+        }, TX_OPTIONS);
+
+        if (txOutcome.kind === "not_found") {
           return reply.status(404).send({ error: "Payment not found" });
-
-        if (existingPayment.status === "PAID") {
+        }
+        if (txOutcome.kind === "already_paid") {
           return reply
             .status(400)
             .send({ error: "This payment has already been settled." });
         }
-
-        const remainingBalance = Math.max(
-          0,
-          existingPayment.amount - (existingPayment.amountPaid || 0),
-        );
-        if (approvedAmountPaid !== undefined) {
-          if (
-            !Number.isFinite(approvedAmountPaid) ||
-            approvedAmountPaid <= 0 ||
-            approvedAmountPaid > remainingBalance
-          ) {
-            return reply.status(400).send({
-              error: `Approved amount must be greater than 0 and cannot exceed the remaining balance (₦${remainingBalance.toLocaleString()}).`,
-            });
-          }
+        if (txOutcome.kind === "bad_amount") {
+          return reply.status(400).send({ error: txOutcome.message });
         }
 
-        // Calculate amount to settle based on manager's approval or full remaining balance
-        const amountReceived =
-          approvedAmountPaid !== undefined
-            ? approvedAmountPaid
-            : remainingBalance;
-        const newTotalAmountPaid =
-          (existingPayment.amountPaid || 0) + amountReceived;
-
-        // Is it a true partial payment?
-        const isPartial = newTotalAmountPaid < existingPayment.amount;
-        const newStatus = isPartial ? "PARTIALLY_PAID" : "PAID";
-
-        const payment = await prisma.payment.update({
-          where: { payment_workspace_id: { id, workspaceId } },
-          data: {
-            status: newStatus,
-            paidDate: !isPartial ? new Date() : existingPayment.paidDate,
-            amountPaid: newTotalAmountPaid,
-            dueDate:
-              isPartial && existingPayment.balancePromise
-                ? existingPayment.balancePromise
-                : existingPayment.dueDate,
-            transactions: {
-              create: {
-                amount: amountReceived,
-                status: "COMPLETED",
-                note: isPartial
-                  ? "Partial payment approved manually"
-                  : "Payment marked as settled manually",
-              },
-            },
-          },
-        });
+        const { payment, isPartial, newStatus, amountReceived } = txOutcome;
 
         // Emit real-time update to all members in the workspace room
         fastify.io
@@ -382,7 +474,16 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
 
         return reply.send({ payment });
       } catch (e) {
-        return reply.status(404).send({ error: "Payment not found" });
+        if (isTxContentionError(e)) {
+          return reply
+            .status(409)
+            .send({ error: "Payment is currently being processed by another request. Please try again." });
+        }
+        const code = e && typeof e === "object" && "code" in e ? String((e as { code?: unknown }).code) : "";
+        if (code === "P2025") {
+          return reply.status(404).send({ error: "Payment not found" });
+        }
+        throw e;
       }
     },
   );
@@ -491,79 +592,145 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
       const { workspaceId, id } = request.params;
       const { amountPaid, balancePromise, balanceNote } = request.body;
 
-      if (!amountPaid || Number(amountPaid) <= 0) {
-        return reply
-          .status(400)
-          .send({ error: "Valid partial amount is required" });
+      const parsedAmount = parsePositiveMoney(amountPaid);
+      if (!parsedAmount.ok) {
+        return reply.status(400).send({ error: parsedAmount.error });
+      }
+      let parsedPromise: Date | null = null;
+      if (
+        balancePromise !== undefined &&
+        balancePromise !== null &&
+        String(balancePromise).trim() !== ""
+      ) {
+        parsedPromise = parseValidDate(balancePromise);
+        if (!parsedPromise) {
+          return reply
+            .status(400)
+            .send({ error: "Invalid balance promise date" });
+        }
       }
 
-      const paymentWhere: Prisma.PaymentWhereInput = {
-        id,
-        workspaceId,
-      };
-      if (request.userRole === "LANDLORD") {
-        paymentWhere.lease = { property: { ownerId: request.userId! } };
-      }
-      const payment = await prisma.payment.findFirst({
-        where: paymentWhere,
-        include: { lease: { include: { tenant: true } } },
-      });
+      const amountValue = parsedAmount.value;
 
-      if (!payment)
-        return reply.status(404).send({ error: "Payment not found" });
+      let txResult;
+      try {
+        txResult = await prisma.$transaction(async (tx) => {
+          // Row-level lock prevents concurrent partial-pay lost updates and overpayments
+          await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${id} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
 
-      const newAmountPaid =
-        (payment.amountPaid || 0) + parseFloat(amountPaid.toString());
+          const paymentWhere: Prisma.PaymentWhereInput = {
+            id,
+            workspaceId,
+          };
+          if (request.userRole === "LANDLORD") {
+            paymentWhere.lease = { property: { ownerId: request.userId! } };
+          }
+          const payment = await tx.payment.findFirst({
+            where: paymentWhere,
+            include: { lease: { include: { tenant: true } } },
+          });
 
-      if (newAmountPaid >= payment.amount) {
-        // Security: Use compound key to ensure workspace-scoped update (prevents IDOR)
-        const updated = await prisma.payment.update({
-          where: { payment_workspace_id: { id, workspaceId } },
-          data: {
-            status: "PAID",
-            amountPaid: payment.amount,
-            paidDate: new Date(),
-            transactions: {
-              create: {
-                amount: parseFloat(amountPaid.toString()),
-                status: "COMPLETED",
-                note: "Final partial payment recorded manually",
+          if (!payment) {
+            return { kind: "not_found" as const };
+          }
+
+          if (payment.status === "PAID") {
+            return { kind: "already_paid" as const };
+          }
+
+          const currentPaid = payment.amountPaid || 0;
+          const remaining =
+            Math.round((payment.amount - currentPaid) * 100) / 100;
+          if (remaining <= 0) {
+            return { kind: "already_paid" as const };
+          }
+
+          if (amountValue > remaining + 0.005) {
+            return {
+              kind: "overpay" as const,
+              message: `Partial payment cannot exceed the remaining balance (₦${remaining.toLocaleString()}).`,
+            };
+          }
+
+          const newAmountPaid =
+            Math.round((currentPaid + amountValue) * 100) / 100;
+          const fullyPaid = newAmountPaid >= payment.amount - 0.005;
+          const receiptId = fullyPaid
+            ? payment.receiptId ||
+              `RCPT-${Date.now()}-${id.substring(0, 4)}`.toUpperCase()
+            : payment.receiptId;
+
+          const updated = await tx.payment.update({
+            where: { payment_workspace_id: { id, workspaceId } },
+            data: {
+              status: fullyPaid ? "PAID" : "PARTIALLY_PAID",
+              amountPaid: fullyPaid ? payment.amount : newAmountPaid,
+              paidDate: fullyPaid ? new Date() : payment.paidDate,
+              receiptId,
+              ...(!fullyPaid
+                ? {
+                    balancePromise: parsedPromise,
+                    balanceNote,
+                  }
+                : {}),
+              transactions: {
+                create: {
+                  amount: amountValue,
+                  status: "COMPLETED",
+                  note: fullyPaid
+                    ? "Final partial payment recorded manually"
+                    : "Partial payment recorded manually",
+                  receiptId: fullyPaid ? receiptId : undefined,
+                },
               },
             },
-          },
-        });
-        clearWorkspaceCache(workspaceId);
-        return reply.send({ payment: updated, fullyPaid: true });
+          });
+
+          return { kind: "ok" as const, payment: updated, fullyPaid };
+        }, TX_OPTIONS);
+      } catch (e) {
+        if (isTxContentionError(e)) {
+          return reply
+            .status(409)
+            .send({ error: "Payment is currently being processed by another request. Please try again." });
+        }
+        throw e;
       }
 
-      // Security: Use compound key to ensure workspace-scoped update (prevents IDOR)
-      const updated = await prisma.payment.update({
-        where: { payment_workspace_id: { id, workspaceId } },
-        data: {
-          status: "PARTIALLY_PAID",
-          amountPaid: newAmountPaid,
-          balancePromise: balancePromise ? new Date(balancePromise) : null,
-          balanceNote,
-          transactions: {
-            create: {
-              amount: parseFloat(amountPaid.toString()),
-              status: "COMPLETED",
-              note: "Partial payment recorded manually",
-            },
-          },
-        },
-      });
+      if (txResult.kind === "not_found") {
+        return reply.status(404).send({ error: "Payment not found" });
+      }
+      if (txResult.kind === "already_paid") {
+        return reply
+          .status(400)
+          .send({ error: "This payment has already been settled." });
+      }
+      if (txResult.kind === "overpay") {
+        return reply.status(400).send({ error: txResult.message });
+      }
+
+      if (txResult.fullyPaid) {
+        fastify.io
+          .to(`workspace:${workspaceId}`)
+          .emit("PAYMENT_UPDATED", {
+            paymentId: id,
+            status: "PAID",
+            message: `Final partial payment of ₦${amountValue} was recorded.`,
+          });
+        clearWorkspaceCache(workspaceId);
+        return reply.send({ payment: txResult.payment, fullyPaid: true });
+      }
 
       fastify.io
         .to(`workspace:${workspaceId}`)
         .emit("PAYMENT_UPDATED", {
           paymentId: id,
           status: "PARTIALLY_PAID",
-          message: `A partial payment of ₦${amountPaid} was recorded.`,
+          message: `A partial payment of ₦${amountValue} was recorded.`,
         });
 
       clearWorkspaceCache(workspaceId);
-      return reply.send({ payment: updated, fullyPaid: false });
+      return reply.send({ payment: txResult.payment, fullyPaid: false });
     },
   );
 
@@ -627,29 +794,37 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
       );
       const isPro = effectivePlan !== "FREE";
 
+      // Check settlement guard BEFORE deleting PENDING transactions or mutating state
+      if (payment.status === "PAID") {
+        return reply
+          .status(400)
+          .send({ error: "This payment has already been settled." });
+      }
+
+      if (status === "REJECTED" && !rejectionReason) {
+        return reply
+          .status(400)
+          .send({ error: "Rejection reason is required" });
+      }
+
       // Clear any PENDING transactions for this payment so we don't duplicate them
       await prisma.paymentTransaction.deleteMany({
         where: { paymentId: id, status: "PENDING" },
       });
 
       let updatedPayment;
+      let emailWarning: string | undefined;
 
       if (status === "PAID") {
-        if (payment.status === "PAID") {
-          return reply
-            .status(400)
-            .send({ error: "This payment has already been settled." });
-        }
-
         const remainingBalance = Math.max(
           0,
-          payment.amount - (payment.amountPaid || 0),
+          Math.round((payment.amount - (payment.amountPaid || 0)) * 100) / 100,
         );
         if (approvedAmountPaid !== undefined) {
           if (
             !Number.isFinite(approvedAmountPaid) ||
             approvedAmountPaid <= 0 ||
-            approvedAmountPaid > remainingBalance
+            approvedAmountPaid > remainingBalance + 0.005
           ) {
             return reply.status(400).send({
               error: `Approved amount must be greater than 0 and cannot exceed the remaining balance (₦${remainingBalance.toLocaleString()}).`,
@@ -663,11 +838,12 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
         // Handle true partial approval
         const amountReceived =
           approvedAmountPaid !== undefined
-            ? approvedAmountPaid
+            ? Math.round(approvedAmountPaid * 100) / 100
             : remainingBalance;
-        const newTotalAmountPaid = (payment.amountPaid || 0) + amountReceived; // Add the newly received amount to the previously paid amount
+        const newTotalAmountPaid =
+          Math.round(((payment.amountPaid || 0) + amountReceived) * 100) / 100;
 
-        const isPartial = newTotalAmountPaid < payment.amount;
+        const isPartial = newTotalAmountPaid < payment.amount - 0.005;
         const newStatus = isPartial ? "PARTIALLY_PAID" : "PAID";
 
         updatedPayment = await prisma.payment.update({
@@ -676,7 +852,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
             status: newStatus,
             paidDate: !isPartial ? new Date() : payment.paidDate,
             receiptId,
-            amountPaid: newTotalAmountPaid,
+            amountPaid: isPartial ? newTotalAmountPaid : payment.amount,
             dueDate:
               isPartial && payment.balancePromise
                 ? payment.balancePromise
@@ -707,24 +883,28 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
             },
           });
 
-          // Trigger email notification ONLY for PRO/ENTERPRISE
-          if (isPro) {
-            await sendEmail(
-              tenantEmail!,
-              isPartial
-                ? "Partial Payment Approved - PropertyStack"
-                : "Payment Approved - PropertyStack",
-              `Your payment of ₦${amountReceived.toLocaleString()} has been approved. Your Receipt ID is ${receiptId}. You can download your official receipt from the tenant portal.`,
-            );
+          // Trigger email notification ONLY for PRO/ENTERPRISE — never fail committed review on email limit
+          if (isPro && tenantEmail) {
+            try {
+              await sendEmail(
+                tenantEmail,
+                isPartial
+                  ? "Partial Payment Approved - PropertyStack"
+                  : "Payment Approved - PropertyStack",
+                `Your payment of ₦${amountReceived.toLocaleString()} has been approved. Your Receipt ID is ${receiptId}. You can download your official receipt from the tenant portal.`,
+              );
+            } catch (mailErr: unknown) {
+              request.log.warn(
+                { err: mailErr },
+                "[PaymentReview] Approved, but email notification failed",
+              );
+              emailWarning =
+                "Payment approved, but email notification is temporarily delayed.";
+            }
           }
         }
       } else {
         // REJECTED
-        if (!rejectionReason) {
-          return reply
-            .status(400)
-            .send({ error: "Rejection reason is required" });
-        }
         const isOverdue = payment.dueDate < new Date();
         updatedPayment = await prisma.payment.update({
           where: { payment_workspace_id: { id, workspaceId } },
@@ -745,13 +925,22 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
             },
           });
 
-          // Trigger email notification ONLY for PRO/ENTERPRISE
-          if (isPro) {
-            await sendEmail(
-              tenantEmail!,
-              "Payment Proof Rejected - PropertyStack",
-              `Your submitted proof of payment for your rent has been rejected. \n\nReason: ${rejectionReason}\n\nPlease review the feedback and upload a valid proof of payment from the portal.`,
-            );
+          // Trigger email notification ONLY for PRO/ENTERPRISE — never fail committed review on email limit
+          if (isPro && tenantEmail) {
+            try {
+              await sendEmail(
+                tenantEmail,
+                "Payment Proof Rejected - PropertyStack",
+                `Your submitted proof of payment for your rent has been rejected. \n\nReason: ${rejectionReason}\n\nPlease review the feedback and upload a valid proof of payment from the portal.`,
+              );
+            } catch (mailErr: unknown) {
+              request.log.warn(
+                { err: mailErr },
+                "[PaymentReview] Rejected, but email notification failed",
+              );
+              emailWarning =
+                "Payment rejected, but email notification is temporarily delayed.";
+            }
           }
         }
       }
@@ -795,7 +984,10 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
 
       clearWorkspaceCache(workspaceId);
 
-      return reply.send({ payment: updatedPayment });
+      return reply.send({
+        payment: updatedPayment,
+        ...(emailWarning ? { warning: emailWarning } : {}),
+      });
     },
   );
 
@@ -850,8 +1042,10 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
       }
 
       const safeReceiptId = payment.receiptId.replace(/[^a-zA-Z0-9_-]/g, "");
-      reply.header("Content-Type", "application/pdf");
-      reply.header(
+      reply.hijack();
+      reply.raw.statusCode = 200;
+      reply.raw.setHeader("Content-Type", "application/pdf");
+      reply.raw.setHeader(
         "Content-Disposition",
         `attachment; filename="receipt-${safeReceiptId}.pdf"`,
       );
@@ -869,7 +1063,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
         reply.raw as NodeJS.WritableStream,
       );
 
-      return reply;
+      return;
     },
   );
 

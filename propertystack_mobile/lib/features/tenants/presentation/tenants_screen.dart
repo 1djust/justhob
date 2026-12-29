@@ -468,18 +468,21 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         ),
                         const SizedBox(width: 6),
                         // Status Badge
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: tenant.statusBackgroundColorFor(context),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            tenant.displayLeaseStatus,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: tenant.statusTextColorFor(context),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: tenant.statusBackgroundColorFor(context),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              tenant.displayLeaseStatus,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: tenant.statusTextColorFor(context),
+                              ),
                             ),
                           ),
                         ),
@@ -679,14 +682,18 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Allow Partial Payment',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.inkPrimary(context),
+                Expanded(
+                  child: Text(
+                    'Allow Partial Payment',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.inkPrimary(context),
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 SizedBox(
                   height: 28,
                   child: Switch.adaptive(

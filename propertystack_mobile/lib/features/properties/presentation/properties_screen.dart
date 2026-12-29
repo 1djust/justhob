@@ -83,10 +83,15 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Filtered by: ${_selectedCategory != "All" ? _selectedCategory : ""}${_selectedOccupancy != "All" ? " • $_selectedOccupancy" : ""}${_selectedLocation != "All" ? " • $_selectedLocation" : ""}${_selectedSortBy != "Default" ? " • $_selectedSortBy" : ""}',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.cobalt(context)),
+                      Expanded(
+                        child: Text(
+                          'Filtered by: ${_selectedCategory != "All" ? _selectedCategory : ""}${_selectedOccupancy != "All" ? " • $_selectedOccupancy" : ""}${_selectedLocation != "All" ? " • $_selectedLocation" : ""}${_selectedSortBy != "Default" ? " • $_selectedSortBy" : ""}',
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 2,
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.cobalt(context)),
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       GestureDetector(
                         onTap: () {
                           setState(() {
@@ -564,11 +569,15 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
                 const SizedBox(height: 14),
 
                 // Metrics Row (Tenants, Units, Occupied, Category Tag)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     // Tenants Count
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         SvgPicture.asset(
                           'assets/icon/building.svg',
@@ -590,6 +599,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
 
                     // Units Count
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         SvgPicture.asset(
                           'assets/icon/building.svg',
@@ -611,6 +621,7 @@ class _PropertiesScreenState extends ConsumerState<PropertiesScreen> {
 
                     // Occupancy Percentage
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         SvgPicture.asset(
                           'assets/icon/clock.svg',

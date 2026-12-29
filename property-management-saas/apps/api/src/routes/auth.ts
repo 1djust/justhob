@@ -43,6 +43,7 @@ import {
   getSessionCookieOptions,
   getCsrfCookieOptions,
 } from "../lib/session";
+import { isValidEmail } from "../lib/validation";
 
 const SyncBody = Type.Object({ name: Type.Optional(Type.String({ maxLength: 120 })) });
 const CheckNameBody = Type.Object({ name: Type.String({ minLength: 1, maxLength: 100 }) });
@@ -547,8 +548,14 @@ export default async function authRoutes(fastify: FastifyInstance) {
     },
   );
 
-  // Get current user
-  server.get("/me", { schema: {} }, async (request, reply) => {
+  // Get current user (higher limit than /login brute-force limit so dashboard reloads don't lock users out)
+  server.get(
+    "/me",
+    {
+      schema: {},
+      config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
+    },
+    async (request, reply) => {
     const token =
       request.headers.authorization?.replace("Bearer ", "") ||
       (request.cookies as Record<string, string> | undefined)?.[SESSION_COOKIE_NAME];
@@ -592,10 +599,23 @@ export default async function authRoutes(fastify: FastifyInstance) {
     const isOnboarded = Boolean(user?.workspaces && user.workspaces.length > 0);
     const bankDetails = extractBankDetails(primaryWS);
 
+    const sanitizedWorkspaces =
+      role === "TENANT" && user?.workspaces
+        ? user.workspaces.map((wm) => ({
+            ...wm,
+            workspace: {
+              id: wm.workspace.id,
+              name: wm.workspace.name,
+              allowPartialPayments: wm.workspace.allowPartialPayments,
+            },
+          }))
+        : user?.workspaces;
+
     const responseBody = {
       user: user
         ? {
             ...user,
+            workspaces: sanitizedWorkspaces,
             role,
             globalRole: user.role,
             workspaceId,
@@ -1145,6 +1165,16 @@ export default async function authRoutes(fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const { email, password, client } = request.body;
+      if (!isValidEmail(email)) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            message: "Please enter a valid email address.",
+            code: "VALIDATION_ERROR",
+            requestId: request.id,
+          },
+        });
+      }
       const userAgent = request.headers["user-agent"] || "unknown";
       const isMobileClient =
         client === "mobile" ||
@@ -1676,30 +1706,30 @@ export default async function authRoutes(fastify: FastifyInstance) {
       const trimmedOccupation = occupation?.trim();
 
       if (trimmedName !== undefined && trimmedName.length === 0) {
-        throw new AppError("Full name cannot be empty.", 400);
+        throw new AppError("Full name cannot be empty.", 400, "VALIDATION_ERROR");
       }
       if (trimmedAddress !== undefined && trimmedAddress.length > 0 && trimmedAddress.length < 3) {
-        throw new AppError("Address must be at least 3 characters.", 400);
+        throw new AppError("Address must be at least 3 characters.", 400, "VALIDATION_ERROR");
       }
       if (
         trimmedOccupation !== undefined &&
         trimmedOccupation.length > 0 &&
         trimmedOccupation.length < 2
       ) {
-        throw new AppError("Occupation must be at least 2 characters.", 400);
+        throw new AppError("Occupation must be at least 2 characters.", 400, "VALIDATION_ERROR");
       }
 
       const prismaUpdateData: {
         name?: string;
-        address?: string;
-        occupation?: string;
+        address?: string | null;
+        occupation?: string | null;
       } = {};
       if (trimmedName !== undefined) prismaUpdateData.name = trimmedName;
-      if (trimmedAddress !== undefined && trimmedAddress.length >= 3) {
-        prismaUpdateData.address = trimmedAddress;
+      if (trimmedAddress !== undefined) {
+        prismaUpdateData.address = trimmedAddress.length === 0 ? null : trimmedAddress;
       }
-      if (trimmedOccupation !== undefined && trimmedOccupation.length >= 2) {
-        prismaUpdateData.occupation = trimmedOccupation;
+      if (trimmedOccupation !== undefined) {
+        prismaUpdateData.occupation = trimmedOccupation.length === 0 ? null : trimmedOccupation;
       }
 
       if (Object.keys(prismaUpdateData).length > 0) {

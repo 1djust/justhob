@@ -18,9 +18,13 @@ class MaintenanceListScreen extends ConsumerWidget {
     final requestsState = ref.watch(maintenanceProvider);
     final authState = ref.watch(authStateProvider);
     final user = authState.valueOrNull;
-    final isManagerOrLandlord = user?.workspaces.any(
-      (m) => m.role == 'LANDLORD' || m.role == 'PROPERTY_MANAGER',
-    ) ?? false;
+    final isManagerOrLandlord = user?.role == 'LANDLORD' ||
+        user?.role == 'PROPERTY_MANAGER' ||
+        (user?.workspaces.any(
+              (m) => m.role == 'LANDLORD' || m.role == 'PROPERTY_MANAGER',
+            ) ??
+            false);
+    final isTenant = user != null && !isManagerOrLandlord;
 
     return Scaffold(
       appBar: AppBar(
@@ -68,16 +72,16 @@ class MaintenanceListScreen extends ConsumerWidget {
           ),
         ),
       ),
-      floatingActionButton: isManagerOrLandlord
-          ? null
-          : FloatingActionButton.extended(
+      floatingActionButton: isTenant
+          ? FloatingActionButton.extended(
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const CreateMaintenanceScreen()),
               ),
               label: const Text('New Request'),
               icon: const Icon(Icons.add),
-            ),
+            )
+          : null,
     );
   }
 }
@@ -113,13 +117,17 @@ class _MaintenanceCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Request #${request.id.substring(0, 8)}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.inkSecondary(context),
+                Expanded(
+                  child: Text(
+                    'Request #${request.id.toString().length > 8 ? request.id.toString().substring(0, 8) : request.id.toString()}',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.inkSecondary(context),
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 _StatusChip(status: request.status),
               ],
             ),

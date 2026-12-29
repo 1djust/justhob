@@ -26,6 +26,12 @@ import {
   reconcileWorkspaceIfPastDue,
   type RealtimeEmitter,
 } from "../services/subscription-lifecycle";
+import {
+  parsePositiveMoney,
+  parseValidDate,
+  isValidEmail,
+  isValidPhone,
+} from "../lib/validation";
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
 const WorkspaceQuery = Type.Object({
@@ -840,6 +846,9 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
   server.addHook("preHandler", authenticate);
   server.addHook("preHandler", verifyWorkspaceAccess);
 
+  // In-flight guard so concurrent duplicate-email POST /tenants return 409 Conflict instead of 3x 201
+  const inFlightTenantEmails = new Set<string>();
+
   // Shared legal drafting escrow & fee configuration for managers
   server.get<{ Params: Static<typeof WorkspaceParams> }>(
     "/legal-drafting-config",
@@ -1083,8 +1092,30 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const { workspaceId } = request.params;
       const { name, email, phone, password } = request.body;
-      if (!name)
+      const trimmedName = (name || "").trim();
+      const trimmedEmail = email?.trim() ? email.toLowerCase().trim() : undefined;
+      const trimmedPhone = phone?.trim() || undefined;
+
+      if (!trimmedName) {
         return reply.status(400).send({ error: "Tenant name is required" });
+      }
+      if (trimmedEmail && !isValidEmail(trimmedEmail)) {
+        return reply.status(400).send({ error: "Invalid email format" });
+      }
+      if (trimmedPhone && !isValidPhone(trimmedPhone)) {
+        return reply.status(400).send({ error: "Invalid phone number format" });
+      }
+
+      const emailLockKey = trimmedEmail ? `${workspaceId}:${trimmedEmail}` : null;
+      if (emailLockKey && inFlightTenantEmails.has(emailLockKey)) {
+        return reply.status(409).send({
+          error: "A tenant with this email is already being created.",
+        });
+      }
+      if (emailLockKey) {
+        inFlightTenantEmails.add(emailLockKey);
+      }
+      try {
 
       await reconcileWorkspaceIfPastDue(workspaceId, {
         io: (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
@@ -1249,11 +1280,11 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
             const tenant = tenantId
               ? await tx.tenant.upsert({
                   where: { tenant_workspace_id: { id: tenantId, workspaceId } },
-                  update: { name, email, phone, workspaceId, deletedAt: null },
-                  create: { id: tenantId, name, email, phone, workspaceId },
+                  update: { name: trimmedName, email: trimmedEmail, phone: trimmedPhone, workspaceId, deletedAt: null },
+                  create: { id: tenantId, name: trimmedName, email: trimmedEmail, phone: trimmedPhone, workspaceId },
                 })
               : await tx.tenant.create({
-                  data: { name, email, phone, workspaceId },
+                  data: { name: trimmedName, email: trimmedEmail, phone: trimmedPhone, workspaceId },
                 });
 
             return { tenant, tempPassword, isNewAuthAccount };
@@ -1359,9 +1390,9 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
       notifyLandlordsOfNewTenant({
         fastify,
         workspaceId,
-        tenantName: name,
-        tenantEmail: email || null,
-        tenantPhone: phone || null,
+        tenantName: trimmedName,
+        tenantEmail: trimmedEmail || null,
+        tenantPhone: trimmedPhone || null,
         managerName,
         workspaceName,
         frontendUrl,
@@ -1384,6 +1415,11 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
             }
           : null,
       });
+      } finally {
+        if (emailLockKey) {
+          inFlightTenantEmails.delete(emailLockKey);
+        }
+      }
     },
   );
 
@@ -1401,10 +1437,36 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
       const { workspaceId, id } = request.params;
       const { name, email, phone, allowPartialPayments } = request.body;
 
+      const updateData: Prisma.TenantUpdateInput = {};
+      if (name !== undefined) {
+        const trimmedName = name.trim();
+        if (!trimmedName) {
+          return reply.status(400).send({ error: "Tenant name cannot be empty" });
+        }
+        updateData.name = trimmedName;
+      }
+      if (email !== undefined) {
+        const trimmedEmail = email ? email.trim().toLowerCase() : "";
+        if (trimmedEmail && !isValidEmail(trimmedEmail)) {
+          return reply.status(400).send({ error: "Invalid email format" });
+        }
+        updateData.email = trimmedEmail || null;
+      }
+      if (phone !== undefined) {
+        const trimmedPhone = phone ? phone.trim() : "";
+        if (trimmedPhone && !isValidPhone(trimmedPhone)) {
+          return reply.status(400).send({ error: "Invalid phone number format" });
+        }
+        updateData.phone = trimmedPhone || null;
+      }
+      if (allowPartialPayments !== undefined) {
+        updateData.allowPartialPayments = allowPartialPayments;
+      }
+
       try {
         const tenant = await prisma.tenant.update({
           where: { tenant_workspace_id: { id, workspaceId } },
-          data: { name, email, phone, allowPartialPayments },
+          data: updateData,
         });
 
         await logAction({
@@ -1589,13 +1651,32 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
           .send({ error: "Property ID and start date are required" });
       }
 
-      if (
-        yearlyRent !== undefined &&
-        (Number(yearlyRent) < 0 || isNaN(Number(yearlyRent)))
-      ) {
-        return reply
-          .status(400)
-          .send({ error: "Yearly rent cannot be negative" });
+      const parsedStartDate = parseValidDate(startDate);
+      if (!parsedStartDate) {
+        return reply.status(400).send({ error: "Invalid lease start date" });
+      }
+      let parsedEndDate: Date | null = null;
+      if (endDate !== undefined && endDate !== null && String(endDate).trim() !== "") {
+        parsedEndDate = parseValidDate(endDate);
+        if (!parsedEndDate) {
+          return reply.status(400).send({ error: "Invalid lease end date" });
+        }
+        if (parsedEndDate.getTime() <= parsedStartDate.getTime()) {
+          return reply
+            .status(400)
+            .send({ error: "Lease end date must be after start date" });
+        }
+      }
+
+      let validatedRent = 0;
+      if (yearlyRent !== undefined && yearlyRent !== null) {
+        const parsedRent = parsePositiveMoney(yearlyRent);
+        if (!parsedRent.ok) {
+          return reply
+            .status(400)
+            .send({ error: parsedRent.error.replace("Amount", "Yearly rent") });
+        }
+        validatedRent = parsedRent.value;
       }
 
       if (
@@ -1664,6 +1745,37 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
             .status(400)
             .send({ error: "Selected unit is not vacant" });
         }
+
+        // Prevent overlapping active/pending leases on the same unit even before move-in
+        const overlapCandidates = await prisma.lease.findMany({
+          where: {
+            unitId,
+            status: {
+              in: [
+                "ACTIVE",
+                "PENDING_RENEWAL",
+                "PENDING_SIGNATURE",
+                "PENDING_LANDLORD_SIGNATURE",
+                "LANDLORD_SIGNED",
+                "PENDING_LEGAL_VERIFICATION",
+                "PENDING_LEGAL_UPLOAD",
+              ],
+            },
+          },
+          select: { id: true, startDate: true, endDate: true },
+        });
+        const hasOverlap = overlapCandidates.some((existing) => {
+          const existingStart = existing.startDate.getTime();
+          const existingEnd = existing.endDate ? existing.endDate.getTime() : Number.POSITIVE_INFINITY;
+          const newStart = parsedStartDate.getTime();
+          const newEnd = parsedEndDate ? parsedEndDate.getTime() : Number.POSITIVE_INFINITY;
+          return newStart < existingEnd && existingStart < newEnd;
+        });
+        if (hasOverlap) {
+          return reply.status(409).send({
+            error: "Selected unit already has an overlapping active or pending lease.",
+          });
+        }
       }
 
       const lease = await prisma.lease.create({
@@ -1671,9 +1783,9 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
           tenantId: id,
           propertyId,
           unitId: unitId || null,
-          startDate: new Date(startDate),
-          endDate: endDate ? new Date(endDate) : null,
-          yearlyRent: yearlyRent ? Number(yearlyRent) : 0,
+          startDate: parsedStartDate,
+          endDate: parsedEndDate,
+          yearlyRent: validatedRent,
           status: "PENDING_SIGNATURE",
           agreementText: agreementText || null,
           managerSignature: managerSignature || null,

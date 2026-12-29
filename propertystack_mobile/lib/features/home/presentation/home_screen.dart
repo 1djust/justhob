@@ -328,11 +328,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Recent Requests',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: -0.2,
+                      Expanded(
+                        child: Text(
+                          'Recent Requests',
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: -0.2,
+                          ),
                         ),
                       ),
                       TextButton(
@@ -540,8 +543,10 @@ class _LeaseCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -612,12 +617,15 @@ class _LeaseCard extends StatelessWidget {
             const SizedBox(height: 16),
           ],
 
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 12,
+            runSpacing: 12,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text('Yearly Rent', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
                   const SizedBox(height: 4),
@@ -802,7 +810,10 @@ class _ExpiryBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.white.withAlpha(25)),
       ),
-      child: Row(
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Container(
             padding: const EdgeInsets.all(8),
@@ -812,31 +823,29 @@ class _ExpiryBadge extends StatelessWidget {
             ),
             child: Icon(Icons.event_available, color: color, size: 20),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'LEASE EXPIRES',
-                  style: TextStyle(
-                    color: Colors.grey.shade400,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.1,
-                  ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'LEASE EXPIRES',
+                style: TextStyle(
+                  color: Colors.grey.shade400,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.1,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  DateFormat('dd MMMM yyyy').format(endDate),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                DateFormat('dd MMMM yyyy').format(endDate),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1139,33 +1148,46 @@ class _AccountRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: TextStyle(color: AppTheme.inkSecondary(context), fontSize: 12),
+        Flexible(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: AppTheme.inkSecondary(context), fontSize: 12),
+          ),
         ),
-        Row(
-          children: [
-            Text(
-              value,
-              style: TextStyle(
-                color: AppTheme.inkPrimary(context),
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Flexible(
+                child: Text(
+                  value,
+                  textAlign: TextAlign.right,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppTheme.inkPrimary(context),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
-            ),
-            if (isCopyable) ...[
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Account number copied to clipboard')),
-                  );
-                },
-                child: Icon(Icons.copy_rounded, size: 14, color: AppTheme.cobalt(context)),
-              ),
+              if (isCopyable) ...[
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Account number copied to clipboard')),
+                    );
+                  },
+                  child: Icon(Icons.copy_rounded, size: 14, color: AppTheme.cobalt(context)),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ],
     );
@@ -1202,12 +1224,15 @@ class _OverdueBanner extends StatelessWidget {
             children: [
               Icon(Icons.warning_amber_rounded, color: dangerInk, size: 20),
               const SizedBox(width: 8),
-              Text(
-                'Rent Overdue',
-                style: TextStyle(
-                  color: dangerInk,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
+              Expanded(
+                child: Text(
+                  'Rent Overdue',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: dangerInk,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
                 ),
               ),
             ],
@@ -1234,10 +1259,14 @@ class _OverdueBanner extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    rowLabel,
-                    style: TextStyle(color: dangerInk, fontSize: 13),
+                  Expanded(
+                    child: Text(
+                      rowLabel,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: dangerInk, fontSize: 13),
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     formatter.format(balance),
                     style: TextStyle(

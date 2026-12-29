@@ -251,12 +251,16 @@ class _AddTenantBottomSheetState extends State<AddTenantBottomSheet> {
                     )
                   : const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.add_rounded, size: 20),
                         SizedBox(width: 8),
-                        Text(
-                          'Create Tenant',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                        Flexible(
+                          child: Text(
+                            'Create Tenant',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
                         ),
                       ],
                     ),

@@ -163,8 +163,11 @@ class _LandlordPaymentsScreenState
                 const SizedBox(height: 16),
 
                 // 3. Recent Transactions Title & + Record Payment Button
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     Text(
                       'Recent Transactions',
@@ -175,9 +178,12 @@ class _LandlordPaymentsScreenState
                         letterSpacing: -0.4,
                       ),
                     ),
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
                       children: [
-                        if (isManager) ...[
+                        if (isManager)
                           InkWell(
                             onTap: () =>
                                 _showRecordOfflinePaymentBottomSheet(context),
@@ -194,6 +200,7 @@ class _LandlordPaymentsScreenState
                                         context, AppTheme.brandCobalt)),
                               ),
                               child: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(Icons.add_rounded,
                                       size: 16,
@@ -211,8 +218,6 @@ class _LandlordPaymentsScreenState
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                        ],
                         InkWell(
                           onTap: () => _showAllTransactionsModal(context),
                           borderRadius: BorderRadius.circular(8),
@@ -431,8 +436,10 @@ class _LandlordPaymentsScreenState
           const SizedBox(height: 14),
 
           // Legend Text Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            runSpacing: 6,
             children: [
               Text(
                 'Paid ($paidPct%)',
@@ -491,12 +498,15 @@ class _LandlordPaymentsScreenState
               Icon(Icons.verified_user_rounded,
                   color: AppTheme.cobalt(context), size: 20),
               const SizedBox(width: 8),
-              Text(
-                'Pending Verification',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.infoInk(context),
+              Expanded(
+                child: Text(
+                  'Pending Verification',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.infoInk(context),
+                  ),
                 ),
               ),
               const SizedBox(width: 8),

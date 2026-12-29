@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -370,6 +371,7 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
                         value: lease.id as String,
                         child: Text(
                           '${lease.property?.name ?? 'Property'} — ₦${NumberFormat('#,##0').format(lease.yearlyRent)}',
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
                         ),
                       );
@@ -407,19 +409,25 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
                 children: [
                   const Icon(Icons.account_balance_wallet, color: Colors.white54, size: 28),
                   const SizedBox(width: 16),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'RENT AMOUNT',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: Colors.white54),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        NumberFormat.currency(symbol: '₦ ', decimalDigits: 0).format(_amount),
-                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.5),
-                      ),
-                    ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'RENT AMOUNT',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: Colors.white54),
+                        ),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            NumberFormat.currency(symbol: '₦ ', decimalDigits: 0).format(_amount),
+                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.5),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -590,10 +598,17 @@ class _SubmitProofSheetState extends State<_SubmitProofSheet> {
                       )
                     : const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.send_rounded, size: 20),
                           SizedBox(width: 10),
-                          Text('Submit for Verification', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                          Flexible(
+                            child: Text(
+                              'Submit for Verification',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                            ),
+                          ),
                         ],
                       ),
               ),
@@ -745,6 +760,7 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
         child: Column(
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -754,25 +770,46 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                   ),
                   child: Icon(statusIcon, color: statusColor, size: 28),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(
-                            NumberFormat.currency(symbol: '₦ ', decimalDigits: 2).format(displayAmount),
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: -0.5),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              NumberFormat.currency(symbol: '₦ ', decimalDigits: 2).format(displayAmount),
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: -0.5),
+                            ),
                           ),
-                          if (isPartialState) ...[
-                            const SizedBox(width: 4),
+                          if (isPartialState)
                             Text(
                               'Bal',
                               style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.warningInk(context)),
                             ),
-                          ],
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: statusColor.withAlpha(25),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              payment.status.replaceAll('_', ' '),
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: statusColor,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -788,22 +825,6 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                             fontWeight: FontWeight.w500),
                       ),
                     ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: statusColor.withAlpha(25),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    payment.status.replaceAll('_', ' '),
-                    style: TextStyle(
-                      color: statusColor,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
                   ),
                 ),
               ],
@@ -1011,9 +1032,12 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                     padding: const EdgeInsets.all(24),
                     child: Column(
                       children: [
-                    Text(
-                      NumberFormat.currency(symbol: '₦ ', decimalDigits: 2).format(amountDue),
-                      style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1, color: AppTheme.inkPrimary(ctx)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        NumberFormat.currency(symbol: '₦ ', decimalDigits: 2).format(amountDue),
+                        style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1, color: AppTheme.inkPrimary(ctx)),
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Container(
@@ -1031,7 +1055,7 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                     const SizedBox(height: 32),
                     _ReceiptRow(label: 'Property', value: propertyName),
                     const SizedBox(height: 16),
-                    _ReceiptRow(label: 'Invoice ID', value: payment.id.substring(0, 8).toUpperCase()),
+                    _ReceiptRow(label: 'Invoice ID', value: (payment.id.length > 8 ? payment.id.substring(0, 8) : payment.id).toUpperCase()),
                     const SizedBox(height: 16),
                     _ReceiptRow(label: 'Date Issued', value: DateFormat.yMMMd().format(payment.dueDate)),
                     const SizedBox(height: 32),
@@ -1144,9 +1168,12 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                       style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTheme.inkSecondary(ctx), letterSpacing: 1),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      NumberFormat.currency(symbol: '₦ ', decimalDigits: 2).format(payment.amount),
-                      style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1, color: AppTheme.inkPrimary(ctx)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        NumberFormat.currency(symbol: '₦ ', decimalDigits: 2).format(payment.amount),
+                        style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1, color: AppTheme.inkPrimary(ctx)),
+                      ),
                     ),
                     const SizedBox(height: 32),
                     
@@ -1177,19 +1204,24 @@ class _PaymentCardState extends ConsumerState<_PaymentCard> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      DateFormat.yMMMMd().format(t.createdAt),
-                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.inkPrimary(ctx)),
-                                    ),
-                                    Text(
-                                      t.note ?? 'Payment',
-                                      style: TextStyle(fontSize: 10, color: AppTheme.inkSecondary(ctx)),
-                                    ),
-                                  ],
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        DateFormat.yMMMMd().format(t.createdAt),
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.inkPrimary(ctx)),
+                                      ),
+                                      Text(
+                                        t.note ?? 'Payment',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 10, color: AppTheme.inkSecondary(ctx)),
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 Text(
                                   NumberFormat.currency(symbol: '₦ ', decimalDigits: 2).format(t.amount),
                                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppTheme.inkPrimary(ctx)),
@@ -1310,6 +1342,8 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
   final _amountPaidController = TextEditingController();
   DateTime? _promiseDate;
   bool _isPartialPayment = false;
+  bool _isSubmitting = false;
+  String? _validationError;
   XFile? _pickedImage;
 
   @override
@@ -1336,7 +1370,9 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
   }
 
   Future<void> _submit() async {
+    if (_isSubmitting) return;
     if (_pickedImage == null) {
+      setState(() => _validationError = 'Please select a proof of payment image');
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please select a proof of payment image')));
       return;
     }
@@ -1347,19 +1383,30 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
       parsedAmountPaid = double.tryParse(amountPaidStr);
       final remainingBalance = widget.payment.amount - (widget.payment.amountPaid ?? 0);
       if (parsedAmountPaid == null || parsedAmountPaid <= 0 || parsedAmountPaid >= remainingBalance) {
+        setState(() => _validationError = 'Please enter a valid partial amount');
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter a valid partial amount')));
         return;
       }
       if (_promiseDate == null) {
+        setState(() => _validationError = 'Please select a promise date');
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please select a promise date')));
         return;
       }
     }
 
-    final bytes = await _pickedImage!.readAsBytes();
-    final base64Str = base64Encode(bytes);
-
-    await widget.onSubmit(base64Str, _noteController.text.isEmpty ? null : _noteController.text, parsedAmountPaid, _promiseDate?.toIso8601String());
+    setState(() {
+      _validationError = null;
+      _isSubmitting = true;
+    });
+    try {
+      final bytes = await _pickedImage!.readAsBytes();
+      final base64Str = base64Encode(bytes);
+      await widget.onSubmit(base64Str, _noteController.text.isEmpty ? null : _noteController.text, parsedAmountPaid, _promiseDate?.toIso8601String());
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
   }
 
   @override
@@ -1378,12 +1425,14 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
             children: [
               Center(child: Container(width: 48, height: 5, decoration: BoxDecoration(color: AppTheme.hairlineBorder(context), borderRadius: BorderRadius.circular(10)))),
               const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.start,
+                spacing: 12,
+                runSpacing: 8,
                 children: [
                   Text('Pay Existing Invoice', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: -0.5, color: AppTheme.inkPrimary(context))),
-                  if (widget.payment.status == 'PARTIALLY_PAID') ...[
+                  if (widget.payment.status == 'PARTIALLY_PAID')
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -1395,7 +1444,6 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
                         ),
                       ],
                     ),
-                  ],
                 ],
               ),
               const SizedBox(height: 32),
@@ -1435,7 +1483,14 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(_promiseDate == null ? 'Select Promise Date' : 'Promise Date: ${DateFormat.yMMMd().format(_promiseDate!)}', style: TextStyle(fontSize: 14, color: _promiseDate == null ? AppTheme.inkSecondary(context) : AppTheme.inkPrimary(context))),
+                          Expanded(
+                            child: Text(
+                              _promiseDate == null ? 'Select Promise Date' : 'Promise Date: ${DateFormat.yMMMd().format(_promiseDate!)}',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 14, color: _promiseDate == null ? AppTheme.inkSecondary(context) : AppTheme.inkPrimary(context)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Icon(Icons.calendar_today, size: 20, color: AppTheme.inkSecondary(context)),
                         ],
                       ),
@@ -1463,8 +1518,25 @@ class _SubmitExistingProofSheetState extends State<_SubmitExistingProofSheet> {
               const SizedBox(height: 8),
               TextField(controller: _noteController, maxLines: 2, decoration: const InputDecoration(hintText: 'e.g. Bank transfer reference #12345', hintStyle: TextStyle(fontSize: 13))),
 
+              if (_validationError != null) ...[
+                const SizedBox(height: 16),
+                Text(
+                  _validationError!,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.dangerInk(context)),
+                ),
+              ],
               const SizedBox(height: 28),
-              SizedBox(width: double.infinity, height: 56, child: ElevatedButton(onPressed: _submit, style: ElevatedButton.styleFrom(backgroundColor: AppTheme.navyOrCobalt(context), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)), elevation: 0), child: const Text('Submit Proof', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)))),
+              SizedBox(
+                width: double.infinity,
+                height: 56,
+                child: ElevatedButton(
+                  onPressed: _isSubmitting ? null : _submit,
+                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.navyOrCobalt(context), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)), elevation: 0),
+                  child: _isSubmitting
+                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                      : const Text('Submit Proof', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                ),
+              ),
               const SizedBox(height: 20),
             ],
           ),
@@ -1486,14 +1558,23 @@ class _ReceiptRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.inkSecondary(context)),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.inkSecondary(context)),
+            ),
           ),
-          Text(
-            value,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(context)),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary(context)),
+            ),
           ),
         ],
       ),
@@ -1559,28 +1640,58 @@ class _PaymentAccountCard extends StatelessWidget {
           const SizedBox(height: 16),
           Divider(color: AppTheme.hairlineBorder(context), height: 1),
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text('Account Number', style: TextStyle(color: AppTheme.cobalt(context), fontSize: 11)),
                   const SizedBox(height: 2),
-                  Text(
-                    paymentInfo.accountNumber ?? 'N/A',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, fontFamily: 'monospace', color: AppTheme.inkPrimary(context)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          paymentInfo.accountNumber ?? 'N/A',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, fontFamily: 'monospace', color: AppTheme.inkPrimary(context)),
+                        ),
+                      ),
+                      if ((paymentInfo.accountNumber ?? '').toString().trim().isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: 'Copy account number',
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          icon: Icon(Icons.copy_rounded, size: 16, color: AppTheme.cobalt(context)),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: paymentInfo.accountNumber.toString()));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Account number copied')),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
               if (paymentInfo.bankCode != null)
                 Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text('Bank', style: TextStyle(color: AppTheme.cobalt(context), fontSize: 11)),
                     const SizedBox(height: 2),
                     Text(
                       NigerianBanks.getBankName(paymentInfo.bankCode),
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.inkPrimary(context)),
                     ),
                   ],

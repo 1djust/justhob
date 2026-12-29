@@ -16,7 +16,8 @@ interface RevenueChartProps {
 }
 
 export function RevenueChart({ data }: RevenueChartProps) {
-  const chartData = React.useMemo(() => [...(data || [])].reverse(), [data]);
+  // API returns chartData in chronological order (oldest -> newest)
+  const chartData = React.useMemo(() => [...(data || [])], [data]);
 
   return (
     <ResponsiveContainer width="100%" height="100%">

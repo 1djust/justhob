@@ -62,7 +62,12 @@ export function MaintenanceList({
 
   const { socket } = useRealtime();
 
-  const { data: requests = [], isLoading: loading } = useQuery<
+  const {
+    data: requests = [],
+    isLoading: loading,
+    isError: isRequestsError,
+    refetch: refetchRequests,
+  } = useQuery<
     MaintenanceRequest[]
   >({
     queryKey: ["maintenance", workspaceId, filterType],
@@ -165,6 +170,20 @@ export function MaintenanceList({
       <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4">
         <div className="w-8 h-8 border-4 border-zinc-200 border-t-zinc-900 rounded-full animate-spin"></div>
         <p className="text-sm font-medium text-zinc-500">Scanning tickets...</p>
+      </div>
+    );
+  }
+
+  if (isRequestsError) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[360px] rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/60 dark:bg-rose-950/20 p-8 text-center space-y-4">
+        <p className="text-base font-semibold text-rose-800 dark:text-rose-200">
+          Failed to load maintenance tickets
+        </p>
+        <p className="text-sm text-rose-700/80 dark:text-rose-300/80">
+          The server could not return maintenance requests right now. Please try again.
+        </p>
+        <Button onClick={() => void refetchRequests()}>Retry</Button>
       </div>
     );
   }

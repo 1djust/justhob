@@ -101,10 +101,29 @@ export default function TenantProfilePage() {
   // Pagination limit for payments
   const [paymentsLimit, setPaymentsLimit] = React.useState(10);
 
-  const fetchTenant = React.useCallback(() => {
-    if (!workspaceId || !tenantId) return;
+  const fetchTenant = React.useCallback(async () => {
+    if (!tenantId) {
+      setLoading(false);
+      return;
+    }
+    let effectiveWorkspaceId = workspaceId;
+    if (!effectiveWorkspaceId) {
+      try {
+        const me = await apiFetch(`${API_BASE_URL}/api/auth/me`, {
+          credentials: "include",
+        });
+        effectiveWorkspaceId = me?.user?.workspaceId || me?.user?.workspaces?.[0]?.workspace?.id || null;
+      } catch {
+        router.push("/login");
+        return;
+      }
+      if (!effectiveWorkspaceId) {
+        router.push("/dashboard/tenants");
+        return;
+      }
+    }
     apiFetch(
-      `${API_BASE_URL}/api/workspaces/${workspaceId}/tenants/${tenantId}`,
+      `${API_BASE_URL}/api/workspaces/${effectiveWorkspaceId}/tenants/${tenantId}`,
       {
         credentials: "include",
       },

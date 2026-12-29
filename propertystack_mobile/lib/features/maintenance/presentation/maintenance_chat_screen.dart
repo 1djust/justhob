@@ -49,9 +49,11 @@ class _MaintenanceChatScreenState extends ConsumerState<MaintenanceChatScreen> {
     final messagesState = ref.watch(maintenanceChatProvider(widget.requestId));
     final authState = ref.watch(authStateProvider);
     final user = authState.valueOrNull;
-    final isManagerOrLandlord = user?.workspaces.any(
-      (m) => m.role == 'LANDLORD' || m.role == 'PROPERTY_MANAGER',
-    ) ?? false;
+    final isPropertyManager = user?.role == 'PROPERTY_MANAGER' ||
+        (user?.workspaces.any(
+              (m) => m.role == 'PROPERTY_MANAGER',
+            ) ??
+            false);
 
     return Scaffold(
       backgroundColor: AppTheme.scaffoldColor(context),
@@ -82,7 +84,7 @@ class _MaintenanceChatScreenState extends ConsumerState<MaintenanceChatScreen> {
         backgroundColor: AppTheme.surfaceColor(context),
         foregroundColor: AppTheme.inkPrimary(context),
         actions: [
-          if (isManagerOrLandlord)
+          if (isPropertyManager)
             PopupMenuButton<String>(
               icon: Icon(Icons.edit_note, color: AppTheme.cobalt(context)),
               tooltip: 'Update Status',
@@ -112,27 +114,27 @@ class _MaintenanceChatScreenState extends ConsumerState<MaintenanceChatScreen> {
                     children: [
                       Icon(Icons.hourglass_top, color: Colors.orange, size: 20),
                       SizedBox(width: 8),
-                      Text('Mark In Progress'),
+                      Flexible(child: Text('Mark In Progress', overflow: TextOverflow.ellipsis)),
                     ],
                   ),
                 ),
                 const PopupMenuItem<String>(
-                  value: 'RESOLVED',
+                  value: 'COMPLETED',
                   child: Row(
                     children: [
                       Icon(Icons.check_circle_outline, color: Colors.green, size: 20),
                       SizedBox(width: 8),
-                      Text('Mark Resolved'),
+                      Flexible(child: Text('Mark Resolved', overflow: TextOverflow.ellipsis)),
                     ],
                   ),
                 ),
                 const PopupMenuItem<String>(
-                  value: 'CANCELLED',
+                  value: 'PENDING',
                   child: Row(
                     children: [
-                      Icon(Icons.cancel_outlined, color: Colors.red, size: 20),
+                      Icon(Icons.replay, color: Colors.grey, size: 20),
                       SizedBox(width: 8),
-                      Text('Cancel Ticket'),
+                      Flexible(child: Text('Reopen as Pending', overflow: TextOverflow.ellipsis)),
                     ],
                   ),
                 ),

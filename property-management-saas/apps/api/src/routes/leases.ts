@@ -9,10 +9,11 @@ import {
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 
-import { Prisma } from "@prisma/client";
+import { Prisma, LeaseStatus } from "@prisma/client";
 import { logAction } from "../lib/audit";
 import { clearWorkspaceCache } from "../lib/cache";
 import { costGuard } from "../lib/cost-guard";
+import { parsePositiveMoney, parseValidDate } from "../lib/validation";
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
 const LeaseIdParams = Type.Object({
@@ -22,9 +23,9 @@ const LeaseIdParams = Type.Object({
 
 const UpdateLeaseBody = Type.Object({
   startDate: Type.Optional(Type.String()),
-  endDate: Type.Optional(Type.String()),
+  endDate: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   yearlyRent: Type.Optional(Type.Number()),
-  status: Type.Optional(Type.String()),
+  status: Type.Optional(Type.Enum(LeaseStatus)),
 });
 
 const LandlordSignBody = Type.Object({
@@ -94,11 +95,43 @@ export default async function leaseRoutes(fastify: FastifyInstance) {
           .send({ error: "Lease not found in this workspace" });
       }
 
-      const dataToUpdate: any = {};
-      if (startDate !== undefined) dataToUpdate.startDate = new Date(startDate);
-      if (endDate !== undefined)
-        dataToUpdate.endDate = endDate ? new Date(endDate) : null;
-      if (yearlyRent !== undefined) dataToUpdate.yearlyRent = yearlyRent;
+      const dataToUpdate: Prisma.LeaseUpdateInput = {};
+      let nextStart = existingLease.startDate;
+      let nextEnd = existingLease.endDate;
+
+      if (startDate !== undefined) {
+        const parsedStart = parseValidDate(startDate);
+        if (!parsedStart) {
+          return reply.status(400).send({ error: "Invalid start date" });
+        }
+        nextStart = parsedStart;
+        dataToUpdate.startDate = parsedStart;
+      }
+      if (endDate !== undefined) {
+        if (endDate === null || endDate === "") {
+          nextEnd = null;
+          dataToUpdate.endDate = null;
+        } else {
+          const parsedEnd = parseValidDate(endDate);
+          if (!parsedEnd) {
+            return reply.status(400).send({ error: "Invalid end date" });
+          }
+          nextEnd = parsedEnd;
+          dataToUpdate.endDate = parsedEnd;
+        }
+      }
+      if (nextEnd && nextEnd.getTime() <= nextStart.getTime()) {
+        return reply
+          .status(400)
+          .send({ error: "End date must be after start date" });
+      }
+      if (yearlyRent !== undefined) {
+        const parsedRent = parsePositiveMoney(yearlyRent);
+        if (!parsedRent.ok) {
+          return reply.status(400).send({ error: parsedRent.error.replace("Amount", "Yearly rent") });
+        }
+        dataToUpdate.yearlyRent = parsedRent.value;
+      }
       if (status !== undefined) dataToUpdate.status = status;
 
       const lease = await prisma.lease.update({

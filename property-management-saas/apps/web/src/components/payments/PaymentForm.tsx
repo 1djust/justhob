@@ -30,6 +30,7 @@ export function PaymentForm({
     note: "",
   });
   const [error, setError] = React.useState<string | null>(null);
+  const isSubmittingRef = React.useRef(false);
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -65,16 +66,21 @@ export function PaymentForm({
       onComplete();
     },
     onError: (e: Error) => {
-      if (e.message && e.message.includes("Free plan limit reached")) {
+      if (e.message) {
         setError(e.message);
       } else {
         setError("Failed to record payment. Please try again.");
       }
     },
+    onSettled: () => {
+      isSubmittingRef.current = false;
+    },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || createMutation.isPending) return;
+    isSubmittingRef.current = true;
     setError(null);
     createMutation.mutate();
   };

@@ -21,13 +21,21 @@ const MALICIOUS_USER_AGENTS = [
 ];
 
 // Dangerous path traversal patterns
-const PATH_TRAVERSAL_PATTERN = /(?:\.\.[\\/]|%2e%2e[\\/]|[\\/]\.\.[\\/]|[\\/]\/etc\/passwd|[\\/]\/etc\/shadow|win\.ini|[\\/]\/proc\/self\/)/i;
+const PATH_TRAVERSAL_PATTERN = /(?:(?:\.\.|%2e%2e)(?:[\\/]|%2f|%5c)|[\\/]etc[\\/](?:passwd|shadow)|win\.ini|[\\/]proc[\\/]self[\\/])/i;
 
 // SQL injection exploit signatures (bounded match to prevent ReDoS backtracking)
 const SQL_INJECTION_PATTERN = /(?:\bunion\b\s+(?:all\s+)?select|\bselect\b\s+[^\n]{1,200}\bfrom\b\s+information_schema|\bwaitfor\s+delay\b|\bsleep\s*\(\s*\d+\s*\)|\bbenchmark\s*\(\s*\d+|\bdrop\s+table\b|\bexec\s*\(\s*xp_cmdshell|;\s*shutdown\b|'\s*or\s*'1'\s*=\s*'1|"\s*or\s*"1"\s*=\s*"1|'\s*or\s*1\s*=\s*1|"\s*or\s*1\s*=\s*1)/i;
 
 // Malicious script payload signatures
-const XSS_INJECTION_PATTERN = /(?:<script\b[^>]*>|javascript:\s*void|vbscript:|onload\s*=\s*["']?alert|onerror\s*=\s*["']?alert|document\.cookie\s*=)/i;
+const XSS_INJECTION_PATTERN = /(?:<script\b[^>]*>|<svg\b[^>]*\bon\w+\s*=|javascript:\s*void|vbscript:|\bon(?:load|error|click|mouseover|focus)\s*=\s*["']?(?:alert|confirm|prompt|fetch|eval|Function)\s*\(|document\.cookie\s*=)/i;
+
+function safeDecode(input: string): string {
+  try {
+    return decodeURIComponent(input.replace(/\+/g, " "));
+  } catch {
+    return input;
+  }
+}
 
 import { detectPromptInjection } from "../lib/ai-guardrails";
 
@@ -47,8 +55,9 @@ function inspectValueForThreats(
     if (val.length > MAX_INSPECT_STR_LEN && /^data:(?:image\/|application\/pdf)/i.test(val)) {
       return { threat: false };
     }
-    const sample = val.length > MAX_INSPECT_STR_LEN ? val.slice(0, MAX_INSPECT_STR_LEN) : val;
-    if (PATH_TRAVERSAL_PATTERN.test(sample)) {
+    const sampleRaw = val.length > MAX_INSPECT_STR_LEN ? val.slice(0, MAX_INSPECT_STR_LEN) : val;
+    const sample = safeDecode(sampleRaw);
+    if (PATH_TRAVERSAL_PATTERN.test(sampleRaw) || PATH_TRAVERSAL_PATTERN.test(sample)) {
       return { threat: true, attackType: "PATH_TRAVERSAL", snippet: sample.substring(0, 100) };
     }
     if (SQL_INJECTION_PATTERN.test(sample)) {

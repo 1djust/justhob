@@ -97,18 +97,18 @@ export function LandingPage() {
 
       {/* Navigation */}
       <nav className="relative z-50 pt-4 pb-3 sm:pt-6 sm:pb-4">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-14 sm:h-16">
-            <Link href="/" className="flex items-center space-x-2 shrink-0">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+          <div className="flex justify-between items-center h-14 sm:h-16 gap-2 min-w-0">
+            <Link href="/" className="flex items-center space-x-1.5 sm:space-x-2 min-w-0 shrink">
               <Image
                 src="/images/assets/logo.png"
                 alt="PropertyStack Logo"
                 width={36}
                 height={36}
-                className="h-8 w-8 sm:h-9 sm:w-9 object-contain shrink-0"
+                className="h-7 w-7 sm:h-9 sm:w-9 object-contain shrink-0"
                 priority
               />
-              <span className="font-bold text-lg sm:text-xl tracking-tight text-slate-900 dark:text-white shrink-0">
+              <span className="font-bold text-base sm:text-xl tracking-tight text-slate-900 dark:text-white truncate">
                 PropertyStack
               </span>
             </Link>
@@ -134,26 +134,26 @@ export function LandingPage() {
               </Link>
             </div>
 
-            <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+            <div className="flex items-center space-x-1 sm:space-x-3 shrink-0">
               <div className="hidden md:block text-white">
                 <ThemeToggle />
               </div>
               <Link
                 href="/login"
-                className="text-xs sm:text-sm font-semibold text-white/90 hover:text-white px-2.5 py-1.5 transition-colors whitespace-nowrap"
+                className="text-xs sm:text-sm font-semibold text-white/90 hover:text-white px-1.5 sm:px-2.5 py-1.5 transition-colors whitespace-nowrap"
               >
                 Login
               </Link>
               <Link
                 href="/register"
-                className="bg-white text-slate-950 dark:bg-white dark:text-slate-950 hover:bg-slate-100 text-xs sm:text-sm px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-full font-bold transition-all shadow-md whitespace-nowrap shrink-0"
+                className="bg-white text-slate-950 dark:bg-white dark:text-slate-950 hover:bg-slate-100 text-xs sm:text-sm px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-full font-bold transition-all shadow-md whitespace-nowrap shrink-0"
               >
                 Sign Up
               </Link>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen((prev) => !prev)}
-                className="md:hidden p-1.5 text-white/90 hover:text-white hover:bg-white/10 rounded-lg transition-colors ml-0.5"
+                className="md:hidden p-1.5 text-white/90 hover:text-white hover:bg-white/10 rounded-lg transition-colors shrink-0"
                 aria-label="Toggle navigation menu"
               >
                 {mobileMenuOpen ? (

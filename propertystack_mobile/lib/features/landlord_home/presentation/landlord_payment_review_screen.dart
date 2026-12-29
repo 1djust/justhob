@@ -637,13 +637,16 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
           ),
         ),
         const SizedBox(width: 14),
-        Text(
-          'Payment Record',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.inkPrimary(context),
-            letterSpacing: -0.5,
+        Expanded(
+          child: Text(
+            'Payment Record',
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.inkPrimary(context),
+              letterSpacing: -0.5,
+            ),
           ),
         ),
       ],
@@ -674,8 +677,11 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
             children: [
               Container(
                 width: 48,
@@ -1752,13 +1758,16 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
                       Icon(Icons.check_circle_rounded,
                           color: AppTheme.successInk(context), size: 12),
                       const SizedBox(width: 4),
-                      Text(
-                        'CERTIFIED DIGITAL RECEIPT',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                          color: AppTheme.successInk(context),
-                          letterSpacing: 0.8,
+                      Flexible(
+                        child: Text(
+                          'CERTIFIED DIGITAL RECEIPT',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                            color: AppTheme.successInk(context),
+                            letterSpacing: 0.8,
+                          ),
                         ),
                       ),
                     ],
@@ -1868,21 +1877,30 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
   Widget _buildReceiptRow(String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label.toUpperCase(),
-          style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.inkSecondary(context),
-              letterSpacing: 0.6),
+        Flexible(
+          child: Text(
+            label.toUpperCase(),
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.inkSecondary(context),
+                letterSpacing: 0.6),
+          ),
         ),
-        Text(
-          value,
-          style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.inkPrimary(context)),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.inkPrimary(context)),
+          ),
         ),
       ],
     );
@@ -1893,16 +1911,20 @@ class _LandlordPaymentReviewScreenState extends ConsumerState<LandlordPaymentRev
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.w500,
-            color: isHighlighted
-                ? AppTheme.inkPrimary(ctx)
-                : AppTheme.inkSecondary(ctx),
+        Expanded(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.w500,
+              color: isHighlighted
+                  ? AppTheme.inkPrimary(ctx)
+                  : AppTheme.inkSecondary(ctx),
+            ),
           ),
         ),
+        const SizedBox(width: 8),
         Text(
           value,
           style: TextStyle(

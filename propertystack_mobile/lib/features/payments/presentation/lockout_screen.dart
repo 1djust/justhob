@@ -199,7 +199,14 @@ class _LockoutScreenState extends ConsumerState<LockoutScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '${lockoutPayment.evictionDate!.difference(DateTime.now()).inDays} Days Remaining',
+                        () {
+                          final daysLeft = lockoutPayment.evictionDate!
+                              .difference(DateTime.now())
+                              .inDays;
+                          if (daysLeft < 0) return 'Deadline Passed';
+                          if (daysLeft == 0) return 'Due Today';
+                          return '$daysLeft Days Remaining';
+                        }(),
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -252,11 +259,14 @@ class _LockoutScreenState extends ConsumerState<LockoutScreen> {
                       children: [
                         Icon(Icons.hourglass_top, color: AppTheme.warningInk(context)),
                         const SizedBox(width: 8),
-                        Text(
-                          'Payment Plan Under Review',
-                          style: TextStyle(
-                            color: AppTheme.warningInk(context),
-                            fontWeight: FontWeight.bold,
+                        Flexible(
+                          child: Text(
+                            'Payment Plan Under Review',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppTheme.warningInk(context),
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
@@ -279,11 +289,14 @@ class _LockoutScreenState extends ConsumerState<LockoutScreen> {
                           children: [
                             Icon(Icons.cancel, color: AppTheme.dangerInk(context)),
                             const SizedBox(width: 8),
-                            Text(
-                              'Payment Plan Rejected',
-                              style: TextStyle(
-                                color: AppTheme.dangerInk(context),
-                                fontWeight: FontWeight.bold,
+                            Flexible(
+                              child: Text(
+                                'Payment Plan Rejected',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppTheme.dangerInk(context),
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ],

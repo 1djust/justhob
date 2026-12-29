@@ -150,10 +150,11 @@ export default async function bankVerificationRoutes(fastify: FastifyInstance) {
         }
       }
 
-      // Check if this account number already exists in workspace records
+      // Check if this exact bank + account number already exists in workspace records
       const existingMember = await prisma.workspaceMember.findFirst({
         where: {
           workspaceId: request.params.workspaceId,
+          bankCode,
           accountNumber,
           accountName: { not: null },
         },

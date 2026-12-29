@@ -74,6 +74,7 @@ interface SidebarProps {
   isSuperAdmin?: boolean;
   userRole?: string;
   currentSearch?: string;
+  onCollapseChange?: (collapsed: boolean) => void;
 }
 
 interface Notification {
@@ -98,8 +99,16 @@ export function Sidebar({
   isSuperAdmin,
   userRole,
   currentSearch = "",
+  onCollapseChange,
 }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = React.useState(false);
+  const toggleCollapsed = () => {
+    setIsCollapsed((prev) => {
+      const next = !prev;
+      onCollapseChange?.(next);
+      return next;
+    });
+  };
   const [isLogoutModalOpen, setIsLogoutModalOpen] = React.useState(false);
   const [isMobileOpen, setIsMobileOpen] = React.useState(false);
   const [showNotifications, setShowNotifications] = React.useState(false);
@@ -127,12 +136,12 @@ export function Sidebar({
         `${API_BASE_URL}/api/workspaces/${workspaceId}/stats`,
         { silent: true } as unknown as RequestInit,
       );
-      return data.stats;
+      return data;
     },
     enabled: !!workspaceId,
     refetchOnWindowFocus: true,
   });
-  const stats = statsData || null;
+  const stats = statsData?.stats || null;
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
@@ -330,14 +339,17 @@ export function Sidebar({
       {/* Sidebar Container */}
       <aside
         aria-label="Sidebar Navigation"
+        aria-hidden={!isMobileOpen ? undefined : undefined}
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex flex-col bg-white dark:bg-[#081021] border-r border-slate-200 dark:border-slate-800/90 transition-all duration-200 ease-out",
+          "fixed inset-y-0 left-0 z-50 flex flex-col max-h-screen overflow-hidden bg-white dark:bg-[#081021] border-r border-slate-200 dark:border-slate-800/90 transition-all duration-200 ease-out",
           isCollapsed ? "w-20" : "w-64",
-          isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
+          isMobileOpen
+            ? "translate-x-0 visible pointer-events-auto"
+            : "-translate-x-full invisible pointer-events-none lg:translate-x-0 lg:visible lg:pointer-events-auto",
         )}
       >
         {/* Header / Brand */}
-        <div className="h-14 flex items-center justify-between px-4 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div className="h-14 shrink-0 flex items-center justify-between px-4 border-b border-slate-200/80 dark:border-slate-800/80">
           {!isCollapsed && (
             <Link
               href={buildDashboardHref("dashboard", "general", currentSearch)}
@@ -364,7 +376,7 @@ export function Sidebar({
           <div className={cn("hidden lg:block", isCollapsed && "mx-auto")}>
             <button
               type="button"
-              onClick={() => setIsCollapsed(!isCollapsed)}
+              onClick={toggleCollapsed}
               className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-[#13223D] transition-colors text-slate-500 hover:text-[#0A192F] dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
               title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -387,7 +399,7 @@ export function Sidebar({
         </div>
 
         {/* Navigation Items */}
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-1 custom-scrollbar">
+        <nav className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 space-y-1 custom-scrollbar">
           {!isCollapsed && (
             <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Operations
@@ -454,7 +466,7 @@ export function Sidebar({
         {/* Notification Bell Section */}
         <div
           ref={notifRef}
-          className="relative px-3 py-2 border-t border-slate-200/80 dark:border-slate-800/80"
+          className="relative shrink-0 px-3 py-2 border-t border-slate-200/80 dark:border-slate-800/80"
         >
           <button
             type="button"
@@ -575,7 +587,7 @@ export function Sidebar({
         </div>
 
         {/* Bottom Account & Controls */}
-        <div className="p-3 border-t border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-[#060B19]/60 space-y-2">
+        <div className="shrink-0 p-3 border-t border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-[#060B19]/60 space-y-2">
           {!isCollapsed && userEmail && (
             <div className="px-2.5 py-2 bg-white dark:bg-[#0D1829] rounded-lg border border-slate-200/90 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
@@ -588,14 +600,14 @@ export function Sidebar({
                       Account
                     </span>
                     {userRole === "LANDLORD" ? (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold uppercase tracking-wide leading-none bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#13223D] dark:text-slate-300 dark:border-slate-700">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold uppercase tracking-wide leading-none bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#13223D] dark:text-slate-300 dark:border-slate-700">
                         LANDLORD
                       </span>
                     ) : (
                       plan && (
                         <span
                           className={cn(
-                            "text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold uppercase tracking-wide leading-none",
+                            "text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold uppercase tracking-wide leading-none",
                             plan === "PRO"
                               ? "bg-[#EFF6FF] text-[#0052CC] border border-[#BFDBFE] dark:bg-[#0066FF]/20 dark:text-[#60A5FA] dark:border-[#3B82F6]/40"
                               : plan === "ENTERPRISE"

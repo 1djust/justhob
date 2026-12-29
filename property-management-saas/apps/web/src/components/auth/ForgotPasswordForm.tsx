@@ -85,12 +85,16 @@ export function ForgotPasswordForm() {
         )}
 
         <div className="space-y-2">
-          <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest ml-1">
+          <label
+            htmlFor="forgot-email"
+            className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest ml-1"
+          >
             Email Address
           </label>
           <div className="relative">
             <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400" />
             <input
+              id="forgot-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}

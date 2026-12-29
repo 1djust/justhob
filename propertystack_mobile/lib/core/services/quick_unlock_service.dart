@@ -347,11 +347,28 @@ class QuickUnlockService {
     required String password,
     String? fullName,
   }) async {
+    final normalizedEmail = email.trim();
+    final storedEmail = (await _storage.read(_emailKey))?.trim();
+    if (storedEmail != null &&
+        storedEmail.isNotEmpty &&
+        storedEmail.toLowerCase() != normalizedEmail.toLowerCase()) {
+      // Never pair a previous user's saved email with a different user's password.
+      await _storage.write(_emailKey, normalizedEmail);
+      await _storage.delete(_pinHashKey);
+      await _storage.delete(_pinSaltKey);
+      await _storage.write(_activeKey, 'false');
+    } else if (storedEmail == null || storedEmail.isEmpty) {
+      await _storage.write(_emailKey, normalizedEmail);
+    }
     await _storage.write(_passwordKey, password);
-    await _storage.write(_activeKey, 'true');
+    if (storedEmail == null ||
+        storedEmail.isEmpty ||
+        storedEmail.toLowerCase() == normalizedEmail.toLowerCase()) {
+      await _storage.write(_activeKey, 'true');
+    }
     await _storage.delete(_manualLogoutKey);
     await _storage.write(_failedAttemptsKey, '0');
-    await syncUpdatedPassword(email: email, newPassword: password);
+    await syncUpdatedPassword(email: normalizedEmail, newPassword: password);
     if (fullName != null && fullName.trim().isNotEmpty) {
       await _storage.write(_fullNameKey, fullName.trim());
     }

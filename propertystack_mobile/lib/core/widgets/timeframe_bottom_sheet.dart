@@ -63,7 +63,8 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
         right: 20,
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      child: Column(
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -84,15 +85,19 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Select Timeframe',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: inkPrimary,
-                  letterSpacing: -0.4,
+              Expanded(
+                child: Text(
+                  'Select Timeframe',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: inkPrimary,
+                    letterSpacing: -0.4,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               GestureDetector(
                 onTap: () {
                   if (widget.onSelected != null) widget.onSelected!(_selected);
@@ -191,6 +196,7 @@ class _TimeframeBottomSheetState extends State<TimeframeBottomSheet> {
           ),
           const SizedBox(height: 12),
         ],
+        ),
       ),
     );
   }

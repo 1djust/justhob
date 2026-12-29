@@ -8,6 +8,7 @@ import {
 } from "../lib/middleware";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
+import { parsePositiveMoney, parseValidDate } from "../lib/validation";
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
 const RenewalOfferParams = Type.Object({
@@ -98,10 +99,29 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
       const { workspaceId, id } = request.params;
       const { newRent, newStartDate, newEndDate, terms } = request.body;
 
-      if (!newRent || !newStartDate || !newEndDate) {
+      if (newRent === undefined || newRent === null || !newStartDate || !newEndDate) {
         return reply
           .status(400)
           .send({ error: "New rent amount and dates are required" });
+      }
+
+      const parsedRent = parsePositiveMoney(newRent);
+      if (!parsedRent.ok) {
+        return reply
+          .status(400)
+          .send({ error: parsedRent.error.replace("Amount", "New rent") });
+      }
+      const parsedStart = parseValidDate(newStartDate);
+      const parsedEnd = parseValidDate(newEndDate);
+      if (!parsedStart || !parsedEnd) {
+        return reply
+          .status(400)
+          .send({ error: "Invalid renewal start or end date" });
+      }
+      if (parsedEnd.getTime() <= parsedStart.getTime()) {
+        return reply
+          .status(400)
+          .send({ error: "Renewal end date must be after start date" });
       }
 
       const lease = await prisma.lease.findUnique({
@@ -113,6 +133,12 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
         return reply
           .status(404)
           .send({ error: "Lease not found in this workspace" });
+      }
+
+      if (["TERMINATED", "EXPIRED", "REJECTED"].includes(lease.status)) {
+        return reply.status(400).send({
+          error: `Cannot send a renewal offer for a ${lease.status.toLowerCase()} lease.`,
+        });
       }
 
       const existingPending = await prisma.leaseRenewalOffer.findFirst({
@@ -128,9 +154,9 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
       const offer = await prisma.leaseRenewalOffer.create({
         data: {
           leaseId: id,
-          newRent: Number(newRent),
-          newStartDate: new Date(newStartDate),
-          newEndDate: new Date(newEndDate),
+          newRent: parsedRent.value,
+          newStartDate: parsedStart,
+          newEndDate: parsedEnd,
           terms,
         },
       });

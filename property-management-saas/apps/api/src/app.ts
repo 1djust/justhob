@@ -98,17 +98,21 @@ export function buildApp() {
       if (!origin) return cb(null, true);
 
       if (!isProd) {
-        const lower = origin.toLowerCase();
-        if (
-          lower.startsWith("http://localhost:") ||
-          lower === "http://localhost" ||
-          lower.startsWith("http://127.0.0.1:") ||
-          lower === "http://127.0.0.1" ||
-          lower.startsWith("http://[::1]:") ||
-          lower === "http://[::1]" ||
-          lower.startsWith("http://10.0.2.2:")
-        ) {
-          return cb(null, true);
+        try {
+          const parsed = new URL(origin);
+          const host = parsed.hostname.toLowerCase();
+          if (
+            (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+            (host === "localhost" ||
+              host === "127.0.0.1" ||
+              host === "::1" ||
+              host === "[::1]" ||
+              host === "10.0.2.2")
+          ) {
+            return cb(null, true);
+          }
+        } catch {
+          return cb(null, false);
         }
       }
 
@@ -265,17 +269,37 @@ export function buildApp() {
     let errorMessage = err.message || "Internal Server Error";
 
     // Sanitize raw Prisma and database connection errors across all status codes
-    if (
+    let effectiveStatusCode = statusCode;
+    const rawCode = typeof err.code === "string" ? err.code : "";
+    const isPrismaUniqueError = rawCode === "P2002" || errorMessage.includes("Unique constraint failed");
+    const isTxContentionError =
+      rawCode === "P2028" ||
+      rawCode === "P2034" ||
+      rawCode === "40P01" ||
+      rawCode === "55P03" ||
+      errorMessage.includes("Transaction already closed") ||
+      errorMessage.includes("write conflict") ||
+      errorMessage.includes("deadlock detected") ||
+      errorMessage.includes("could not obtain lock") ||
+      errorMessage.includes("expired transaction");
+    if (isPrismaUniqueError) {
+      effectiveStatusCode = 409;
+      errorMessage = "A record with this unique value already exists.";
+    } else if (isTxContentionError) {
+      effectiveStatusCode = 409;
+      errorMessage = "This operation is currently being processed by another request. Please try again.";
+    } else if (
       errorMessage.includes("Can't reach database server") ||
       errorMessage.includes("PrismaClientInitializationError") ||
       errorMessage.includes("PrismaClientKnownRequestError") ||
       errorMessage.includes("PrismaClientUnknownRequestError") ||
       errorMessage.includes("PrismaClientRustPanicError") ||
+      errorMessage.includes("Invalid `prisma.") ||
       errorMessage.includes("ConnectorError")
     ) {
       errorMessage = isProdRuntime
         ? "An unexpected server error occurred. Please contact support if the issue persists."
-        : "Unable to connect to the database. Please check your internet connection and try again.";
+        : "An unexpected database error occurred. Please try again later.";
     } else if (
       (errorMessage.includes("\n") && errorMessage.includes("invocation in")) ||
       errorMessage.includes("Raw query failed") ||
@@ -291,9 +315,9 @@ export function buildApp() {
       errorMessage =
         "Password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, one number, and one special character.";
     } else if (
-      statusCode >= 500 &&
+      effectiveStatusCode >= 500 &&
       isProdRuntime &&
-      !(err instanceof AppError && statusCode === 503)
+      !(err instanceof AppError && effectiveStatusCode === 503)
     ) {
       // In production, mask all unhandled 500 errors to prevent system information disclosure
       // while allowing intentional customer-safe 503 AppError / ServiceUnavailableError notices through
@@ -301,25 +325,29 @@ export function buildApp() {
         "An unexpected server error occurred. Please contact support if the issue persists.";
     }
 
-    const rawCode = typeof err.code === "string" ? err.code : "";
     const isIntentional503AppError =
-      err instanceof AppError && statusCode === 503;
+      err instanceof AppError && effectiveStatusCode === 503;
+    const isPrismaErrorCode = /^P\d{4}$/.test(rawCode);
     let errorCode: string;
-    if (statusCode >= 500 && isProdRuntime && !isIntentional503AppError) {
-      // Never expose Prisma (P2xxx), Node (ECONNREFUSED/ERR_*), or driver error codes on 500s
+    if (isPrismaUniqueError || isTxContentionError) {
+      errorCode = "CONFLICT";
+    } else if (isPrismaErrorCode || (effectiveStatusCode >= 500 && isProdRuntime && !isIntentional503AppError)) {
+      // Never expose Prisma (P1xxx/P2xxx), Node (ECONNREFUSED/ERR_*), or driver error codes
       errorCode = "INTERNAL_SERVER_ERROR";
+    } else if (effectiveStatusCode === 429) {
+      errorCode = "RATE_LIMIT_EXCEEDED";
     } else if (rawCode === "FST_ERR_VALIDATION") {
       errorCode = "VALIDATION_ERROR";
     } else if (rawCode.startsWith("FST_ERR_")) {
-      errorCode = statusCode >= 500 ? "INTERNAL_SERVER_ERROR" : "BAD_REQUEST";
+      errorCode = effectiveStatusCode >= 500 ? "INTERNAL_SERVER_ERROR" : "BAD_REQUEST";
     } else {
       errorCode =
-        rawCode || (statusCode >= 500 ? "INTERNAL_SERVER_ERROR" : "BAD_REQUEST");
+        rawCode || (effectiveStatusCode >= 500 ? "INTERNAL_SERVER_ERROR" : "BAD_REQUEST");
     }
 
     // Only include structured details on <500 intentional AppError instances in production
     const errorDetails =
-      statusCode >= 500
+      effectiveStatusCode >= 500
         ? undefined
         : isProdRuntime
           ? err instanceof AppError
@@ -363,7 +391,7 @@ export function buildApp() {
     }
 
     // Send structured response — never includes stack traces or internal settings
-    return reply.status(statusCode).send({
+    return reply.status(effectiveStatusCode).send({
       success: false,
       error: {
         message: errorMessage,

@@ -105,6 +105,14 @@ class LifecycleService extends WidgetsBindingObserver {
   }
 
   Future<void> _performAutoLogout() async {
+    // Skip redundant logout if user already signed out manually during the grace period
+    final authState = _ref.read(authStateProvider);
+    final isLoggedIn = authState.hasValue && authState.value != null;
+    if (!isLoggedIn) {
+      debugPrint('[LifecycleService] User already signed out; skipping auto-logout.');
+      return;
+    }
+
     _isBackgroundAutoLockActive = true;
     try {
       // Reset biometric session & login auto prompt so user is cleanly prompted on return

@@ -180,12 +180,15 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              _selectedTimeframe,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.inkPrimary(context),
+            Flexible(
+              child: Text(
+                _selectedTimeframe,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.inkPrimary(context),
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -214,38 +217,57 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
     final rentCollected = stats?.rentCollected ?? 0.0;
     final pendingFixes = stats?.pendingMaintenance ?? 0;
 
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisSpacing: 14,
-      mainAxisSpacing: 14,
-      childAspectRatio: 1.35,
+    return Column(
       children: [
-        _buildMetricCard(
-          context,
-          title: isManager ? 'Total Properties' : 'My Properties',
-          value: '$totalProperties',
-          subtitle: totalProperties > 0 ? '$totalProperties Active' : '0 Active',
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _buildMetricCard(
+                  context,
+                  title: isManager ? 'Total Properties' : 'My Properties',
+                  value: '$totalProperties',
+                  subtitle: totalProperties > 0 ? '$totalProperties Active' : '0 Active',
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _buildMetricCard(
+                  context,
+                  title: isManager ? 'Total Tenants' : 'My Tenants',
+                  value: '$totalTenants',
+                  subtitle: totalTenants > 0 ? '$totalTenants Active' : '0 Active',
+                ),
+              ),
+            ],
+          ),
         ),
-        _buildMetricCard(
-          context,
-          title: isManager ? 'Total Tenants' : 'My Tenants',
-          value: '$totalTenants',
-          subtitle: totalTenants > 0 ? '$totalTenants Active' : '0 Active',
-        ),
-        _buildMetricCard(
-          context,
-          title: isManager ? 'Rent Collected' : 'Gross Rent',
-          value: rentFormatted,
-          subtitle: rentCollected > 0 ? 'This Month' : 'No collections yet',
-          isCurrency: true,
-        ),
-        _buildMetricCard(
-          context,
-          title: 'Pending Fixes',
-          value: '$pendingFixes',
-          subtitle: pendingFixes > 0 ? 'Requires attention' : 'All clear',
+        const SizedBox(height: 14),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _buildMetricCard(
+                  context,
+                  title: isManager ? 'Rent Collected' : 'Gross Rent',
+                  value: rentFormatted,
+                  subtitle: rentCollected > 0 ? 'This Month' : 'No collections yet',
+                  isCurrency: true,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _buildMetricCard(
+                  context,
+                  title: 'Pending Fixes',
+                  value: '$pendingFixes',
+                  subtitle: pendingFixes > 0 ? 'Requires attention' : 'All clear',
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -350,10 +372,14 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
                     width: 32,
@@ -369,13 +395,16 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    'Payout Pipeline',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: inkPrimary,
-                      letterSpacing: -0.3,
+                  Flexible(
+                    child: Text(
+                      'Payout Pipeline',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: inkPrimary,
+                        letterSpacing: -0.3,
+                      ),
                     ),
                   ),
                 ],
@@ -400,14 +429,17 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                       color: statusInk,
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      isManager
-                          ? 'Per-Landlord Accounts'
-                          : (hasBank ? 'Rent Account Active' : 'Rent Account Pending'),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: statusInk,
+                    Flexible(
+                      child: Text(
+                        isManager
+                            ? 'Per-Landlord Accounts'
+                            : (hasBank ? 'Rent Account Active' : 'Rent Account Pending'),
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: statusInk,
+                        ),
                       ),
                     ),
                   ],
@@ -435,8 +467,10 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     Text(
                       'ESTIMATED NET PAYOUT',
@@ -729,22 +763,28 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          children: [
-            if (prefixIcon != null) ...[
-              Icon(prefixIcon, size: 14, color: prefixColor ?? inkSecondary),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
-                color: isBold ? inkPrimary : inkSecondary,
+        Expanded(
+          child: Row(
+            children: [
+              if (prefixIcon != null) ...[
+                Icon(prefixIcon, size: 14, color: prefixColor ?? inkSecondary),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
+                    color: isBold ? inkPrimary : inkSecondary,
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+        const SizedBox(width: 8),
         Text(
           amount,
           style: TextStyle(

@@ -41,10 +41,26 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
   Future<void> _submitForm() async {
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
+    final accountNumber = _accountNumberController.text.trim();
 
     if (name.isEmpty || email.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please fill in required fields (Name and Email).')),
+      );
+      return;
+    }
+
+    final emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+    if (!emailRegex.hasMatch(email)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid email address.')),
+      );
+      return;
+    }
+
+    if (accountNumber.isNotEmpty && !RegExp(r'^\d{10}$').hasMatch(accountNumber)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('NUBAN account number must be exactly 10 digits.')),
       );
       return;
     }
@@ -308,11 +324,17 @@ class _AddLandlordScreenState extends ConsumerState<AddLandlordScreen> {
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   value: _selectedBankCode,
+                  isExpanded: true,
                   dropdownColor: AppTheme.isDark(context) ? AppTheme.darkSurfaceElevated : Colors.white,
                   hint: Text('Select bank...', style: TextStyle(color: inkSecondary, fontSize: 14)),
                   decoration: _fieldDecoration(context, hintText: 'Select bank...'),
                   items: nigerianBankMap.entries
-                      .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                      .map(
+                        (e) => DropdownMenuItem(
+                          value: e.key,
+                          child: Text(e.value, overflow: TextOverflow.ellipsis),
+                        ),
+                      )
                       .toList(),
                   onChanged: (val) {
                     setState(() => _selectedBankCode = val);

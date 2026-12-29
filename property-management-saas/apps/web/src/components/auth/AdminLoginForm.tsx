@@ -192,10 +192,14 @@ export function AdminLoginForm() {
         {step === 1 && (
           <>
             <div className="space-y-2 animate-in fade-in duration-300">
-              <label className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 ml-1">
+              <label
+                htmlFor="admin-email"
+                className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 ml-1"
+              >
                 Admin Identity
               </label>
               <input
+                id="admin-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -207,11 +211,15 @@ export function AdminLoginForm() {
             </div>
 
             <div className="space-y-2 animate-in fade-in duration-300">
-              <label className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 ml-1">
+              <label
+                htmlFor="admin-password"
+                className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 ml-1"
+              >
                 Password
               </label>
               <div className="relative">
                 <input
+                  id="admin-password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -224,6 +232,7 @@ export function AdminLoginForm() {
                   type="button"
                   disabled={loading}
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-rose-500 transition-colors"
                 >
                   {showPassword ? (

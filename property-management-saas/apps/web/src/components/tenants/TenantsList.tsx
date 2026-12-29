@@ -150,7 +150,12 @@ export function TenantsList({
   const [editingTenantSettings, setEditingTenantSettings] =
     React.useState<Tenant | null>(null);
 
-  const { data: tenantsData, isLoading: loading } = useQuery({
+  const {
+    data: tenantsData,
+    isLoading: loading,
+    isError: isTenantsError,
+    refetch: refetchTenants,
+  } = useQuery({
     queryKey: ["tenants", workspaceId, page],
     queryFn: async () => {
       const data = await apiFetch(
@@ -700,6 +705,26 @@ export function TenantsList({
         <p className="text-sm font-medium text-zinc-500">
           Loading residents...
         </p>
+      </div>
+    );
+  }
+
+  if (isTenantsError) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[360px] rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/60 dark:bg-rose-950/20 p-8 text-center space-y-4">
+        <p className="text-base font-semibold text-rose-800 dark:text-rose-200">
+          Failed to load tenants
+        </p>
+        <p className="text-sm text-rose-700/80 dark:text-rose-300/80">
+          The server could not return your tenant registry right now. Please try again.
+        </p>
+        <button
+          type="button"
+          onClick={() => void refetchTenants()}
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+        >
+          Retry
+        </button>
       </div>
     );
   }

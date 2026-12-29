@@ -22,16 +22,23 @@ function isOriginAllowed(origin: string, isProd: boolean, allowedOrigins: string
 
   const normalized = origin.toLowerCase().trim();
 
-  // Development: allow localhost, 127.0.0.1, Android emulator aliases
+  // Development: allow exact localhost, 127.0.0.1, ::1, Android emulator hostnames
   if (!isProd) {
-    if (
-      normalized.startsWith("http://localhost:") ||
-      normalized === "http://localhost" ||
-      normalized.startsWith("http://127.0.0.1:") ||
-      normalized === "http://127.0.0.1" ||
-      normalized.startsWith("http://10.0.2.2:")
-    ) {
-      return true;
+    try {
+      const parsed = new URL(origin);
+      const host = parsed.hostname.toLowerCase();
+      if (
+        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+        (host === "localhost" ||
+          host === "127.0.0.1" ||
+          host === "::1" ||
+          host === "[::1]" ||
+          host === "10.0.2.2")
+      ) {
+        return true;
+      }
+    } catch {
+      return false;
     }
   }
 

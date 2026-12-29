@@ -198,7 +198,12 @@ export function PropertiesList({
   const [typeFilter, setTypeFilter] = React.useState("all");
   const [locationFilter, setLocationFilter] = React.useState("all");
 
-  const { data: properties = [], isLoading: loading } = useQuery<Property[]>({
+  const {
+    data: properties = [],
+    isLoading: loading,
+    isError: isPropertiesError,
+    refetch: refetchProperties,
+  } = useQuery<Property[]>({
     queryKey: ["properties", workspaceId],
     queryFn: async () => {
       const data = await apiFetch(`/api/workspaces/${workspaceId}/properties`, {
@@ -221,7 +226,7 @@ export function PropertiesList({
       });
       return data.owners || [];
     },
-    enabled: !!workspaceId,
+    enabled: Boolean(workspaceId && isPropertyManager),
   });
 
   const deleteMutation = useMutation({
@@ -342,6 +347,25 @@ export function PropertiesList({
         <p className="text-sm font-medium text-zinc-500">
           Loading your properties...
         </p>
+      </div>
+    );
+
+  if (isPropertiesError)
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[360px] rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/60 dark:bg-rose-950/20 p-8 text-center space-y-4">
+        <p className="text-base font-semibold text-rose-800 dark:text-rose-200">
+          Failed to load properties
+        </p>
+        <p className="text-sm text-rose-700/80 dark:text-rose-300/80">
+          The server could not return your properties right now. Please try again.
+        </p>
+        <button
+          type="button"
+          onClick={() => void refetchProperties()}
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+        >
+          Retry
+        </button>
       </div>
     );
 

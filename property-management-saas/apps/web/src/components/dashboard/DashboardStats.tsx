@@ -47,7 +47,7 @@ export function DashboardStats({
   const isPro = plan === "PRO" || plan === "ENTERPRISE";
 
   const { data: stats, isLoading: loading } = useQuery<StatsData>({
-    queryKey: ["dashboard-stats", workspaceId],
+    queryKey: ["workspace-stats", workspaceId],
     queryFn: async () => {
       const data = await apiFetch(
         `${API_BASE_URL}/api/workspaces/${workspaceId}/stats`,
@@ -61,6 +61,18 @@ export function DashboardStats({
     refetchOnWindowFocus: true,
   });
 
+  const periodLabel = React.useMemo(() => {
+    const end = new Date();
+    const start = new Date(end.getFullYear(), end.getMonth() - 5, 1);
+    const fmt = (d: Date) =>
+      d.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+    return `${fmt(start)} - ${fmt(end)}`;
+  }, []);
+
   React.useEffect(() => {
     if (workspaceId) {
       joinWorkspace(workspaceId);
@@ -73,7 +85,7 @@ export function DashboardStats({
       const handleUpdate = () => {
         console.log("[Realtime] Stats update triggered");
         queryClient.invalidateQueries({
-          queryKey: ["dashboard-stats", workspaceId],
+          queryKey: ["workspace-stats", workspaceId],
         });
       };
 
@@ -128,7 +140,7 @@ export function DashboardStats({
       icon: Building2,
       color: "text-primary",
       bg: "bg-blue-500/10",
-      trend: "+2 new",
+      trend: totalProperties === 1 ? "Portfolio property" : "Active portfolio",
     },
     {
       title: "Total Tenants",
@@ -136,7 +148,7 @@ export function DashboardStats({
       icon: Users,
       color: "text-teal-500",
       bg: "bg-teal-500/10",
-      trend: "Active",
+      trend: "Active leases",
     },
     {
       title: "Rent Collected",
@@ -145,7 +157,7 @@ export function DashboardStats({
       icon: Wallet,
       color: "text-emerald-500",
       bg: "bg-emerald-500/10",
-      trend: "+12% m/m",
+      trend: "Last 6 months",
     },
     {
       title: "Pending Fixes",
@@ -153,7 +165,7 @@ export function DashboardStats({
       icon: Wrench,
       color: "text-amber-500",
       bg: "bg-amber-500/10",
-      trend: "Urgent",
+      trend: pendingMaintenance > 0 ? "Needs attention" : "All clear",
       urgent: pendingMaintenance > 0,
     },
     {
@@ -208,7 +220,7 @@ export function DashboardStats({
             </div>
             <div className="bg-white dark:bg-zinc-900/90 dark:backdrop-blur-md text-slate-700 dark:text-zinc-200 px-4 py-2.5 rounded-lg text-[13px] font-semibold flex items-center shadow-sm border border-white/20 dark:border-zinc-700/50">
               <Calendar className="w-4 h-4 mr-2 text-slate-500 dark:text-zinc-400" />
-              01 Nov 2025 - 31 Dec 2026
+              {periodLabel}
             </div>
           </div>
 
@@ -257,12 +269,9 @@ export function DashboardStats({
 
                     <div className="flex items-center gap-1.5 mb-6">
                       <span
-                        className={`text-[12px] font-bold ${trendColorClass}`}
+                        className={`text-[12px] font-semibold ${trendColorClass}`}
                       >
-                        {trendValue}
-                      </span>
-                      <span className="text-[12px] text-slate-400 dark:text-zinc-500 font-medium">
-                        {trendSubtext}
+                        {card.trend}
                       </span>
                     </div>
 

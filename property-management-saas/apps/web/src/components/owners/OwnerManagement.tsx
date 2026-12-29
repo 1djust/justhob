@@ -83,7 +83,12 @@ export function OwnerManagement({ workspaceId }: OwnerManagementProps) {
   const [ownerToDelete, setOwnerToDelete] = React.useState<Owner | null>(null);
   const [editingOwner, setEditingOwner] = React.useState<Owner | null>(null);
 
-  const { data: owners = [], isLoading: loading } = useQuery<Owner[]>({
+  const {
+    data: owners = [],
+    isLoading: loading,
+    isError: isOwnersError,
+    refetch: refetchOwners,
+  } = useQuery<Owner[]>({
     queryKey: ["owners", workspaceId],
     queryFn: async () => {
       const data = await apiFetch(
@@ -190,6 +195,20 @@ export function OwnerManagement({ workspaceId }: OwnerManagementProps) {
         <p className="text-sm font-medium text-zinc-500">
           Retrieving owners...
         </p>
+      </div>
+    );
+  }
+
+  if (isOwnersError) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[360px] rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/60 dark:bg-rose-950/20 p-8 text-center space-y-4">
+        <p className="text-base font-semibold text-rose-800 dark:text-rose-200">
+          Failed to load owners
+        </p>
+        <p className="text-sm text-rose-700/80 dark:text-rose-300/80">
+          The server could not return owner records right now. Please try again.
+        </p>
+        <Button onClick={() => void refetchOwners()}>Retry</Button>
       </div>
     );
   }

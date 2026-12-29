@@ -290,11 +290,43 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const { workspaceId } = request.params;
       const { name, address, ownerId, units, imageUrl, agreementDocUrl } = request.body;
+      const trimmedName = (name || "").trim();
+      const trimmedAddress = (address || "").trim();
 
-      if (!name || !address) {
+      if (!trimmedName || !trimmedAddress) {
         return reply
           .status(400)
           .send({ error: "Name and address are required" });
+      }
+      if (trimmedName.length > 200 || trimmedAddress.length > 500) {
+        return reply
+          .status(400)
+          .send({ error: "Property name or address exceeds maximum length" });
+      }
+
+      // Validate units: trim, reject blank, reject duplicate unit numbers in request
+      const normalizedUnits: { unitNumber: string; type: PropertyType }[] = [];
+      const seenUnits = new Set<string>();
+      for (const u of units || []) {
+        const trimmedUnit = (u.unitNumber || "").trim();
+        if (!trimmedUnit) {
+          return reply
+            .status(400)
+            .send({ error: "Unit number cannot be empty or whitespace" });
+        }
+        if (trimmedUnit.length > 60) {
+          return reply
+            .status(400)
+            .send({ error: "Unit number must not exceed 60 characters" });
+        }
+        const key = trimmedUnit.toLowerCase();
+        if (seenUnits.has(key)) {
+          return reply.status(409).send({
+            error: `Duplicate unit number "${trimmedUnit}" in request.`,
+          });
+        }
+        seenUnits.add(key);
+        normalizedUnits.push({ unitNumber: trimmedUnit, type: u.type });
       }
 
       if (imageUrl && !isSafeAssetUri(imageUrl)) {
@@ -351,7 +383,7 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
                 throw new Error(`LIMIT_PROPERTIES:${limitProps}`);
               }
 
-              const newUnitsCount = units ? units.length : 0;
+              const newUnitsCount = normalizedUnits.length;
               const currentUnitsCount = await tx.unit.count({
                 where: { workspaceId },
               });
@@ -364,14 +396,14 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
 
             return await tx.property.create({
               data: {
-                name,
-                address,
+                name: trimmedName,
+                address: trimmedAddress,
                 imageUrl,
                 agreementDocUrl: agreementDocUrl || null,
                 ownerId: ownerId || null,
                 workspaceId,
                 units: {
-                  create: (units || []).map((u) => ({
+                  create: normalizedUnits.map((u) => ({
                     unitNumber: u.unitNumber,
                     type: u.type,
                     workspace: { connect: { id: workspaceId } },

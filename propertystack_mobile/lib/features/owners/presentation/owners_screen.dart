@@ -165,14 +165,18 @@ class _OwnersScreenState extends ConsumerState<OwnersScreen> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text(
-                                      'Pending Setup',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: inkSecondary,
+                                    Expanded(
+                                      child: Text(
+                                        'Pending Setup',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: inkSecondary,
+                                        ),
                                       ),
                                     ),
+                                    const SizedBox(width: 6),
                                     Container(
                                       width: 8,
                                       height: 8,

@@ -37,6 +37,7 @@ const PresignedUrlBody = Type.Object({
     maxLength: 100,
     description: "MIME content type",
   }),
+  fileSize: Type.Optional(Type.Number()),
   bucket: Type.Optional(
     Type.String({ minLength: 1, maxLength: 50, default: "uploads" }),
   ),
@@ -101,8 +102,24 @@ export default async function uploadRoutes(fastify: FastifyInstance) {
       schema: { body: PresignedUrlBody },
     },
     async (request, reply) => {
-      const { fileName, contentType } = request.body;
+      const { fileName, contentType, fileSize } = request.body;
       const targetBucket = "uploads"; // Security: Hardcode bucket to prevent arbitrary bucket creation
+      const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10MB
+
+      if (fileSize !== undefined) {
+        if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_UPLOAD_BYTES) {
+          return reply.status(400).send({
+            error: "File size must be between 1 byte and 10 MB.",
+          });
+        }
+      }
+
+      // Security: Block double dangerous extensions (e.g., evil.html.jpg, shell.php.png)
+      if (/\.(?:html?|php\d?|svg|exe|js|mjs|cjs|sh|bat|cmd|jsp|aspx?|cgi)\./i.test(fileName)) {
+        return reply.status(400).send({
+          error: "File name contains a disallowed double extension.",
+        });
+      }
 
       // Security: Enforce exact extension-to-MIME pairing to prevent spoofing
       const extToMime: Record<string, string> = {

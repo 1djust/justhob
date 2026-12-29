@@ -182,11 +182,21 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
         });
       }
 
+      let trimmedWorkspaceName: string | undefined;
+      if (name !== undefined) {
+        trimmedWorkspaceName = name.trim();
+        if (!trimmedWorkspaceName || trimmedWorkspaceName.length > 120) {
+          return reply.status(400).send({
+            error: "Workspace name must be between 1 and 120 characters.",
+          });
+        }
+      }
+
       const workspace = await prisma.workspace.update({
         where: { id },
         data: {
-          name,
-          allowPartialPayments,
+          ...(trimmedWorkspaceName !== undefined ? { name: trimmedWorkspaceName } : {}),
+          ...(allowPartialPayments !== undefined ? { allowPartialPayments } : {}),
         },
       });
 
@@ -278,6 +288,7 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
 
       let propertyWhere: import("@prisma/client").Prisma.PropertyWhereInput = {
         workspaceId,
+        deletedAt: null,
       };
       if (member.role === "LANDLORD") {
         propertyWhere.ownerId = userId;
@@ -299,7 +310,7 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
       }
 
       let paymentWhere: import("@prisma/client").Prisma.PaymentWhereInput = {
-        status: "PAID",
+        status: { in: ["PAID", "PARTIALLY_PAID"] },
         lease: { property: { workspaceId } },
       };
       if (member.role === "LANDLORD") {
@@ -348,40 +359,58 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
         prisma.maintenanceRequest.count({ where: maintenanceWhere }),
         prisma.payment.findMany({
           where: paymentWhere,
-          select: { amount: true, paidDate: true },
+          select: {
+            amount: true,
+            amountPaid: true,
+            status: true,
+            paidDate: true,
+            updatedAt: true,
+          },
         }),
         prisma.payment.count({ where: underReviewWhere }),
         prisma.payment.count({ where: overdueWhere }),
         prisma.lease.count({ where: expiringLeaseWhere }),
       ]);
 
-      const rentCollected = paidPayments.reduce(
-        (sum: number, p) => sum + p.amount,
-        0,
-      );
+      const rentCollected = paidPayments.reduce((sum: number, p) => {
+        if (p.status === "PAID") {
+          return sum + (p.amountPaid && p.amountPaid > 0 ? p.amountPaid : p.amount);
+        }
+        return sum + (p.amountPaid || 0);
+      }, 0);
 
-      // Simple revenue chart data: last 6 months
-      const revenueByMonth: Record<string, number> = {};
+      // Revenue chart data: last 6 calendar months in strict chronological order (oldest -> newest)
+      const monthBuckets: Array<{ key: string; name: string; revenue: number }> = [];
+      const bucketMap = new Map<string, { key: string; name: string; revenue: number }>();
       for (let i = 5; i >= 0; i--) {
         const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const month = d.toLocaleString("default", { month: "short" });
-        revenueByMonth[month] = 0;
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        const name = d.toLocaleString("en-US", { month: "short" });
+        const bucket = { key, name, revenue: 0 };
+        monthBuckets.push(bucket);
+        bucketMap.set(key, bucket);
       }
 
       paidPayments.forEach((p) => {
-        if (p.paidDate) {
-          const month = new Date(p.paidDate).toLocaleString("default", {
-            month: "short",
-          });
-          if (revenueByMonth[month] !== undefined) {
-            revenueByMonth[month] += p.amount;
+        const refDate = p.paidDate ? new Date(p.paidDate) : p.status === "PARTIALLY_PAID" ? new Date(p.updatedAt) : null;
+        if (refDate) {
+          const key = `${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, "0")}`;
+          const bucket = bucketMap.get(key);
+          if (bucket) {
+            const collected =
+              p.status === "PAID"
+                ? p.amountPaid && p.amountPaid > 0
+                  ? p.amountPaid
+                  : p.amount
+                : p.amountPaid || 0;
+            bucket.revenue += collected;
           }
         }
       });
 
-      const chartData = Object.keys(revenueByMonth).map((month) => ({
-        name: month,
-        revenue: revenueByMonth[month],
+      const chartData = monthBuckets.map(({ name, revenue }) => ({
+        name,
+        revenue,
       }));
 
       const responseBody = {
@@ -508,12 +537,12 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
       const userId = request.userId!;
       const { workspaceId } = request.params;
 
-      // Security: Check workspace management membership (tenants cannot view workspace billing upgrades)
+      // Security: Only property managers can view workspace billing upgrade requests
       const membership = await prisma.workspaceMember.findFirst({
         where: {
           workspaceId,
           userId,
-          role: { in: ["PROPERTY_MANAGER", "LANDLORD"] },
+          role: "PROPERTY_MANAGER",
         },
       });
 

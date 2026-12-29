@@ -4,6 +4,7 @@ import { authenticate, invalidateWorkspaceAccessCache } from "../lib/middleware"
 import { supabaseAdmin, findSupabaseAuthUser } from "../lib/supabase";
 import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
+import { BANK_CODE_RE, NUBAN_RE } from "../lib/validation";
 import { PayoutStrategy } from "@prisma/client";
 import { logAction } from "../lib/audit";
 import { randomInt } from "crypto";
@@ -663,6 +664,16 @@ export default async function ownerRoutes(fastify: FastifyInstance) {
             return reply.status(400).send({
               error:
                 "Bank, 10-digit account number, and account name are required to request a bank account change.",
+            });
+          }
+          if (!BANK_CODE_RE.test(nextBankCode)) {
+            return reply.status(400).send({
+              error: "Invalid bank code format.",
+            });
+          }
+          if (!NUBAN_RE.test(nextAccountNumber)) {
+            return reply.status(400).send({
+              error: "Account number must be exactly 10 digits.",
             });
           }
 

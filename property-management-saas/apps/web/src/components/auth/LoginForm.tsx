@@ -156,8 +156,17 @@ export function LoginForm() {
     return () => subscription.unsubscribe();
   }, [router]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const submitEmail = (email || String(formData.get("email") || "")).trim();
+    const submitPassword = password || String(formData.get("password") || "");
+    if (!submitEmail || !submitPassword) {
+      setError("Please enter your email and password.");
+      return;
+    }
+    if (submitEmail !== email) setEmail(submitEmail);
+    if (submitPassword !== password) setPassword(submitPassword);
     isManualLogin.current = true;
     setLoading(true);
     setError("");
@@ -166,7 +175,7 @@ export function LoginForm() {
       // 1. Centralized Fastify API authentication with lockout shield & audit logging
       const loginRes = (await apiFetch("/api/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email, password, client: "web" }),
+        body: JSON.stringify({ email: submitEmail, password: submitPassword, client: "web" }),
       })) as {
         access_token: string;
         session?: {
@@ -793,10 +802,15 @@ export function LoginForm() {
       ) : (
         <>
           <div className="space-y-2">
-            <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+            <label
+              htmlFor="login-email"
+              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+            >
               Company Email
             </label>
             <input
+              id="login-email"
+              name="email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -809,7 +823,10 @@ export function LoginForm() {
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+              <label
+                htmlFor="login-password"
+                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+              >
                 Password
               </label>
               <Link
@@ -821,6 +838,8 @@ export function LoginForm() {
             </div>
             <div className="relative">
               <input
+                id="login-password"
+                name="password"
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -833,6 +852,7 @@ export function LoginForm() {
                 type="button"
                 disabled={loading}
                 onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
               >
                 {showPassword ? (

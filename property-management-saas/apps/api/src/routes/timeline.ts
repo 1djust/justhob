@@ -33,10 +33,14 @@ export default async function timelineRoutes(fastify: FastifyInstance) {
       const userRole = request.userRole!;
       const userId = request.userId!;
 
-      const targetYear = parseInt(
-        year || new Date().getFullYear().toString(),
-        10,
-      );
+      const rawYear = year !== undefined ? String(year).trim() : String(new Date().getFullYear());
+      if (!/^\d{4}$/.test(rawYear)) {
+        return reply.status(400).send({ error: "Invalid year parameter" });
+      }
+      const targetYear = parseInt(rawYear, 10);
+      if (Number.isNaN(targetYear) || targetYear < 1970 || targetYear > 2100) {
+        return reply.status(400).send({ error: "Year must be between 1970 and 2100" });
+      }
       const startOfYear = new Date(targetYear, 0, 1);
       const endOfYear = new Date(targetYear, 11, 31, 23, 59, 59);
 
