@@ -26,6 +26,7 @@ import {
   reconcileWorkspaceIfPastDue,
   type RealtimeEmitter,
 } from "../services/subscription-lifecycle";
+import { reconcileWorkspaceExpiredLeases } from "../services/lease-expiry-lifecycle";
 import {
   parsePositiveMoney,
   parseValidDate,
@@ -895,6 +896,10 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
 
       const userId = request.userId!;
       const userRole = request.userRole!;
+      await reconcileWorkspaceExpiredLeases(
+        workspaceId,
+        (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+      );
       const cacheKey = `${userId}:${workspaceId}:${pageNum}:${limitNum}`;
       const now = Date.now();
       const cached = tenantsCache.get(cacheKey);
@@ -922,11 +927,22 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
                   : undefined,
               include: {
                 property: { select: { id: true, name: true } },
-                unit: { select: { id: true, unitNumber: true, type: true } },
+                unit: {
+                  select: {
+                    id: true,
+                    unitNumber: true,
+                    type: true,
+                    status: true,
+                  },
+                },
                 payments: {
                   select: { id: true, status: true, dueDate: true },
                   orderBy: { dueDate: "desc" },
                   take: 1, // Only need the most recent payment to determine status
+                },
+                renewalOffers: {
+                  orderBy: { sentAt: "desc" },
+                  take: 1,
                 },
               },
               orderBy: { createdAt: "desc" },
@@ -966,7 +982,20 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
             computedStatus = "NO_LEASE";
           } else {
             const activeLease = t.leases.find((l) => l.status === "ACTIVE");
-            const primaryLease = activeLease || t.leases[0];
+            const pendingRenewalLease = t.leases.find(
+              (l) => l.status === "PENDING_RENEWAL",
+            );
+            const holdoverLease = t.leases.find(
+              (l) =>
+                l.status === "EXPIRED" &&
+                !l.renewedToLeaseId &&
+                l.unit?.status !== "VACANT",
+            );
+            const primaryLease =
+              activeLease ||
+              pendingRenewalLease ||
+              holdoverLease ||
+              t.leases[0];
             computedStatus = primaryLease.status || "ACTIVE";
           }
 
@@ -1010,6 +1039,11 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
       const userRole = request.userRole || "";
       const userId = request.userId || "";
 
+      await reconcileWorkspaceExpiredLeases(
+        workspaceId,
+        (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+      );
+
       const tenantWhere: Prisma.TenantWhereInput = {
         id,
         workspaceId,
@@ -1023,16 +1057,46 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
       const tenant = await prisma.tenant.findFirst({
         where: tenantWhere,
         include: {
+          workspace: {
+            select: {
+              requireLandlordRenewalApproval: true,
+              allowPartialPayments: true,
+            },
+          },
+          maintenanceRequests: {
+            where:
+              userRole === "LANDLORD"
+                ? { property: { ownerId: userId } }
+                : undefined,
+            orderBy: { createdAt: "desc" },
+            take: 10,
+            select: {
+              id: true,
+              description: true,
+              status: true,
+              priority: true,
+              createdAt: true,
+              property: { select: { id: true, name: true } },
+            },
+          },
           leases: {
             where:
               userRole === "LANDLORD"
                 ? { property: { ownerId: userId } }
                 : undefined,
             include: {
-              property: { select: { id: true, name: true, address: true } },
-              unit: { select: { id: true, unitNumber: true, type: true } },
+              property: {
+                select: { id: true, name: true, address: true, ownerId: true },
+              },
+              unit: {
+                select: { id: true, unitNumber: true, type: true, status: true },
+              },
               payments: {
                 orderBy: { dueDate: "desc" },
+              },
+              renewalOffers: {
+                orderBy: { sentAt: "desc" },
+                take: 5,
               },
             },
             orderBy: { startDate: "desc" },
@@ -1064,7 +1128,17 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
         computedStatus = "NO_LEASE";
       } else {
         const activeLease = tenant.leases.find((l) => l.status === "ACTIVE");
-        const primaryLease = activeLease || tenant.leases[0];
+        const pendingRenewalLease = tenant.leases.find(
+          (l) => l.status === "PENDING_RENEWAL",
+        );
+        const holdoverLease = tenant.leases.find(
+          (l) =>
+            l.status === "EXPIRED" &&
+            !l.renewedToLeaseId &&
+            l.unit?.status !== "VACANT",
+        );
+        const primaryLease =
+          activeLease || pendingRenewalLease || holdoverLease || tenant.leases[0];
         computedStatus = primaryLease.status || "ACTIVE";
       }
 
@@ -2171,17 +2245,25 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
           where: {
             tenantId: id,
             tenant: { workspaceId },
-            status: {
-              in: [
-                "ACTIVE",
-                "PENDING_SIGNATURE",
-                "PENDING_LANDLORD_SIGNATURE",
-                "LANDLORD_SIGNED",
-                "PENDING_LEGAL_VERIFICATION",
-                "PENDING_LEGAL_UPLOAD",
-                "PENDING_RENEWAL",
-              ],
-            },
+            OR: [
+              {
+                status: {
+                  in: [
+                    "ACTIVE",
+                    "PENDING_SIGNATURE",
+                    "PENDING_LANDLORD_SIGNATURE",
+                    "LANDLORD_SIGNED",
+                    "PENDING_LEGAL_VERIFICATION",
+                    "PENDING_LEGAL_UPLOAD",
+                    "PENDING_RENEWAL",
+                  ],
+                },
+              },
+              {
+                status: "EXPIRED",
+                renewedToLeaseId: null,
+              },
+            ],
           },
           orderBy: { createdAt: "desc" },
         });
@@ -2231,6 +2313,15 @@ export default async function tenantRoutes(fastify: FastifyInstance) {
       const updatedLease = await prisma.lease.update({
         where: { id: leaseId },
         data: { status: "TERMINATED", endDate: now },
+      });
+
+      // Cancel any open renewal offers when tenancy ends
+      await prisma.leaseRenewalOffer.updateMany({
+        where: {
+          leaseId,
+          status: { in: ["PENDING", "PENDING_LANDLORD_APPROVAL"] },
+        },
+        data: { status: "REJECTED", respondedAt: now },
       });
 
       if (lease.unitId) {

@@ -5,6 +5,7 @@ import {
   reconcileWorkspaceSubscriptions,
   type RealtimeEmitter,
 } from "../services/subscription-lifecycle";
+import { reconcileLeaseExpiries } from "../services/lease-expiry-lifecycle";
 import { costGuard } from "../lib/cost-guard";
 import { timingSafeEqual } from "crypto";
 
@@ -272,6 +273,69 @@ export default async function cronRoutes(fastify: FastifyInstance) {
         return reply.status(500).send({
           success: false,
           error: "Failed to reconcile subscription expirations",
+        });
+      }
+    },
+  });
+
+  // Automated Lease Expiry Transition & Milestone Reminder Webhook (fail-closed auth)
+  fastify.route({
+    method: ["GET", "POST"],
+    url: "/lease-expiry",
+    preHandler: costGuard("cron.webhook"),
+    schema: {},
+    handler: async (request, reply) => {
+      const cronSecret = (process.env.CRON_SECRET || "").trim();
+      const adminKey = (process.env.ADMIN_SECURITY_KEY || "").trim();
+
+      if (!cronSecret && !adminKey) {
+        fastify.log.error(
+          "[CRON/LEASE-EXPIRY] Neither CRON_SECRET nor ADMIN_SECURITY_KEY is configured",
+        );
+        return reply
+          .status(503)
+          .send({ error: "Cron authentication is not configured" });
+      }
+
+      const authHeader = String(request.headers["authorization"] || "");
+      const isAuthorized =
+        (Boolean(cronSecret) && isTimingSafeBearerMatch(authHeader, cronSecret)) ||
+        (Boolean(adminKey) && isTimingSafeBearerMatch(authHeader, adminKey));
+
+      if (!isAuthorized) {
+        return reply.status(401).send({ error: "Unauthorized" });
+      }
+
+      const query = (request.query as Record<string, unknown>) || {};
+      const body = (request.body as Record<string, unknown>) || {};
+      const rawDry = body.dryRun ?? query.dryRun;
+      const dryRun =
+        rawDry === true ||
+        (typeof rawDry === "string" &&
+          (rawDry.toLowerCase() === "true" || rawDry === "1"));
+
+      try {
+        const socketServer = (
+          fastify as FastifyInstance & { io?: RealtimeEmitter }
+        ).io;
+        const summary = await reconcileLeaseExpiries({
+          dryRun,
+          io: socketServer,
+        });
+
+        return reply.send({
+          success: true,
+          dryRun,
+          summary,
+        });
+      } catch (err: unknown) {
+        fastify.log.error(
+          { err },
+          "[CRON/LEASE-EXPIRY] Failed executing lease expiry reconciliation",
+        );
+        return reply.status(500).send({
+          success: false,
+          error: "Failed to reconcile lease expirations",
         });
       }
     },

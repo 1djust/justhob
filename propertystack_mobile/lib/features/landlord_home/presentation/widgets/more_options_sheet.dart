@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
+import '../../../auth/presentation/auth_notifier.dart';
 
 void showMoreOptionsSheet(BuildContext context) {
   showModalBottomSheet(
@@ -11,11 +13,15 @@ void showMoreOptionsSheet(BuildContext context) {
   );
 }
 
-class MoreOptionsSheet extends StatelessWidget {
+class MoreOptionsSheet extends ConsumerWidget {
   const MoreOptionsSheet({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(authStateProvider).valueOrNull;
+    final isManager = user?.role == 'PROPERTY_MANAGER' ||
+        user?.globalRole == 'PROPERTY_MANAGER' ||
+        (user?.workspaces.any((m) => m.role == 'PROPERTY_MANAGER') ?? false);
     final surface = AppTheme.surfaceColor(context);
     final inkPrimary = AppTheme.inkPrimary(context);
     final inkSecondary = AppTheme.inkSecondary(context);
@@ -70,20 +76,22 @@ class MoreOptionsSheet extends StatelessWidget {
           ),
           const SizedBox(height: 20),
 
-          // 1. Owners Option
-          _buildMoreOptionTile(
-            context,
-            title: 'Owners',
-            subtitle: 'Manage property owners & payout strategies',
-            icon: Icons.supervisor_account_rounded,
-            iconBgColor: AppTheme.statusBg(context, AppTheme.brandCobalt),
-            iconColor: AppTheme.cobalt(context),
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/landlord/owners');
-            },
-          ),
-          const SizedBox(height: 12),
+          // 1. Owners Option (Manager only)
+          if (isManager) ...[
+            _buildMoreOptionTile(
+              context,
+              title: 'Owners',
+              subtitle: 'Manage property owners & payout strategies',
+              icon: Icons.supervisor_account_rounded,
+              iconBgColor: AppTheme.statusBg(context, AppTheme.brandCobalt),
+              iconColor: AppTheme.cobalt(context),
+              onTap: () {
+                Navigator.pop(context);
+                context.push('/landlord/owners');
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
 
           // 2. Occupancy Option
           _buildMoreOptionTile(
@@ -96,6 +104,21 @@ class MoreOptionsSheet extends StatelessWidget {
             onTap: () {
               Navigator.pop(context);
               context.push('/landlord/occupancy');
+            },
+          ),
+          const SizedBox(height: 12),
+
+          // 3. Lease Renewals & Expiries Option
+          _buildMoreOptionTile(
+            context,
+            title: 'Lease Renewals',
+            subtitle: 'Track expiring leases, holdovers & approvals',
+            icon: Icons.event_repeat_rounded,
+            iconBgColor: AppTheme.statusBg(context, AppTheme.brandCobalt),
+            iconColor: AppTheme.cobalt(context),
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/landlord/renewals');
             },
           ),
           const SizedBox(height: 12),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/error_message.dart';
 import '../domain/tenant_model.dart';
+import '../domain/tenant_profile_model.dart';
 
 final tenantsRepositoryProvider = Provider<TenantsRepository>((ref) {
   return TenantsRepository(ApiClient());
@@ -25,6 +26,28 @@ class TenantsRepository {
       throw Exception(_parseErrorMessage(e));
     } catch (e) {
       throw Exception('Failed to load tenants: ${e.toString()}');
+    }
+  }
+
+  /// Fetch single tenant profile for management views
+  Future<TenantProfileModel> getTenantProfile(
+    String workspaceId,
+    String tenantId,
+  ) async {
+    try {
+      final response = await _apiClient.dio.get(
+        '/workspaces/$workspaceId/tenants/$tenantId',
+      );
+      final raw = response.data is Map ? response.data['tenant'] : null;
+      if (raw is! Map) {
+        throw Exception('Tenant profile payload was empty.');
+      }
+      return TenantProfileModel.fromJson(Map<String, dynamic>.from(raw));
+    } on DioException catch (e) {
+      debugPrint('[TenantsRepository] getTenantProfile error: $e');
+      throw Exception(_parseErrorMessage(e));
+    } catch (e) {
+      throw Exception('Failed to load tenant profile: ${e.toString()}');
     }
   }
 

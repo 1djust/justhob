@@ -33,6 +33,7 @@ import {
   buildDashboardHref,
   isPlainLeftClick,
 } from "@/lib/console-navigation";
+import { useQueryClient } from "@tanstack/react-query";
 
 interface WorkspaceData {
   id: string;
@@ -42,6 +43,7 @@ interface WorkspaceData {
   accountNumber?: string | null;
   accountName?: string | null;
   subscriptionExpiresAt?: string | null;
+  requireLandlordRenewalApproval?: boolean;
 }
 
 interface WorkspaceMemberData {
@@ -156,6 +158,7 @@ export function WorkspaceSettings({
   user?: SettingsUserSummary | null;
   onUserUpdated?: () => Promise<void> | void;
 }): React.JSX.Element {
+  const queryClient = useQueryClient();
   const [internalTab, setInternalTab] =
     React.useState<WorkspaceSettingsTab>(initialTab);
   const activeTab = controlledTab ?? internalTab;
@@ -171,6 +174,8 @@ export function WorkspaceSettings({
 
   // General Settings State
   const [workspaceName, setWorkspaceName] = React.useState("");
+  const [requireLandlordRenewalApproval, setRequireLandlordRenewalApproval] =
+    React.useState(true);
   const [generalLoading, setGeneralLoading] = React.useState(false);
   const [generalSuccess, setGeneralSuccess] = React.useState(false);
 
@@ -250,6 +255,9 @@ export function WorkspaceSettings({
           const targetWs = ws.workspace;
           const resolvedPlan = targetWs?.plan || "FREE";
           setWorkspaceName(targetWs?.name || "");
+          setRequireLandlordRenewalApproval(
+            targetWs?.requireLandlordRenewalApproval !== false,
+          );
           setCurrentPlan(resolvedPlan);
           setSubscriptionExpiresAt(targetWs?.subscriptionExpiresAt || null);
           setHasLoadedWorkspacePlan(true);
@@ -321,17 +329,26 @@ export function WorkspaceSettings({
       await apiFetch(`${API_BASE_URL}/api/workspaces/${workspaceId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: workspaceName.trim() }),
+        body: JSON.stringify({
+          name: workspaceName.trim(),
+          requireLandlordRenewalApproval,
+        }),
         credentials: "include",
       });
       setGeneralSuccess(true);
       setTimeout(() => setGeneralSuccess(false), 3000);
-      toast.success("Workspace name updated successfully");
+      toast.success("Workspace settings saved");
+      queryClient.invalidateQueries({
+        queryKey: ["expiry-pipeline", workspaceId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["workspace-stats", workspaceId],
+      });
       fetchWorkspaceDetails();
       await onUserUpdated?.();
     } catch (e) {
       console.error(e);
-      toast.error("Failed to update workspace name");
+      toast.error("Failed to update workspace settings");
     } finally {
       setGeneralLoading(false);
     }
@@ -639,6 +656,31 @@ export function WorkspaceSettings({
                     onChange={(e) => setWorkspaceName(e.target.value)}
                     className="w-full px-5 py-4 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-zinc-50/50 dark:bg-zinc-900/30 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 transition-all font-bold placeholder:font-normal text-foreground"
                   />
+                </div>
+
+                <div className="flex items-start justify-between gap-6 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/30">
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold text-foreground">
+                      Require Landlord Approval for Lease Renewals
+                    </p>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      When enabled, proposed renewal rent and terms are routed
+                      to the assigned landlord for approval before the tenant
+                      receives the offer. Disable only if your agency holds a
+                      full renewal mandate.
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={requireLandlordRenewalApproval}
+                      onChange={(e) =>
+                        setRequireLandlordRenewalApproval(e.target.checked)
+                      }
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-zinc-200 peer-focus:outline-none rounded-full peer dark:bg-zinc-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#0066FF]" />
+                  </label>
                 </div>
 
                 <div className="flex items-center justify-between pt-4">

@@ -42,7 +42,8 @@ model Workspace {
   plan                  SubscriptionPlan     @default(FREE)
   status                WorkspaceStatus      @default(ACTIVE)
   subscriptionExpiresAt DateTime?
-  allowPartialPayments  Boolean              @default(true)
+  allowPartialPayments           Boolean              @default(true)
+  requireLandlordRenewalApproval Boolean              @default(true)
   maintenanceMessages   MaintenanceMessage[]
   maintenanceRequests   MaintenanceRequest[]
   payments              Payment[]
@@ -153,20 +154,23 @@ model Lease {
   legalDocUrl   String?             @db.Text
   executedDocUrl String?            @db.Text
   passportPhotoUrl String?          @db.Text
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
-  unitId        String?
-  property      Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  unit          Unit?               @relation(fields: [unitId], references: [id])
-  renewalOffers LeaseRenewalOffer[]
-  payments      Payment[]
+  renewedToLeaseId String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  unitId           String?
+  property         Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unit             Unit?            @relation(fields: [unitId], references: [id])
+  renewalOffers    LeaseRenewalOffer[]
+  expiryReminders  LeaseExpiryReminder[]
+  payments         Payment[]
   legalLeaseRequest LegalLeaseRequest?
 
   @@index([tenantId])
   @@index([propertyId])
   @@index([unitId])
   @@index([status])
+  @@index([endDate])
 }
 
 model Payment {
@@ -293,17 +297,33 @@ model RentReminder {
 }
 
 model LeaseRenewalOffer {
-  id           String    @id @default(uuid())
-  leaseId      String
-  newRent      Float
-  newStartDate DateTime
-  newEndDate   DateTime
-  terms        String?
-  status       String    @default("PENDING")
-  sentAt       DateTime  @default(now())
-  respondedAt  DateTime?
-  lease        Lease     @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  id                      String    @id @default(uuid())
+  leaseId                 String
+  newRent                 Float
+  newStartDate            DateTime
+  newEndDate              DateTime
+  terms                   String?
+  status                  String    @default("PENDING") // PENDING_LANDLORD_APPROVAL | LANDLORD_REJECTED | PENDING | ACCEPTED | REJECTED
+  proposedById            String?
+  landlordApprovedAt      DateTime?
+  landlordApprovedById    String?
+  landlordRejectionReason String?
+  sentAt                  DateTime  @default(now())
+  respondedAt             DateTime?
+  lease                   Lease     @relation(fields: [leaseId], references: [id], onDelete: Cascade)
 
+  @@index([leaseId])
+}
+
+model LeaseExpiryReminder {
+  id              String   @id @default(uuid())
+  leaseId         String
+  milestone       String   // 90D | 60D | 30D | 14D | 7D | 1D | EXPIRED
+  recipientUserId String
+  sentAt          DateTime @default(now())
+  lease           Lease    @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+
+  @@unique([leaseId, milestone, recipientUserId])
   @@index([leaseId])
 }
 

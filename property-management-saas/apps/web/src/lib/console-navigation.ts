@@ -6,6 +6,7 @@ export const PRIMARY_DASHBOARD_VIEWS = [
   "dashboard",
   "properties",
   "tenants",
+  "renewals",
   "owners",
   "payments",
   "occupancy",

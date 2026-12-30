@@ -3,11 +3,16 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/utils/lease_date_utils.dart';
 import '../../../../core/widgets/add_tenant_bottom_sheet.dart';
+import '../../renewals/presentation/renewals_notifier.dart';
+import '../../renewals/presentation/widgets/send_renewal_offer_sheet.dart';
+import '../../landlord_home/presentation/landlord_home_notifier.dart';
 import '../../../../core/widgets/tenant_filter_bottom_sheet.dart';
 import '../../../../core/widgets/create_lease_bottom_sheet.dart';
 import '../../../../core/widgets/landlord_bottom_nav_bar.dart';
@@ -46,6 +51,8 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
     final tenantsAsync = ref.watch(tenantsProvider);
     final globalPartialAsync = ref.watch(workspacePartialPaymentsProvider);
     final globalPartialPayments = globalPartialAsync.valueOrNull ?? true;
+    // Keep workspace renewal approval setting loaded for SendRenewalOfferSheet.
+    ref.watch(expiryPipelineProvider);
     final user = ref.watch(authStateProvider).valueOrNull;
     final isManager = user?.role == 'PROPERTY_MANAGER' ||
         user?.globalRole == 'PROPERTY_MANAGER' ||
@@ -134,9 +141,15 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
       if (_selectedTypeFilter == 'New Tenants') {
         matchesType = t.status.toLowerCase() == 'active';
       } else if (_selectedTypeFilter == 'Renewals') {
-        matchesType = t.status.toLowerCase() == 'expiring' || t.leaseStatus == 'PENDING_RENEWAL';
+        matchesType = t.status.toLowerCase() == 'expiring' ||
+            t.status.toLowerCase() == 'expired' ||
+            t.leaseStatus == 'PENDING_RENEWAL' ||
+            t.isHoldoverExpired;
       } else if (_selectedTypeFilter == 'Past Tenants') {
-        matchesType = t.status.toLowerCase() == 'overdue';
+        matchesType = t.status.toLowerCase() == 'overdue' ||
+            t.status.toLowerCase() == 'expired' ||
+            t.leaseStatus == 'TERMINATED' ||
+            t.leaseStatus == 'EXPIRED';
       }
 
       bool matchesLocation = true;
@@ -454,16 +467,33 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
-                          child: Text(
-                            tenant.name,
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.inkPrimary(context),
-                              letterSpacing: -0.4,
+                          child: InkWell(
+                            onTap: () => context.push('/landlord/tenants/${tenant.id}'),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    tenant.name,
+                                    style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.inkPrimary(context),
+                                      letterSpacing: -0.4,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                  color: AppTheme.inkSecondary(context),
+                                ),
+                              ],
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -515,6 +545,14 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                         color: AppTheme.inkSecondary(context),
                       ),
                     ),
+                    // Lease Expiry & Renewal Pill
+                    if (tenant.endDate != null &&
+                        (tenant.leaseStatus == 'ACTIVE' ||
+                            tenant.leaseStatus == 'PENDING_RENEWAL' ||
+                            tenant.isHoldoverExpired)) ...[
+                      const SizedBox(height: 8),
+                      _buildLeaseExpiryPill(context, tenant),
+                    ],
                     const SizedBox(height: 12),
 
                     // Action Buttons (Call, Message, Assign Lease, Attachment)
@@ -560,6 +598,37 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
                             icon: Icons.description_outlined,
                             label: 'View Agreement',
                             onTap: () => _showAgreementDialog(tenant),
+                          ),
+
+                        // Renew Lease Button (Manager only, for ACTIVE or holdover EXPIRED leases)
+                        if (isManager && tenant.canRenewLease)
+                          _buildActionChip(
+                            icon: Icons.autorenew_rounded,
+                            label: 'Renew Lease',
+                            onTap: () => SendRenewalOfferSheet.show(
+                              context,
+                              leaseId: tenant.leaseId!,
+                              tenantName: tenant.name,
+                              propertyLabel: tenant.locationSubtitle,
+                              currentRent: tenant.yearlyRent ?? 0,
+                              currentEndDate: tenant.endDate != null
+                                  ? DateTime.tryParse(tenant.endDate!)
+                                  : null,
+                              requireLandlordApproval: ref
+                                      .read(expiryPipelineProvider)
+                                      .valueOrNull
+                                      ?.requireLandlordRenewalApproval ??
+                                  true,
+                            ),
+                          ),
+
+                        // Landlord Review Renewal Button
+                        if (!isManager &&
+                            tenant.latestRenewalStatus == 'PENDING_LANDLORD_APPROVAL')
+                          _buildActionChip(
+                            icon: Icons.verified_user_outlined,
+                            label: 'Review Renewal',
+                            onTap: () => context.push('/landlord/renewals'),
                           ),
 
                         // Landlord Sign Agreement Button (when awaiting landlord signature)
@@ -715,6 +784,79 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
     );
   }
 
+  Widget _buildLeaseExpiryPill(BuildContext context, TenantModel tenant) {
+    final parsedEnd = DateTime.tryParse(tenant.endDate ?? '');
+    if (parsedEnd == null) return const SizedBox.shrink();
+
+    final daysLeft = calendarDaysRemaining(parsedEnd);
+    final dateText = DateFormat('dd MMM yyyy').format(parsedEnd);
+    final renewalStatus = tenant.latestRenewalStatus;
+
+    String text;
+    Color baseColor;
+    Color inkColor;
+    IconData icon;
+
+    if (renewalStatus == 'PENDING_LANDLORD_APPROVAL') {
+      text = 'Awaiting Landlord Approval · $dateText';
+      baseColor = AppTheme.brandCobalt;
+      inkColor = AppTheme.cobalt(context);
+      icon = Icons.verified_user_outlined;
+    } else if (renewalStatus == 'PENDING') {
+      text = 'Renewal Sent · $dateText';
+      baseColor = AppTheme.successColor;
+      inkColor = AppTheme.successInk(context);
+      icon = Icons.mark_email_read_outlined;
+    } else if (daysLeft < 0 || tenant.isHoldoverExpired) {
+      text = '${formatLeaseCountdown(parsedEnd)} · Holdover';
+      baseColor = AppTheme.dangerColor;
+      inkColor = AppTheme.dangerInk(context);
+      icon = Icons.error_outline_rounded;
+    } else if (daysLeft <= 30) {
+      text = 'Expires $dateText · ${formatLeaseCountdown(parsedEnd)}';
+      baseColor = AppTheme.dangerColor;
+      inkColor = AppTheme.dangerInk(context);
+      icon = Icons.schedule_rounded;
+    } else if (daysLeft <= 90) {
+      text = 'Expires $dateText · ${formatLeaseCountdown(parsedEnd)}';
+      baseColor = AppTheme.warningColor;
+      inkColor = AppTheme.warningInk(context);
+      icon = Icons.schedule_rounded;
+    } else {
+      text = 'Expires $dateText · ${formatLeaseCountdown(parsedEnd)}';
+      baseColor = AppTheme.successColor;
+      inkColor = AppTheme.successInk(context);
+      icon = Icons.event_available_outlined;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppTheme.statusBg(context, baseColor),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.statusBorder(context, baseColor)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: inkColor),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: inkColor,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildActionChip({
     required IconData icon,
     required String label,
@@ -818,7 +960,13 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
               icon: Icons.vpn_key_outlined,
               label: 'Resend Credentials',
             ),
-          if (isManager && tenant.hasActiveOrPendingLease && tenant.leaseId != null)
+          if (isManager && tenant.canRenewLease)
+            _buildMenuItem(
+              value: 'renew_lease',
+              icon: Icons.autorenew_rounded,
+              label: 'Renew Lease',
+            ),
+          if (isManager && tenant.canEndTenancy)
             _buildMenuItem(
               value: 'end_tenancy',
               icon: Icons.block_rounded,
@@ -882,6 +1030,25 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
         break;
       case 'view_agreement':
         _showAgreementDialog(tenant);
+        break;
+      case 'renew_lease':
+        if (tenant.leaseId != null) {
+          SendRenewalOfferSheet.show(
+            context,
+            leaseId: tenant.leaseId!,
+            tenantName: tenant.name,
+            propertyLabel: tenant.locationSubtitle,
+            currentRent: tenant.yearlyRent ?? 0,
+            currentEndDate: tenant.endDate != null
+                ? DateTime.tryParse(tenant.endDate!)
+                : null,
+            requireLandlordApproval: ref
+                    .read(expiryPipelineProvider)
+                    .valueOrNull
+                    ?.requireLandlordRenewalApproval ??
+                true,
+          );
+        }
         break;
       case 'upload_agreement':
         _showUploadAgreementSheet(context, tenant);
@@ -2215,6 +2382,8 @@ class _TenantsScreenState extends ConsumerState<TenantsScreen> {
         reason: reason,
       );
       ref.invalidate(tenantsProvider);
+      ref.invalidate(expiryPipelineProvider);
+      ref.invalidate(landlordStatsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

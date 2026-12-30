@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:propertystack_mobile/core/theme/app_theme.dart';
+import 'package:propertystack_mobile/core/utils/lease_date_utils.dart';
 
 class TenantModel {
   final String id;
@@ -24,6 +25,14 @@ class TenantModel {
   final double? yearlyRent;
   final String? startDate;
   final String? endDate;
+  final String? renewedToLeaseId;
+  final String? latestRenewalStatus;
+  final String? latestRenewalOfferId;
+  final double? latestRenewalRent;
+  final String? latestRenewalStartDate;
+  final String? latestRenewalEndDate;
+  final String? latestRenewalTerms;
+  final String? latestRenewalRejectionReason;
   final bool inviteAccepted;
   final String accountStatus; // 'INVITED', 'ACTIVE'
 
@@ -48,6 +57,14 @@ class TenantModel {
     this.yearlyRent,
     this.startDate,
     this.endDate,
+    this.renewedToLeaseId,
+    this.latestRenewalStatus,
+    this.latestRenewalOfferId,
+    this.latestRenewalRent,
+    this.latestRenewalStartDate,
+    this.latestRenewalEndDate,
+    this.latestRenewalTerms,
+    this.latestRenewalRejectionReason,
     this.inviteAccepted = false,
     this.accountStatus = 'INVITED',
   });
@@ -93,8 +110,34 @@ class TenantModel {
         propertyName != 'Unassigned';
   }
 
+  /// Whole calendar days remaining until lease expiry (null if no endDate).
+  int? get daysRemaining {
+    if (endDate == null || endDate!.isEmpty) return null;
+    final parsed = DateTime.tryParse(endDate!);
+    if (parsed == null) return null;
+    return calendarDaysRemaining(parsed);
+  }
+
+  /// True when the lease is EXPIRED but has not been renewed or vacated (holdover).
+  bool get isHoldoverExpired =>
+      leaseStatus == 'EXPIRED' && (renewedToLeaseId == null || renewedToLeaseId!.isEmpty);
+
+  /// True when a Manager can initiate a renewal offer on this lease.
+  bool get canRenewLease =>
+      leaseId != null &&
+      leaseId!.isNotEmpty &&
+      (leaseStatus == 'ACTIVE' || isHoldoverExpired) &&
+      latestRenewalStatus != 'PENDING' &&
+      latestRenewalStatus != 'PENDING_LANDLORD_APPROVAL';
+
+  /// True when a Manager can end tenancy on this lease (active, pending, or holdover expired).
+  bool get canEndTenancy =>
+      leaseId != null &&
+      leaseId!.isNotEmpty &&
+      (hasActiveOrPendingLease || isHoldoverExpired);
+
   /// Whether a manager can assign a new lease to this tenant
-  bool get canAssignLease => !hasActiveOrPendingLease;
+  bool get canAssignLease => !hasActiveOrPendingLease && !isHoldoverExpired;
 
   /// Whether this tenant's lease has a viewable attachment
   bool get hasAttachment =>
@@ -264,14 +307,37 @@ class TenantModel {
     final leases = (json['leases'] as List?) ?? [];
     Map<String, dynamic>? activeLease;
 
-    // Find active lease first, then fall back to first lease
+    // Find active lease first, then PENDING_RENEWAL, then holdover EXPIRED, then fall back to first lease
     for (final lease in leases) {
       if (lease is Map<String, dynamic> && lease['status'] == 'ACTIVE') {
         activeLease = lease;
         break;
       }
     }
+    if (activeLease == null) {
+      for (final lease in leases) {
+        if (lease is Map<String, dynamic> && lease['status'] == 'PENDING_RENEWAL') {
+          activeLease = lease;
+          break;
+        }
+      }
+    }
+    if (activeLease == null) {
+      for (final lease in leases) {
+        if (lease is Map<String, dynamic> &&
+            lease['status'] == 'EXPIRED' &&
+            (lease['renewedToLeaseId'] == null || lease['renewedToLeaseId'].toString().isEmpty)) {
+          activeLease = lease;
+          break;
+        }
+      }
+    }
     activeLease ??= leases.isNotEmpty ? (leases.first as Map<String, dynamic>) : null;
+
+    final renewalOffers = (activeLease?['renewalOffers'] as List?) ?? [];
+    final latestOffer = renewalOffers.isNotEmpty && renewalOffers.first is Map<String, dynamic>
+        ? renewalOffers.first as Map<String, dynamic>
+        : null;
 
     final inviteAccepted = json['inviteAccepted'] == true;
     final rawAccountStatus = json['accountStatus']?.toString();
@@ -293,10 +359,10 @@ class TenantModel {
     if (activeLease != null && activeLease['endDate'] != null) {
       final endDate = DateTime.tryParse(activeLease['endDate'].toString());
       if (endDate != null) {
-        final daysRemaining = endDate.difference(DateTime.now()).inDays;
-        if (daysRemaining < 0) {
-          calculatedStatus = 'Overdue';
-        } else if (daysRemaining <= 30) {
+        final daysLeft = calendarDaysRemaining(endDate);
+        if (daysLeft < 0) {
+          calculatedStatus = 'Expired';
+        } else if (daysLeft <= 30) {
           calculatedStatus = 'Expiring';
         }
       }
@@ -310,6 +376,14 @@ class TenantModel {
       displayStatus = inviteAccepted ? 'No Lease' : 'Invited';
     }
 
+    final rawTopLevelStatus = json['status']?.toString();
+    final resolvedStatus = (rawLeaseStatus == 'ACTIVE' &&
+            (calculatedStatus == 'Expired' || calculatedStatus == 'Expiring') &&
+            (rawTopLevelStatus == null ||
+                rawTopLevelStatus.toUpperCase() == 'ACTIVE'))
+        ? calculatedStatus
+        : (rawTopLevelStatus ?? displayStatus);
+
     return TenantModel(
       id: json['id'] ?? '',
       name: json['name'] ?? 'Unnamed Tenant',
@@ -317,7 +391,7 @@ class TenantModel {
       phone: json['phone'] ?? '',
       propertyName: property?['name'] ?? 'Unassigned',
       unitNumber: unit?['unitNumber'] ?? '-',
-      status: json['status'] ?? displayStatus,
+      status: resolvedStatus,
       avatarUrl: json['passportPhotoUrl'] ?? activeLease?['passportPhotoUrl'] ?? json['avatarUrl'],
       passportPhotoUrl: (json['passportPhotoUrl'] ?? activeLease?['passportPhotoUrl'])?.toString(),
       allowPartialPayments: json['allowPartialPayments'] as bool?,
@@ -331,6 +405,14 @@ class TenantModel {
       yearlyRent: (activeLease?['yearlyRent'] as num?)?.toDouble(),
       startDate: activeLease?['startDate']?.toString(),
       endDate: activeLease?['endDate']?.toString(),
+      renewedToLeaseId: activeLease?['renewedToLeaseId']?.toString(),
+      latestRenewalStatus: latestOffer?['status']?.toString(),
+      latestRenewalOfferId: latestOffer?['id']?.toString(),
+      latestRenewalRent: (latestOffer?['newRent'] as num?)?.toDouble(),
+      latestRenewalStartDate: latestOffer?['newStartDate']?.toString(),
+      latestRenewalEndDate: latestOffer?['newEndDate']?.toString(),
+      latestRenewalTerms: latestOffer?['terms']?.toString(),
+      latestRenewalRejectionReason: latestOffer?['landlordRejectionReason']?.toString(),
       inviteAccepted: inviteAccepted,
       accountStatus: accountStatus,
     );

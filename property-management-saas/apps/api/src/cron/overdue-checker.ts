@@ -3,6 +3,10 @@ import { prisma } from "../lib/database";
 import { reportCronFailure } from "../lib/error-reporter";
 import { sendEmail } from "../lib/mailer";
 import { FastifyInstance } from "fastify";
+import {
+  reconcileLeaseExpiries,
+  type RealtimeEmitter,
+} from "../services/lease-expiry-lifecycle";
 
 export function setupOverdueChecker(fastify: FastifyInstance) {
   // Run every day at 00:01
@@ -225,20 +229,11 @@ export function setupOverdueChecker(fastify: FastifyInstance) {
         }
       }
 
-      // 3. Mark EXPIRED leases
-      const expiredLeases = await prisma.lease.findMany({
-        where: {
-          status: "ACTIVE",
-          endDate: { lt: today },
-        },
-      });
-
-      for (const lease of expiredLeases) {
-        await prisma.lease.update({
-          where: { id: lease.id },
-          data: { status: "EXPIRED" },
-        });
-      }
+      // 3. Reconcile EXPIRED holdover leases via canonical lifecycle service
+      const socketServer = (
+        fastify as FastifyInstance & { io?: RealtimeEmitter }
+      ).io;
+      await reconcileLeaseExpiries({ io: socketServer });
 
       console.log("[CRON] Overdue checker completed successfully.");
     } catch (error) {

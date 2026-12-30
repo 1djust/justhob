@@ -256,9 +256,19 @@ export default async function propertiesRoutes(fastify: FastifyInstance) {
           owner: { select: { id: true, name: true, email: true, address: true, occupation: true } },
           units: { orderBy: { unitNumber: "asc" } },
           leases: {
-            where: { status: "ACTIVE" },
+            where: {
+              OR: [
+                { status: { in: ["ACTIVE", "PENDING_RENEWAL"] } },
+                {
+                  status: "EXPIRED",
+                  renewedToLeaseId: null,
+                  OR: [{ unitId: null }, { unit: { status: "OCCUPIED" } }],
+                },
+              ],
+            },
             select: {
               id: true,
+              status: true,
               yearlyRent: true,
               tenant: { select: { id: true, name: true } },
               unit: { select: { id: true, unitNumber: true } },

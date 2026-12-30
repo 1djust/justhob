@@ -21,6 +21,7 @@ import {
   AlertCircle,
   ShieldAlert,
   CalendarRange,
+  CalendarClock,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
@@ -45,6 +46,7 @@ type DashboardView =
   | "dashboard"
   | "properties"
   | "tenants"
+  | "renewals"
   | "owners"
   | "payments"
   | "occupancy"
@@ -174,6 +176,12 @@ export function Sidebar({
       socket.on("PROPERTY_DELETED", handleRealtimeNotif);
       socket.on("TENANT_CREATED", handleRealtimeNotif);
       socket.on("TENANT_DELETED", handleRealtimeNotif);
+      socket.on("LEASE_UPDATED", handleRealtimeNotif);
+      socket.on("LEASE_RENEWED", handleRealtimeNotif);
+      socket.on("LEASE_RENEWAL_REJECTED", handleRealtimeNotif);
+      socket.on("LEASE_RENEWAL_APPROVAL_NEEDED", handleRealtimeNotif);
+      socket.on("LEASE_RENEWAL_LANDLORD_APPROVED", handleRealtimeNotif);
+      socket.on("LEASE_RENEWAL_LANDLORD_REJECTED", handleRealtimeNotif);
       socket.on("NOTIFICATION_CREATED", handleNotificationCreated);
       socket.on("TENANT_OVERDUE", handleRealtimeNotif);
       socket.on("BANK_CHANGE_REQUESTED", handleRealtimeNotif);
@@ -187,6 +195,12 @@ export function Sidebar({
         socket.off("PROPERTY_DELETED", handleRealtimeNotif);
         socket.off("TENANT_CREATED", handleRealtimeNotif);
         socket.off("TENANT_DELETED", handleRealtimeNotif);
+        socket.off("LEASE_UPDATED", handleRealtimeNotif);
+        socket.off("LEASE_RENEWED", handleRealtimeNotif);
+        socket.off("LEASE_RENEWAL_REJECTED", handleRealtimeNotif);
+        socket.off("LEASE_RENEWAL_APPROVAL_NEEDED", handleRealtimeNotif);
+        socket.off("LEASE_RENEWAL_LANDLORD_APPROVED", handleRealtimeNotif);
+        socket.off("LEASE_RENEWAL_LANDLORD_REJECTED", handleRealtimeNotif);
         socket.off("NOTIFICATION_CREATED", handleNotificationCreated);
         socket.off("TENANT_OVERDUE", handleRealtimeNotif);
         socket.off("BANK_CHANGE_REQUESTED", handleRealtimeNotif);
@@ -267,12 +281,18 @@ export function Sidebar({
       case "MAINTENANCE_CREATED":
         return <Wrench className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "TENANT_LEASE_EXPIRING":
+      case "LEASE_EXPIRING":
+      case "LEASE_RENEWAL_APPROVAL_NEEDED":
       case "SUBSCRIPTION_EXPIRING_7D":
       case "SUBSCRIPTION_EXPIRING_1D":
         return <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "PAYMENT_OVERDUE":
+      case "LEASE_EXPIRED":
+      case "LEASE_RENEWAL_LANDLORD_REJECTED":
       case "SUBSCRIPTION_EXPIRED":
         return <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
+      case "LEASE_RENEWAL_LANDLORD_APPROVED":
+        return <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case "BANK_CHANGE_REQUEST":
         return <FileCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "BANK_CHANGE_APPROVED":
@@ -290,6 +310,7 @@ export function Sidebar({
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "properties", label: "Properties", icon: Building2 },
     { id: "tenants", label: "Tenants", icon: Users, managerOnly: true },
+    { id: "renewals", label: "Renewals & Expiries", icon: CalendarClock },
     { id: "owners", label: "Owners", icon: UserCheck, managerOnly: true },
     { id: "payments", label: "Payments", icon: CreditCard },
     { id: "occupancy", label: "Occupancy", icon: CalendarRange },
@@ -304,6 +325,7 @@ export function Sidebar({
         "dashboard",
         "properties",
         "tenants",
+        "renewals",
         "payments",
         "occupancy",
         "maintenance",
@@ -538,6 +560,13 @@ export function Sidebar({
                           onViewChange("payments");
                         } else if (n.type === "MAINTENANCE_CREATED") {
                           onViewChange("maintenance");
+                        } else if (
+                          n.type === "LEASE_EXPIRING" ||
+                          n.type === "LEASE_EXPIRED" ||
+                          n.type === "TENANT_LEASE_EXPIRING" ||
+                          n.type.startsWith("LEASE_RENEWAL_")
+                        ) {
+                          onViewChange("renewals");
                         }
                         setSelectedNotification(n);
                         setShowNotifications(false);
@@ -745,6 +774,21 @@ export function Sidebar({
                   className="h-9 px-3.5 rounded-lg bg-[#0A192F] hover:bg-[#112240] dark:bg-[#0066FF] dark:hover:bg-[#1A75FF] text-white font-medium text-sm transition-colors cursor-pointer"
                 >
                   View Maintenance
+                </button>
+              )}
+              {(selectedNotification.type === "LEASE_EXPIRING" ||
+                selectedNotification.type === "LEASE_EXPIRED" ||
+                selectedNotification.type === "TENANT_LEASE_EXPIRING" ||
+                selectedNotification.type.startsWith("LEASE_RENEWAL_")) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onViewChange("renewals");
+                    setSelectedNotification(null);
+                  }}
+                  className="h-9 px-3.5 rounded-lg bg-[#0A192F] hover:bg-[#112240] dark:bg-[#0066FF] dark:hover:bg-[#1A75FF] text-white font-medium text-sm transition-colors cursor-pointer"
+                >
+                  View Renewals
                 </button>
               )}
               {(selectedNotification.type === "UPGRADE_REJECTED" ||

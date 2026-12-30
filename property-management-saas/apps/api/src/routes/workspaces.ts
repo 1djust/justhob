@@ -15,6 +15,9 @@ import {
   resolveEffectiveWorkspacePlan,
   type RealtimeEmitter,
 } from "../services/subscription-lifecycle";
+import { reconcileWorkspaceExpiredLeases } from "../services/lease-expiry-lifecycle";
+import { ensureLeaseExpirySchema } from "../lib/lease-expiry-schema";
+import { startOfUtcDay } from "../lib/lease-dates";
 import { WelcomeService } from "../services/welcome-service";
 import { costGuard } from "../lib/cost-guard";
 
@@ -26,6 +29,7 @@ const UpdateWorkspaceBody = Type.Object({
   accountNumber: Type.Optional(Type.String()),
   accountName: Type.Optional(Type.String()),
   allowPartialPayments: Type.Optional(Type.Boolean()),
+  requireLandlordRenewalApproval: Type.Optional(Type.Boolean()),
 });
 const WorkspaceIdParams = Type.Object({ workspaceId: Type.String() });
 const DismissUpgradeRequestParams = Type.Object({
@@ -160,6 +164,7 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
         accountNumber,
         accountName,
         allowPartialPayments,
+        requireLandlordRenewalApproval,
       } = request.body;
 
       const membership = await prisma.workspaceMember.findFirst({
@@ -192,11 +197,16 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
         }
       }
 
+      await ensureLeaseExpirySchema();
+
       const workspace = await prisma.workspace.update({
         where: { id },
         data: {
           ...(trimmedWorkspaceName !== undefined ? { name: trimmedWorkspaceName } : {}),
           ...(allowPartialPayments !== undefined ? { allowPartialPayments } : {}),
+          ...(requireLandlordRenewalApproval !== undefined
+            ? { requireLandlordRenewalApproval }
+            : {}),
         },
       });
 
@@ -331,18 +341,44 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
         overdueWhere.lease = { property: { ownerId: userId } };
       }
 
-      const now = new Date();
-      const thirtyDaysFromNow = new Date();
-      thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
+      const socketServer = (
+        fastify as FastifyInstance & { io?: RealtimeEmitter }
+      ).io;
+      await reconcileWorkspaceExpiredLeases(workspaceId, socketServer);
 
-      let expiringLeaseWhere: import("@prisma/client").Prisma.LeaseWhereInput =
+      const now = new Date();
+      const todayUtc = startOfUtcDay(now);
+      const ninetyDaysFromNow = new Date(todayUtc.getTime() + 90 * 86_400_000);
+
+      const expiringSoonWhere: import("@prisma/client").Prisma.LeaseWhereInput =
       {
         status: "ACTIVE",
-        endDate: { gte: now, lte: thirtyDaysFromNow },
-        tenant: { workspaceId },
+        endDate: { gte: todayUtc, lte: ninetyDaysFromNow },
+        tenant: { workspaceId, deletedAt: null },
+        property: { deletedAt: null },
+      };
+      const expiredHoldoverWhere: import("@prisma/client").Prisma.LeaseWhereInput =
+      {
+        status: "EXPIRED",
+        renewedToLeaseId: null,
+        tenant: { workspaceId, deletedAt: null },
+        property: { deletedAt: null },
+        OR: [{ unitId: null }, { unit: { status: { not: "VACANT" } } }],
+      };
+      const pendingLandlordRenewalsWhere: import("@prisma/client").Prisma.LeaseRenewalOfferWhereInput =
+      {
+        status: "PENDING_LANDLORD_APPROVAL",
+        lease: {
+          tenant: { workspaceId, deletedAt: null },
+          property: {
+            deletedAt: null,
+            ...(member.role === "LANDLORD" ? { ownerId: userId } : {}),
+          },
+        },
       };
       if (member.role === "LANDLORD") {
-        expiringLeaseWhere.property = { ownerId: userId };
+        expiringSoonWhere.property = { ownerId: userId, deletedAt: null };
+        expiredHoldoverWhere.property = { ownerId: userId, deletedAt: null };
       }
 
       const [
@@ -352,7 +388,9 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
         paidPayments,
         underReviewPayments,
         overduePaymentsCount,
-        expiringLeasesCount,
+        expiringSoonCount,
+        expiredLeasesCount,
+        pendingLandlordRenewalsCount,
       ] = await Promise.all([
         prisma.property.count({ where: propertyWhere }),
         prisma.tenant.count({ where: tenantWhere }),
@@ -369,8 +407,12 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
         }),
         prisma.payment.count({ where: underReviewWhere }),
         prisma.payment.count({ where: overdueWhere }),
-        prisma.lease.count({ where: expiringLeaseWhere }),
+        prisma.lease.count({ where: expiringSoonWhere }),
+        prisma.lease.count({ where: expiredHoldoverWhere }),
+        prisma.leaseRenewalOffer.count({ where: pendingLandlordRenewalsWhere }),
       ]);
+
+      const expiringLeasesCount = expiringSoonCount + expiredLeasesCount;
 
       const rentCollected = paidPayments.reduce((sum: number, p) => {
         if (p.status === "PAID") {
@@ -422,6 +464,9 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
           underReviewPayments,
           overduePaymentsCount,
           expiringLeasesCount,
+          expiredLeasesCount,
+          expiringSoonCount,
+          pendingLandlordRenewalsCount,
         },
         chartData,
       };

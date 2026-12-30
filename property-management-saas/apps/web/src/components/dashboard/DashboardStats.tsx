@@ -15,12 +15,14 @@ import { RevenueChart } from "./RevenueChart";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { useRealtime } from "@/components/providers/RealtimeProvider";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { PrimaryDashboardView } from "@/lib/console-navigation";
 
 interface DashboardStatsProps {
   workspaceId: string;
   userName?: string;
   plan?: string;
   canManageBilling?: boolean;
+  onNavigate?: (view: PrimaryDashboardView) => void;
 }
 
 interface StatsData {
@@ -31,6 +33,9 @@ interface StatsData {
     pendingMaintenance: number;
     overduePaymentsCount?: number;
     expiringLeasesCount?: number;
+    expiredLeasesCount?: number;
+    expiringSoonCount?: number;
+    pendingLandlordRenewalsCount?: number;
   };
   chartData: { name: string; revenue: number }[];
 }
@@ -40,6 +45,7 @@ export function DashboardStats({
   userName,
   plan,
   canManageBilling = true,
+  onNavigate,
 }: DashboardStatsProps) {
   const queryClient = useQueryClient();
   const { socket, joinWorkspace } = useRealtime();
@@ -99,6 +105,9 @@ export function DashboardStats({
       socket.on("LEASE_UPDATED", handleUpdate);
       socket.on("LEASE_RENEWED", handleUpdate);
       socket.on("LEASE_RENEWAL_REJECTED", handleUpdate);
+      socket.on("LEASE_RENEWAL_APPROVAL_NEEDED", handleUpdate);
+      socket.on("LEASE_RENEWAL_LANDLORD_APPROVED", handleUpdate);
+      socket.on("LEASE_RENEWAL_LANDLORD_REJECTED", handleUpdate);
 
       return () => {
         socket.off("PAYMENT_UPDATED", handleUpdate);
@@ -111,6 +120,9 @@ export function DashboardStats({
         socket.off("LEASE_UPDATED", handleUpdate);
         socket.off("LEASE_RENEWED", handleUpdate);
         socket.off("LEASE_RENEWAL_REJECTED", handleUpdate);
+        socket.off("LEASE_RENEWAL_APPROVAL_NEEDED", handleUpdate);
+        socket.off("LEASE_RENEWAL_LANDLORD_APPROVED", handleUpdate);
+        socket.off("LEASE_RENEWAL_LANDLORD_REJECTED", handleUpdate);
       };
     }
   }, [socket, workspaceId, queryClient]);
@@ -176,16 +188,35 @@ export function DashboardStats({
       bg: "bg-red-500/10",
       trend: "Action needed",
       urgent: (stats.stats.overduePaymentsCount || 0) > 0,
+      targetView: "payments" as PrimaryDashboardView,
     },
     {
-      title: "Expiring Leases",
+      title: "Expiring & Expired Leases",
       value: stats.stats.expiringLeasesCount || 0,
       icon: Clock,
       color: "text-orange-500",
       bg: "bg-orange-500/10",
-      trend: "Next 30 days",
+      trend:
+        (stats.stats.expiredLeasesCount || 0) > 0
+          ? `${stats.stats.expiredLeasesCount} holdover, ${stats.stats.expiringSoonCount || 0} in 90d`
+          : "Next 90 days",
       urgent: (stats.stats.expiringLeasesCount || 0) > 0,
+      targetView: "renewals" as PrimaryDashboardView,
     },
+    ...((stats.stats.pendingLandlordRenewalsCount || 0) > 0
+      ? [
+          {
+            title: "Renewal Approvals",
+            value: stats.stats.pendingLandlordRenewalsCount || 0,
+            icon: ShieldCheck,
+            color: "text-[#0066FF]",
+            bg: "bg-blue-500/10",
+            trend: "Awaiting landlord review",
+            urgent: true,
+            targetView: "renewals" as PrimaryDashboardView,
+          },
+        ]
+      : []),
   ];
 
   const top4Cards = statCards.slice(0, 4);
@@ -356,29 +387,41 @@ export function DashboardStats({
             Action Needed
           </h3>
           <div className="space-y-4">
-            {secondaryCards.map((card, i) => (
-              <div
-                key={i}
-                className="flex justify-between items-center p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/30 hover:bg-zinc-100 transition-colors"
-              >
-                <div className="flex items-center gap-4">
-                  <div className={`p-3 rounded-xl ${card.bg} ${card.color}`}>
-                    <card.icon className="w-6 h-6" />
+            {secondaryCards.map((card, i) => {
+              const targetView =
+                "targetView" in card
+                  ? (card as { targetView?: PrimaryDashboardView }).targetView
+                  : undefined;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => {
+                    if (targetView && onNavigate) onNavigate(targetView);
+                  }}
+                  className={`w-full text-left flex justify-between items-center p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/30 hover:bg-zinc-100 dark:hover:bg-zinc-900/60 transition-colors ${
+                    targetView && onNavigate ? "cursor-pointer" : "cursor-default"
+                  }`}
+                >
+                  <div className="flex items-center gap-4">
+                    <div className={`p-3 rounded-xl ${card.bg} ${card.color}`}>
+                      <card.icon className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-foreground">
+                        {card.title}
+                      </p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-1">
+                        {card.trend}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-sm font-bold text-foreground">
-                      {card.title}
-                    </p>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-1">
-                      {card.trend}
-                    </p>
+                  <div className="text-2xl font-bold text-foreground">
+                    {card.value}
                   </div>
-                </div>
-                <div className="text-2xl font-bold text-foreground">
-                  {card.value}
-                </div>
-              </div>
-            ))}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

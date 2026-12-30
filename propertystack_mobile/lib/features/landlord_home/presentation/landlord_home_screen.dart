@@ -797,11 +797,13 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
     );
   }
 
-  /// Action Needed Section (Overdue Payments, Expiring Leases, All Caught Up)
+  /// Action Needed Section (Renewal Approvals, Overdue Payments, Expiring Leases, All Caught Up)
   Widget _buildActionNeededSection(BuildContext context, {required String userName, LandlordStats? stats, required bool isManager}) {
     final overdueCount = stats?.overduePaymentsCount ?? 0;
     final expiringCount = stats?.expiringLeasesCount ?? 0;
-    final hasActions = overdueCount > 0 || expiringCount > 0;
+    final expiredCount = stats?.expiredLeasesCount ?? 0;
+    final pendingApprovalsCount = stats?.pendingLandlordRenewalsCount ?? 0;
+    final hasActions = overdueCount > 0 || expiringCount > 0 || pendingApprovalsCount > 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -817,12 +819,24 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
         const SizedBox(height: 14),
 
         if (hasActions) ...[
+          if (pendingApprovalsCount > 0) ...[
+            _buildRenewalApprovalsCard(
+              context,
+              count: pendingApprovalsCount,
+              isManager: isManager,
+            ),
+            if (overdueCount > 0 || expiringCount > 0) const SizedBox(height: 12),
+          ],
           if (overdueCount > 0) ...[
             _buildOverduePaymentsCard(context, overdueCount: overdueCount),
             if (expiringCount > 0) const SizedBox(height: 12),
           ],
           if (expiringCount > 0) ...[
-            _buildExpiringLeasesCard(context, expiringCount: expiringCount),
+            _buildExpiringLeasesCard(
+              context,
+              expiringCount: expiringCount,
+              expiredCount: expiredCount,
+            ),
           ],
         ] else ...[
           _buildAllCaughtUpCard(
@@ -832,6 +846,81 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _buildRenewalApprovalsCard(BuildContext context, {required int count, required bool isManager}) {
+    final cobalt = AppTheme.cobalt(context);
+    final cobaltBg = AppTheme.statusBg(context, AppTheme.brandCobalt);
+
+    return InkWell(
+      onTap: () => context.push('/landlord/renewals'),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceColor(context),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppTheme.statusBorder(context, AppTheme.brandCobalt)),
+          boxShadow: AppTheme.cardShadow(context),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: cobaltBg,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Icon(Icons.verified_user_outlined, color: cobalt, size: 22),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isManager ? 'Awaiting Landlord Approval' : 'Renewal Approvals Needed',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.inkPrimary(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    isManager
+                        ? '$count renewal proposal${count == 1 ? '' : 's'} waiting on landlord'
+                        : '$count renewal proposal${count == 1 ? '' : 's'} awaiting your review',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
+                      color: AppTheme.inkSecondary(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: cobaltBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'Review',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: cobalt,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -991,18 +1080,23 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
     );
   }
 
-  Widget _buildExpiringLeasesCard(BuildContext context, {required int expiringCount}) {
-    final warningInk = AppTheme.warningInk(context);
-    final warningBg = AppTheme.statusBg(context, AppTheme.warningColor);
+  Widget _buildExpiringLeasesCard(BuildContext context, {required int expiringCount, int expiredCount = 0}) {
+    final warningInk = expiredCount > 0
+        ? AppTheme.dangerInk(context)
+        : AppTheme.warningInk(context);
+    final warningBg = AppTheme.statusBg(
+      context,
+      expiredCount > 0 ? AppTheme.dangerColor : AppTheme.warningColor,
+    );
+
+    final soonCount = (expiringCount - expiredCount).clamp(0, expiringCount);
+    final subtitle = expiredCount > 0
+        ? '$expiredCount expired holdover, $soonCount expiring within 90 days'
+        : '$expiringCount lease${expiringCount == 1 ? ' is' : 's are'} expiring in the next 90 days';
 
     return InkWell(
       onTap: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Lease renewal management coming soon!'),
-            duration: Duration(seconds: 2),
-          ),
-        );
+        context.push('/landlord/renewals');
       },
       borderRadius: BorderRadius.circular(16),
       child: Container(
@@ -1034,7 +1128,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Expiring Leases',
+                    expiredCount > 0 ? 'Expired & Expiring Leases' : 'Expiring Leases',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -1043,7 +1137,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '$expiringCount lease${expiringCount == 1 ? ' is' : 's are'} expiring in the next 30 days',
+                    subtitle,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w400,
@@ -1060,7 +1154,7 @@ class _LandlordHomeScreenState extends ConsumerState<LandlordHomeScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                'Expiring',
+                'View',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,

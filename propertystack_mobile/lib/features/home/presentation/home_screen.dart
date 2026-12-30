@@ -16,6 +16,7 @@ import '../../../shared/domain/payment_info.dart';
 import '../../../shared/domain/lease_renewal_offer.dart';
 import '../../../core/utils/nigerian_banks.dart';
 import '../../../core/utils/signed_asset_url.dart';
+import '../../../core/utils/lease_date_utils.dart';
 import '../../../core/services/update_service.dart';
 import '../../../core/widgets/app_update_dialog.dart';
 import '../../../core/widgets/app_loading_indicator.dart';
@@ -548,39 +549,109 @@ class _LeaseCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withAlpha(38),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Text(
-                  'ACTIVE LEASE',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.greenAccent.withAlpha(51),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.circle, size: 8, color: Colors.greenAccent),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Verified',
-                      style: TextStyle(color: Colors.greenAccent.shade100, fontSize: 12, fontWeight: FontWeight.bold),
+              Builder(
+                builder: (_) {
+                  final rawStatus = (lease?.status as String?)?.toUpperCase() ?? 'ACTIVE';
+                  final endDate = lease?.endDate as DateTime?;
+                  final isExpired = rawStatus == 'EXPIRED' ||
+                      (rawStatus == 'ACTIVE' &&
+                          endDate != null &&
+                          calendarDaysRemaining(endDate) < 0);
+                  final isRenewalPending = rawStatus == 'PENDING_RENEWAL';
+                  final isTerminated = rawStatus == 'TERMINATED';
+                  final pillLabel = isExpired
+                      ? 'EXPIRED LEASE'
+                      : isRenewalPending
+                          ? 'RENEWAL PENDING'
+                          : isTerminated
+                              ? 'TERMINATED LEASE'
+                              : rawStatus == 'ACTIVE'
+                                  ? 'ACTIVE LEASE'
+                                  : rawStatus.replaceAll('_', ' ');
+                  final pillBg = isExpired
+                      ? Colors.redAccent.withAlpha(65)
+                      : isRenewalPending
+                          ? Colors.amber.withAlpha(65)
+                          : isTerminated
+                              ? Colors.blueGrey.withAlpha(110)
+                              : Colors.white.withAlpha(38);
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: pillBg,
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                  ],
-                ),
+                    child: Text(
+                      pillLabel,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              Builder(
+                builder: (_) {
+                  final rawStatus = (lease?.status as String?)?.toUpperCase() ?? 'ACTIVE';
+                  final endDate = lease?.endDate as DateTime?;
+                  final isExpired = rawStatus == 'EXPIRED' ||
+                      (rawStatus == 'ACTIVE' &&
+                          endDate != null &&
+                          calendarDaysRemaining(endDate) < 0);
+                  final isTerminated = rawStatus == 'TERMINATED';
+                  final badgeLabel = isExpired
+                      ? 'Holdover'
+                      : isTerminated
+                          ? 'Closed'
+                          : 'Verified';
+                  final badgeColor = isExpired
+                      ? Colors.redAccent.shade100
+                      : isTerminated
+                          ? Colors.grey.shade300
+                          : Colors.greenAccent;
+                  final badgeBg = isExpired
+                      ? Colors.redAccent.withAlpha(55)
+                      : isTerminated
+                          ? Colors.white.withAlpha(28)
+                          : Colors.greenAccent.withAlpha(51);
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isExpired
+                              ? Icons.warning_amber_rounded
+                              : isTerminated
+                                  ? Icons.block_rounded
+                                  : Icons.circle,
+                          size: isExpired || isTerminated ? 12 : 8,
+                          color: badgeColor,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          badgeLabel,
+                          style: TextStyle(
+                            color: isExpired
+                                ? Colors.white
+                                : isTerminated
+                                    ? Colors.grey.shade200
+                                    : Colors.greenAccent.shade100,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -784,23 +855,16 @@ class _ExpiryBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final difference = endDate.difference(now).inDays;
-    
+    final difference = calendarDaysRemaining(endDate);
+    final label = formatLeaseCountdown(endDate);
+
     Color color;
-    String label;
-    if (difference < 0) {
+    if (difference <= 30) {
       color = Colors.red.shade400;
-      label = 'Expired';
-    } else if (difference <= 30) {
-      color = Colors.red.shade400;
-      label = '$difference days left';
     } else if (difference <= 90) {
       color = Colors.orange.shade400;
-      label = '$difference days left';
     } else {
       color = Colors.greenAccent;
-      label = '$difference days left';
     }
 
     return Container(

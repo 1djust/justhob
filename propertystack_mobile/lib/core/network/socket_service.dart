@@ -3,6 +3,18 @@ import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'api_client.dart';
 
+/// Socket events that affect leases, renewals, stats, and tenant occupancy views.
+const Set<String> leaseLifecycleSocketEvents = {
+  'LEASE_UPDATED',
+  'LEASE_RENEWED',
+  'LEASE_RENEWAL_OFFER',
+  'LEASE_RENEWAL_REJECTED',
+  'LEASE_RENEWAL_APPROVAL_NEEDED',
+  'LEASE_RENEWAL_LANDLORD_APPROVED',
+  'LEASE_RENEWAL_LANDLORD_REJECTED',
+  'WORKSPACE_UPDATED',
+};
+
 class SocketService {
   static final SocketService _instance = SocketService._internal();
   factory SocketService() => _instance;
@@ -93,6 +105,21 @@ class SocketService {
     _socket?.on('LEASE_RENEWAL_REJECTED', (data) {
       debugPrint('[Socket] Event: LEASE_RENEWAL_REJECTED');
       _eventController.add({'type': 'LEASE_RENEWAL_REJECTED', 'data': data});
+    });
+
+    _socket?.on('LEASE_RENEWAL_APPROVAL_NEEDED', (data) {
+      debugPrint('[Socket] Event: LEASE_RENEWAL_APPROVAL_NEEDED');
+      _eventController.add({'type': 'LEASE_RENEWAL_APPROVAL_NEEDED', 'data': data});
+    });
+
+    _socket?.on('LEASE_RENEWAL_LANDLORD_APPROVED', (data) {
+      debugPrint('[Socket] Event: LEASE_RENEWAL_LANDLORD_APPROVED');
+      _eventController.add({'type': 'LEASE_RENEWAL_LANDLORD_APPROVED', 'data': data});
+    });
+
+    _socket?.on('LEASE_RENEWAL_LANDLORD_REJECTED', (data) {
+      debugPrint('[Socket] Event: LEASE_RENEWAL_LANDLORD_REJECTED');
+      _eventController.add({'type': 'LEASE_RENEWAL_LANDLORD_REJECTED', 'data': data});
     });
 
     _socket?.on('NOTIFICATION_CREATED', (data) {

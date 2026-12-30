@@ -55,8 +55,10 @@ void showMoreOptionsOverlay(BuildContext context, WidgetRef ref) {
                       user?.globalRole == 'PROPERTY_MANAGER' ||
                       (user?.workspaces.any((m) => m.role == 'PROPERTY_MANAGER') ?? false);
 
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  return Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 10,
                     children: [
                       if (isManager)
                         _buildOverlayItem(
@@ -71,6 +73,18 @@ void showMoreOptionsOverlay(BuildContext context, WidgetRef ref) {
                             context.push('/landlord/owners');
                           },
                         ),
+                      _buildOverlayItem(
+                        context,
+                        icon: Icons.event_repeat_rounded,
+                        label: 'Renewals',
+                        color: cobalt,
+                        bgColor: AppTheme.statusBg(context, AppTheme.brandCobalt),
+                        borderColor: AppTheme.statusBorder(context, AppTheme.brandCobalt),
+                        onTap: () {
+                          Navigator.pop(context);
+                          context.push('/landlord/renewals');
+                        },
+                      ),
                       _buildOverlayItem(
                         context,
                         icon: Icons.pie_chart_outline_rounded,

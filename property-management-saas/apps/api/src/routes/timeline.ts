@@ -65,7 +65,18 @@ export default async function timelineRoutes(fastify: FastifyInstance) {
                   // They start before end of year AND (end after start of year OR have no end date)
                   startDate: { lte: endOfYear },
                   OR: [{ endDate: { gte: startOfYear } }, { endDate: null }],
-                  status: { in: ["ACTIVE", "PENDING_RENEWAL"] },
+                  AND: [
+                    {
+                      OR: [
+                        { status: { in: ["ACTIVE", "PENDING_RENEWAL"] } },
+                        {
+                          status: "EXPIRED",
+                          renewedToLeaseId: null,
+                          unit: { status: "OCCUPIED" },
+                        },
+                      ],
+                    },
+                  ],
                 },
                 include: {
                   tenant: {

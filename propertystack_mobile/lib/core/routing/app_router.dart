@@ -22,11 +22,13 @@ import '../../features/properties/domain/property_model.dart';
 import '../../features/properties/presentation/properties_screen.dart';
 import '../../features/properties/presentation/property_detail_screen.dart';
 import '../../features/tenants/presentation/tenants_screen.dart';
+import '../../features/tenants/presentation/tenant_detail_screen.dart';
 import '../../features/owners/domain/owner_model.dart';
 import '../../features/owners/presentation/owners_screen.dart';
 import '../../features/owners/presentation/owner_detail_screen.dart';
 import '../../features/owners/presentation/add_landlord_screen.dart';
 import '../../features/landlord_home/presentation/occupancy_screen.dart';
+import '../../features/renewals/presentation/lease_renewals_screen.dart';
 import '../../shared/domain/payment.dart';
 
 /// A notifier that communicates auth changes to GoRouter without rebuilding the Router instance itself.
@@ -268,6 +270,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const TenantsScreen(),
       ),
       GoRoute(
+        path: '/landlord/tenants/:id',
+        builder: (context, state) => TenantDetailScreen(
+          tenantId: state.pathParameters['id'] ?? '',
+        ),
+      ),
+      GoRoute(
         path: '/landlord/owners',
         builder: (context, state) => const OwnersScreen(),
       ),
@@ -288,6 +296,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/landlord/occupancy',
         builder: (context, state) => const OccupancyScreen(),
+      ),
+      GoRoute(
+        path: '/landlord/renewals',
+        builder: (context, state) => const LeaseRenewalsScreen(),
       ),
       GoRoute(
         path: '/landlord/maintenance',

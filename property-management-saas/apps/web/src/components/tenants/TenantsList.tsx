@@ -21,6 +21,7 @@ import { useRealtime } from "@/components/providers/RealtimeProvider";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { sanitizeUrl } from "@/lib/sanitize-url";
 import { openSignedAsset, useSignedAssetUrl } from "@/lib/signed-asset";
+import { calendarDaysRemaining, formatLeaseCountdown } from "@/lib/lease-dates";
 import { LeaseForm } from "./LeaseForm";
 import { TenantDrawerForm } from "./TenantDrawerForm";
 import { TenantSettingsModal } from "./TenantSettingsModal";
@@ -42,6 +43,7 @@ interface Lease {
   managerSignature?: string;
   legalDocUrl?: string;
   passportPhotoUrl?: string;
+  renewedToLeaseId?: string | null;
   payments?: { id: string; status: string; dueDate: string }[];
 }
 
@@ -186,12 +188,18 @@ export function TenantsList({
     socket.on("LEASE_UPDATED", handleUpdate);
     socket.on("LEASE_RENEWED", handleUpdate);
     socket.on("LEASE_RENEWAL_REJECTED", handleUpdate);
+    socket.on("LEASE_RENEWAL_APPROVAL_NEEDED", handleUpdate);
+    socket.on("LEASE_RENEWAL_LANDLORD_APPROVED", handleUpdate);
+    socket.on("LEASE_RENEWAL_LANDLORD_REJECTED", handleUpdate);
     return () => {
       socket.off("TENANT_CREATED", handleUpdate);
       socket.off("TENANT_DELETED", handleUpdate);
       socket.off("LEASE_UPDATED", handleUpdate);
       socket.off("LEASE_RENEWED", handleUpdate);
       socket.off("LEASE_RENEWAL_REJECTED", handleUpdate);
+      socket.off("LEASE_RENEWAL_APPROVAL_NEEDED", handleUpdate);
+      socket.off("LEASE_RENEWAL_LANDLORD_APPROVED", handleUpdate);
+      socket.off("LEASE_RENEWAL_LANDLORD_REJECTED", handleUpdate);
     };
   }, [socket, isConnected, workspaceId, queryClient]);
 
@@ -232,6 +240,13 @@ export function TenantsList({
     onSuccess: () => {
       alert("Tenancy ended successfully");
       queryClient.invalidateQueries({ queryKey: ["tenants", workspaceId] });
+      queryClient.invalidateQueries({
+        queryKey: ["expiry-pipeline", workspaceId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["workspace-stats", workspaceId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["renewals", workspaceId] });
     },
     onError: (e: Error) => alert(e.message || "Failed to end tenancy"),
   });
@@ -545,7 +560,19 @@ export function TenantsList({
 
   const getPrimaryLease = (tenant: Tenant) => {
     const activeLease = tenant.leases?.find((l) => l.status === "ACTIVE");
-    return activeLease || tenant.leases?.[0] || null;
+    const pendingRenewalLease = tenant.leases?.find(
+      (l) => l.status === "PENDING_RENEWAL",
+    );
+    const holdoverLease = tenant.leases?.find(
+      (l) => l.status === "EXPIRED" && !l.renewedToLeaseId,
+    );
+    return (
+      activeLease ||
+      pendingRenewalLease ||
+      holdoverLease ||
+      tenant.leases?.[0] ||
+      null
+    );
   };
 
   const getTenantStatus = (lease: Lease | null) => {
@@ -1014,7 +1041,9 @@ export function TenantsList({
                                 >
                                   Payment Settings
                                 </button>
-                                {primary?.status === "ACTIVE" && (
+                                {(primary?.status === "ACTIVE" ||
+                                  (primary?.status === "EXPIRED" &&
+                                    !primary.renewedToLeaseId)) && (
                                   <>
                                     <button
                                       onClick={() => {
@@ -1401,31 +1430,55 @@ export function TenantsList({
                             )}
                           </td>
                           <td className="px-6 py-4">
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${status.color}`}
-                            >
-                              {status.label}
-                            </span>
+                            <div className="flex flex-col items-start gap-1">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${status.color}`}
+                              >
+                                {status.label}
+                              </span>
+                              {primary?.endDate &&
+                                (primary.status === "ACTIVE" ||
+                                  primary.status === "PENDING_RENEWAL" ||
+                                  (primary.status === "EXPIRED" &&
+                                    !primary.renewedToLeaseId)) && (
+                                  <span
+                                    className={`text-[10px] font-semibold ${
+                                      calendarDaysRemaining(primary.endDate) < 0 ||
+                                      calendarDaysRemaining(primary.endDate) <= 30
+                                        ? "text-rose-600 dark:text-rose-400"
+                                        : calendarDaysRemaining(primary.endDate) <= 90
+                                          ? "text-amber-600 dark:text-amber-400"
+                                          : "text-zinc-500 dark:text-zinc-400"
+                                    }`}
+                                  >
+                                    {formatLeaseCountdown(primary.endDate)}
+                                  </span>
+                                )}
+                            </div>
                           </td>
                           <td className="px-6 py-4 text-center">
-                            <label className="relative inline-flex items-center cursor-pointer">
-                              <input
-                                type="checkbox"
-                                disabled={globalAllowPartialPayments}
-                                checked={
-                                  globalAllowPartialPayments ||
-                                  t.allowPartialPayments === true
-                                }
-                                onChange={(e) =>
-                                  updateTenantMutation.mutate({
-                                    tenantId: t.id,
-                                    allowPartialPayments: e.target.checked,
-                                  })
-                                }
-                                className="sr-only peer"
-                              />
-                              <div className="w-9 h-5 bg-zinc-200 peer-focus:outline-none rounded-full peer dark:bg-zinc-800 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-zinc-600 peer-checked:bg-zinc-900 dark:peer-checked:bg-white shadow-inner peer-disabled:opacity-50 peer-disabled:cursor-not-allowed"></div>
-                            </label>
+                            {canRequestLegalDraft ? (
+                              <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  disabled={globalAllowPartialPayments}
+                                  checked={
+                                    globalAllowPartialPayments ||
+                                    t.allowPartialPayments === true
+                                  }
+                                  onChange={(e) =>
+                                    updateTenantMutation.mutate({
+                                      tenantId: t.id,
+                                      allowPartialPayments: e.target.checked,
+                                    })
+                                  }
+                                  className="sr-only peer"
+                                />
+                                <div className="w-9 h-5 bg-zinc-200 peer-focus:outline-none rounded-full peer dark:bg-zinc-800 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-zinc-600 peer-checked:bg-zinc-900 dark:peer-checked:bg-white shadow-inner peer-disabled:opacity-50 peer-disabled:cursor-not-allowed"></div>
+                              </label>
+                            ) : (
+                              <span className="text-xs text-zinc-400">—</span>
+                            )}
                           </td>
                           <td
                             className="px-6 py-4 text-right relative"
@@ -1460,16 +1513,18 @@ export function TenantsList({
                                   Message
                                 </button>
                                 <div className="h-px bg-zinc-100 dark:bg-zinc-800 my-1" />
-                                <button
-                                  onClick={() => {
-                                    setEditingTenantSettings(t);
-                                    setOpenMenuId(null);
-                                  }}
-                                  className="w-full text-left px-4 py-2 text-xs font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                                >
-                                  Payment Settings
-                                </button>
-                                {!primary && (
+                                {canRequestLegalDraft && (
+                                  <button
+                                    onClick={() => {
+                                      setEditingTenantSettings(t);
+                                      setOpenMenuId(null);
+                                    }}
+                                    className="w-full text-left px-4 py-2 text-xs font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                                  >
+                                    Payment Settings
+                                  </button>
+                                )}
+                                {canRequestLegalDraft && !primary && (
                                   <button
                                     onClick={() => {
                                       setAssigningTenantId(t.id);
@@ -1539,31 +1594,37 @@ export function TenantsList({
                                     Edit & Resubmit
                                   </button>
                                 )}
-                                {primary?.status === "ACTIVE" && (
+                                {canRequestLegalDraft && (
                                   <>
+                                    {(primary?.status === "ACTIVE" ||
+                                      (primary?.status === "EXPIRED" &&
+                                        !primary.renewedToLeaseId)) && (
+                                      <>
+                                        <button
+                                          onClick={() => {
+                                            setRenewalLeaseId(primary.id);
+                                            setOpenMenuId(null);
+                                          }}
+                                          className="w-full text-left px-4 py-2 text-xs font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                                        >
+                                          Renew Lease
+                                        </button>
+                                        <button
+                                          onClick={() => handleEndTenancy(t.id)}
+                                          className="w-full text-left px-4 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                                        >
+                                          End Tenancy
+                                        </button>
+                                      </>
+                                    )}
                                     <button
-                                      onClick={() => {
-                                        setRenewalLeaseId(primary.id);
-                                        setOpenMenuId(null);
-                                      }}
-                                      className="w-full text-left px-4 py-2 text-xs font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                                    >
-                                      Renew Lease
-                                    </button>
-                                    <button
-                                      onClick={() => handleEndTenancy(t.id)}
+                                      onClick={() => handleDelete(t.id)}
                                       className="w-full text-left px-4 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                                     >
-                                      End Tenancy
+                                      Delete
                                     </button>
                                   </>
                                 )}
-                                <button
-                                  onClick={() => handleDelete(t.id)}
-                                  className="w-full text-left px-4 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                                >
-                                  Delete
-                                </button>
                               </div>
                             )}
                           </td>
@@ -2162,7 +2223,7 @@ function RenewalOfferForm({
 
   const renewalMutation = useMutation({
     mutationFn: async () => {
-      await apiFetch(
+      return apiFetch(
         `${API_BASE_URL}/api/workspaces/${workspaceId}/leases/${leaseId}/renewal-offer`,
         {
           method: "POST",
@@ -2172,8 +2233,24 @@ function RenewalOfferForm({
         },
       );
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
+      const awaiting = Boolean(
+        (res as { awaitingLandlordApproval?: boolean } | null)
+          ?.awaitingLandlordApproval,
+      );
       queryClient.invalidateQueries({ queryKey: ["tenants", workspaceId] });
+      queryClient.invalidateQueries({
+        queryKey: ["expiry-pipeline", workspaceId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["workspace-stats", workspaceId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["renewals", workspaceId] });
+      toast.success(
+        awaiting
+          ? "Proposal sent to landlord for approval before reaching the tenant."
+          : "Renewal offer sent directly to tenant.",
+      );
       onComplete();
     },
     onError: (e: Error) => {

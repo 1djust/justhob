@@ -11,6 +11,9 @@ import {
   resolveEffectiveWorkspacePlan,
   type RealtimeEmitter,
 } from "../services/subscription-lifecycle";
+import { reconcileWorkspaceExpiredLeases } from "../services/lease-expiry-lifecycle";
+import { resolveRestoredLeaseStatus } from "../lib/lease-dates";
+import { clearWorkspaceCache } from "../lib/cache";
 import {
   parsePositiveMoney,
   parseValidDate,
@@ -139,6 +142,11 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       return reply.status(200).send({ tenant: null }); // No tenant profile
     }
 
+    await reconcileWorkspaceExpiredLeases(
+      workspaceId,
+      (fastify as FastifyInstance & { io?: RealtimeEmitter }).io,
+    );
+
     const tenant = await prisma.tenant.findFirst({
       where: {
         id: directTenant.id,
@@ -166,16 +174,25 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
             },
           },
           where: {
-            status: {
-              in: [
-                "ACTIVE",
-                "PENDING_RENEWAL",
-                "PENDING_SIGNATURE",
-                "REJECTED",
-                "PENDING_LEGAL_UPLOAD",
-                "PENDING_LEGAL_VERIFICATION",
-              ],
-            },
+            OR: [
+              {
+                status: {
+                  in: [
+                    "ACTIVE",
+                    "PENDING_RENEWAL",
+                    "PENDING_SIGNATURE",
+                    "REJECTED",
+                    "PENDING_LEGAL_UPLOAD",
+                    "PENDING_LEGAL_VERIFICATION",
+                  ],
+                },
+              },
+              {
+                status: "EXPIRED",
+                renewedToLeaseId: null,
+                OR: [{ unitId: null }, { unit: { status: { not: "VACANT" } } }],
+              },
+            ],
             NOT: {
               legalLeaseRequest: {
                 status: "REJECTED",
@@ -196,8 +213,22 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
     // Resolve each lease's rent payment bank account strictly from the assigned landlord.
     // Workspace/manager bank accounts are disallowed; pending change requests are ignored
     // so tenants always see only the landlord's active approved account.
+    // Sort leases so active/pending leases appear before holdover EXPIRED leases
+    const leaseOrder: Record<string, number> = {
+      ACTIVE: 0,
+      PENDING_RENEWAL: 1,
+      PENDING_SIGNATURE: 2,
+      PENDING_LEGAL_UPLOAD: 3,
+      PENDING_LEGAL_VERIFICATION: 4,
+      REJECTED: 5,
+      EXPIRED: 6,
+    };
+    const sortedLeases = [...(tenant.leases || [])].sort(
+      (a, b) => (leaseOrder[a.status] ?? 9) - (leaseOrder[b.status] ?? 9),
+    );
+
     const leasesWithPaymentInfo = await Promise.all(
-      (tenant.leases || []).map(async (lease) => {
+      sortedLeases.map(async (lease) => {
         let bankCode: string | null = null;
         let accountNumber: string | null = null;
         let accountName: string | null = null;
@@ -972,7 +1003,14 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
           leaseId,
           lease: { tenantId: tenant.id },
         },
-        include: { lease: { include: { tenant: true } } },
+        include: {
+          lease: {
+            include: {
+              tenant: true,
+              property: { select: { ownerId: true } },
+            },
+          },
+        },
       });
 
       if (!offer) {
@@ -1013,13 +1051,20 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
 
           await tx.lease.update({
             where: { id: offer.lease.id },
-            data: { status: "EXPIRED" },
+            data: { status: "EXPIRED", renewedToLeaseId: newLease.id },
           });
+
+          if (offer.lease.unitId) {
+            await tx.unit.update({
+              where: { id: offer.lease.unitId },
+              data: { status: "OCCUPIED" },
+            });
+          }
         } else {
           const otherPendingOffers = await tx.leaseRenewalOffer.count({
             where: {
               leaseId: offer.lease.id,
-              status: "PENDING",
+              status: { in: ["PENDING", "PENDING_LANDLORD_APPROVAL"] },
               id: { not: offerId },
             },
           });
@@ -1027,7 +1072,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
           if (otherPendingOffers === 0) {
             await tx.lease.update({
               where: { id: offer.lease.id },
-              data: { status: "ACTIVE" },
+              data: { status: resolveRestoredLeaseStatus(offer.lease.endDate) },
             });
           }
         }
@@ -1042,15 +1087,17 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
       }
 
       const managers = await prisma.workspaceMember.findMany({
-        where: {
-          workspaceId,
-          role: { in: ["PROPERTY_MANAGER", "LANDLORD"] },
-        },
+        where: { workspaceId, role: "PROPERTY_MANAGER" },
+        select: { userId: true },
       });
-      for (const m of managers) {
-        await prisma.notification.create({
+      const recipientIds = new Set<string>(managers.map((m) => m.userId));
+      if (offer.lease.property?.ownerId) {
+        recipientIds.add(offer.lease.property.ownerId);
+      }
+      for (const recipientId of recipientIds) {
+        const notif = await prisma.notification.create({
           data: {
-            userId: m.userId,
+            userId: recipientId,
             title: accept ? "Lease Renewal Accepted" : "Lease Renewal Rejected",
             message: accept
               ? `Tenant ${offer.lease.tenant.name} accepted the lease renewal offer.`
@@ -1058,6 +1105,9 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
             type: accept ? "LEASE_RENEWED" : "LEASE_RENEWAL_REJECTED",
           },
         });
+        fastify.io
+          .to(`user:${recipientId}`)
+          .emit("NOTIFICATION_CREATED", notif);
       }
 
       const room = `workspace:${workspaceId}`;
@@ -1069,6 +1119,7 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
             ? "A lease renewal offer was accepted."
             : "A lease renewal offer was rejected.",
         });
+      clearWorkspaceCache(workspaceId);
 
       return reply.send({ offer: txResult.updatedOffer });
     },

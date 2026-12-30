@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { PropertiesList } from "@/components/properties/PropertiesList";
 import { TenantsList } from "@/components/tenants/TenantsList";
+import { LeaseExpiryPipeline } from "@/components/tenants/LeaseExpiryPipeline";
 import { PaymentsList } from "@/components/payments/PaymentsList";
 import { MaintenanceList } from "@/components/maintenance/MaintenanceList";
 import { DashboardStats } from "@/components/dashboard/DashboardStats";
@@ -404,6 +405,7 @@ export default function DashboardPage(): React.JSX.Element {
               }
               plan={activeWorkspace?.plan}
               canManageBilling={canManageBilling}
+              onNavigate={(view) => navigateDashboard(view, "general")}
             />
 
             {activeRole === "LANDLORD" && selectedWorkspaceId && (
@@ -607,6 +609,14 @@ export default function DashboardPage(): React.JSX.Element {
             onLeasesLoaded={setLeases}
             managerName={user?.name}
             canRequestLegalDraft={activeRole === "PROPERTY_MANAGER"}
+          />
+        ) : null;
+      case "renewals":
+        return isPropertyManager ? (
+          <LeaseExpiryPipeline
+            workspaceId={selectedWorkspaceId}
+            userRole={activeRole}
+            currentUserId={user?.id}
           />
         ) : null;
       case "owners":

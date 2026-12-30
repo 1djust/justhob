@@ -5,7 +5,13 @@ import { CheckCircle2, RefreshCw, X, Clock } from "lucide-react";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
-export function LeaseRenewalManager({ workspaceId }: { workspaceId: string }) {
+export function LeaseRenewalManager({
+  workspaceId,
+  currentUserId,
+}: {
+  workspaceId: string;
+  currentUserId?: string;
+}) {
   const queryClient = useQueryClient();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -25,24 +31,30 @@ export function LeaseRenewalManager({ workspaceId }: { workspaceId: string }) {
 
   const reviewMutation = useMutation({
     mutationFn: async ({
+      leaseId,
       renewalId,
-      status,
+      approve,
+      reason,
     }: {
+      leaseId: string;
       renewalId: string;
-      status: "ACCEPTED" | "REJECTED";
+      approve: boolean;
+      reason?: string;
     }) => {
       await apiFetch(
-        `${API_BASE_URL}/api/workspaces/${workspaceId}/leases/renewals/${renewalId}/review`,
+        `${API_BASE_URL}/api/workspaces/${workspaceId}/leases/${leaseId}/renewal-offer/${renewalId}/landlord-review`,
         {
-          method: "PATCH",
+          method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({ approve, reason }),
           credentials: "include",
         },
       );
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["renewals", workspaceId] });
+      queryClient.invalidateQueries({ queryKey: ["expiry-pipeline", workspaceId] });
+      queryClient.invalidateQueries({ queryKey: ["workspace-stats", workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["tenants", workspaceId] });
     },
     onError: (e: Error) => {
@@ -50,8 +62,15 @@ export function LeaseRenewalManager({ workspaceId }: { workspaceId: string }) {
     },
   });
 
-  const handleReview = (renewalId: string, status: "ACCEPTED" | "REJECTED") => {
-    reviewMutation.mutate({ renewalId, status });
+  const handleReview = (
+    leaseId: string,
+    renewalId: string,
+    approve: boolean,
+  ) => {
+    const reason = !approve
+      ? window.prompt("Optional reason for declining this proposal:") || undefined
+      : undefined;
+    reviewMutation.mutate({ leaseId, renewalId, approve, reason });
   };
 
   if (loading)
@@ -91,14 +110,16 @@ export function LeaseRenewalManager({ workspaceId }: { workspaceId: string }) {
               </div>
               <span
                 className={`px-2 py-1 text-[10px] font-bold uppercase rounded-lg ${
-                  r.status === "PENDING"
-                    ? "bg-blue-100 text-blue-700"
-                    : r.status === "ACCEPTED"
-                      ? "bg-emerald-100 text-emerald-700"
-                      : "bg-rose-100 text-rose-700"
+                  r.status === "PENDING_LANDLORD_APPROVAL"
+                    ? "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                    : r.status === "PENDING"
+                      ? "bg-blue-100 text-blue-700"
+                      : r.status === "ACCEPTED"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-rose-100 text-rose-700"
                 }`}
               >
-                {r.status}
+                {r.status.replaceAll("_", " ")}
               </span>
             </div>
 
@@ -123,19 +144,23 @@ export function LeaseRenewalManager({ workspaceId }: { workspaceId: string }) {
               </div>
             </div>
 
-            {r.status === "PENDING" && r.initiatedBy === "TENANT" && (
+            {r.status === "PENDING_LANDLORD_APPROVAL" &&
+              Boolean(
+                currentUserId &&
+                  r.lease?.property?.ownerId === currentUserId,
+              ) && (
               <div className="flex gap-2 mt-4 relative">
                 <button
-                  onClick={() => handleReview(r.id, "ACCEPTED")}
+                  onClick={() => handleReview(r.leaseId, r.id, true)}
                   className="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-sm hover:bg-emerald-700 flex items-center justify-center gap-1.5"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Accept
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Approve &amp; Send
                 </button>
                 <button
-                  onClick={() => handleReview(r.id, "REJECTED")}
+                  onClick={() => handleReview(r.leaseId, r.id, false)}
                   className="flex-1 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold shadow-sm hover:bg-rose-700 flex items-center justify-center gap-1.5"
                 >
-                  <X className="w-3.5 h-3.5" /> Reject
+                  <X className="w-3.5 h-3.5" /> Decline
                 </button>
               </div>
             )}

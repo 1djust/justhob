@@ -6,6 +6,9 @@ class LandlordStats {
   final int underReviewPayments;
   final int overduePaymentsCount;
   final int expiringLeasesCount;
+  final int expiredLeasesCount;
+  final int expiringSoonCount;
+  final int pendingLandlordRenewalsCount;
 
   LandlordStats({
     required this.totalProperties,
@@ -15,6 +18,9 @@ class LandlordStats {
     required this.underReviewPayments,
     required this.overduePaymentsCount,
     required this.expiringLeasesCount,
+    this.expiredLeasesCount = 0,
+    this.expiringSoonCount = 0,
+    this.pendingLandlordRenewalsCount = 0,
   });
 
   factory LandlordStats.fromJson(Map<String, dynamic> json) {
@@ -26,6 +32,9 @@ class LandlordStats {
       underReviewPayments: json['underReviewPayments'] ?? 0,
       overduePaymentsCount: json['overduePaymentsCount'] ?? 0,
       expiringLeasesCount: json['expiringLeasesCount'] ?? 0,
+      expiredLeasesCount: json['expiredLeasesCount'] ?? 0,
+      expiringSoonCount: json['expiringSoonCount'] ?? 0,
+      pendingLandlordRenewalsCount: json['pendingLandlordRenewalsCount'] ?? 0,
     );
   }
 }
