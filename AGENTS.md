@@ -111,6 +111,15 @@ pnpm --filter web lint         # Lint (Next.js lint)
 
 ## General Guidelines
 
+### Database & Test Safety (MANDATORY)
+- **Never run live-DB integration tests or `ALLOW_LIVE_DB_TESTS=true` against production Supabase** without explicit user confirmation.
+- **Never use unguarded `deleteMany`/`updateMany` in test cleanup (`afterAll`)** — always guard every ID and array (`if (id)` / `.filter(Boolean)` + `if (ids.length > 0)`), because Prisma ignores `undefined` filter values and deletes all rows.
+- `apps/api/src/lib/database.ts` enforces a fail-closed test safety guard (`NODE_ENV === "test"`): remote/non-local DB URLs are blocked unless `ALLOW_LIVE_DB_TESTS=true`, and unfiltered `deleteMany`/`updateMany` are blocked unconditionally in test mode.
+- `apps/api/src/lib/supabase.ts` enforces the same fail-closed test safety guard (`NODE_ENV === "test"`) via a guarded `fetch` wrapper on `supabaseAdmin` and `createSupabaseAuthClient()`: remote/hosted Supabase Auth, Storage, and PostgREST calls are blocked unless `ALLOW_LIVE_DB_TESTS=true`.
+- CI backend tests in `.github/workflows/security_ci.yml` run strictly against an ephemeral `postgres:17-alpine` service container with zero production credentials.
+- Automated encrypted daily + on-demand backups are defined in `.github/workflows/db-backup.yml` (see [docs/DATABASE_BACKUP_AND_ENVIRONMENTS.md](file:///c:/Projects/justhub/docs/DATABASE_BACKUP_AND_ENVIRONMENTS.md) for activation, decryption, restore, and dev/prod separation steps).
+- **Recommended:** Keep a separate Dev/Staging Supabase project (free 2nd project) in local `.env` files, and store the production Supabase credentials strictly in Render, Vercel, and GitHub backup secrets.
+
 - **Always run `typecheck` and `lint` before finishing any task**
 - If a command fails, do not mask the failure — surface the error
 - Keep functions small and single-purpose

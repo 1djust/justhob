@@ -7,49 +7,98 @@ if (typeof dnsSync.setDefaultResultOrder === "function") {
   dnsSync.setDefaultResultOrder("ipv4first");
 }
 
+const extractSafeHost = (rawUrl: string | undefined): string => {
+  if (!rawUrl) return "(unset)";
+  try {
+    return new URL(rawUrl).hostname || "(unknown)";
+  } catch {
+    return "(invalid-url)";
+  }
+};
+
+const extractPoolerHost = (
+  ...urls: Array<string | undefined>
+): string | null => {
+  for (const rawUrl of urls) {
+    if (!rawUrl) continue;
+    try {
+      const host = new URL(rawUrl).hostname;
+      if (host.endsWith(".pooler.supabase.com")) {
+        return host;
+      }
+    } catch {
+      // Ignore malformed URLs here
+    }
+  }
+  return null;
+};
+
 const start = async () => {
   try {
-    if (process.env.RENDER !== "true") {
-      const host = "aws-1-eu-north-1.pooler.supabase.com";
-      console.log(`[DNS] Resolving database host ${host} to IPv4...`);
-      let ips: string[] = [];
-      try {
-        ips = await dns.resolve4(host);
-      } catch (dnsErr: any) {
-        console.warn(`[DNS] dns.resolve4 failed (${dnsErr?.code || dnsErr?.message}), falling back to dns.lookup...`);
-        try {
-          const res = await dns.lookup(host, { family: 4, all: true });
-          ips = res.map((r) => r.address);
-        } catch (lookupErr: any) {
-          console.error(`[DNS] dns.lookup also failed:`, lookupErr);
-        }
+    const dbHost = extractSafeHost(process.env.DATABASE_URL);
+    const supabaseHost = extractSafeHost(process.env.SUPABASE_URL);
+
+    if (
+      process.env.RENDER !== "true" &&
+      process.env.NODE_ENV !== "production" &&
+      process.env.NODE_ENV !== "test"
+    ) {
+      console.log(
+        `[ENV] Local API targets -> DB host: ${dbHost}, Supabase host: ${supabaseHost}`,
+      );
+      if (supabaseHost.includes("gushvedprjygyauwzvnf")) {
+        console.warn(
+          "[ENV SAFETY WARNING] Local API is connected to the PRODUCTION Supabase project. Switch local .env files to a separate Dev Supabase project before testing (see docs/DATABASE_BACKUP_AND_ENVIRONMENTS.md).",
+        );
       }
+    }
 
-      if (ips && ips.length > 0) {
-        const preferredIp = ips.includes("51.21.189.77") ? "51.21.189.77" : ips[0];
-
-        console.log(`[DNS] Success: mapped DATABASE_URL and DIRECT_URL to ${preferredIp}`);
-        if (process.env.DATABASE_URL) {
+    if (process.env.RENDER !== "true") {
+      const poolerHost = extractPoolerHost(
+        process.env.DATABASE_URL,
+        process.env.DIRECT_URL,
+      );
+      if (poolerHost) {
+        console.log(`[DNS] Resolving database host ${poolerHost} to IPv4...`);
+        let ips: string[] = [];
+        try {
+          ips = await dns.resolve4(poolerHost);
+        } catch (dnsErr: any) {
+          console.warn(`[DNS] dns.resolve4 failed (${dnsErr?.code || dnsErr?.message}), falling back to dns.lookup...`);
           try {
-            const parsedDbUrl = new URL(
-              process.env.DATABASE_URL.replace(host, preferredIp),
-            );
-            if (!parsedDbUrl.searchParams.has("connect_timeout")) {
-              parsedDbUrl.searchParams.set("connect_timeout", "30");
-            }
-            if (!parsedDbUrl.searchParams.has("pool_timeout")) {
-              parsedDbUrl.searchParams.set("pool_timeout", "30");
-            }
-            process.env.DATABASE_URL = parsedDbUrl.toString();
-          } catch {
-            process.env.DATABASE_URL = process.env.DATABASE_URL.replace(
-              host,
-              preferredIp,
-            );
+            const res = await dns.lookup(poolerHost, { family: 4, all: true });
+            ips = res.map((r) => r.address);
+          } catch (lookupErr: any) {
+            console.error(`[DNS] dns.lookup also failed:`, lookupErr);
           }
         }
-        if (process.env.DIRECT_URL) {
-          process.env.DIRECT_URL = process.env.DIRECT_URL.replace(host, preferredIp);
+
+        if (ips && ips.length > 0) {
+          const preferredIp = ips.includes("51.21.189.77") ? "51.21.189.77" : ips[0];
+
+          console.log(`[DNS] Success: mapped DATABASE_URL and DIRECT_URL to ${preferredIp}`);
+          if (process.env.DATABASE_URL && process.env.DATABASE_URL.includes(poolerHost)) {
+            try {
+              const parsedDbUrl = new URL(
+                process.env.DATABASE_URL.replace(poolerHost, preferredIp),
+              );
+              if (!parsedDbUrl.searchParams.has("connect_timeout")) {
+                parsedDbUrl.searchParams.set("connect_timeout", "30");
+              }
+              if (!parsedDbUrl.searchParams.has("pool_timeout")) {
+                parsedDbUrl.searchParams.set("pool_timeout", "30");
+              }
+              process.env.DATABASE_URL = parsedDbUrl.toString();
+            } catch {
+              process.env.DATABASE_URL = process.env.DATABASE_URL.replace(
+                poolerHost,
+                preferredIp,
+              );
+            }
+          }
+          if (process.env.DIRECT_URL && process.env.DIRECT_URL.includes(poolerHost)) {
+            process.env.DIRECT_URL = process.env.DIRECT_URL.replace(poolerHost, preferredIp);
+          }
         }
       }
     } else {

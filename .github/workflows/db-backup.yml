@@ -1,0 +1,338 @@
+name: Automated Encrypted Database Backup
+
+on:
+  schedule:
+    # Runs daily at 02:15 UTC (03:15 WAT)
+    - cron: '15 2 * * *'
+  workflow_dispatch:
+    inputs:
+      label:
+        description: 'Optional label for this snapshot (e.g. pre-migration, before-release)'
+        required: false
+        default: 'manual'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  backup-database:
+    name: Encrypted pg_dump Backup & Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Install PostgreSQL 17 Client (PGDG)
+        run: |
+          set -euo pipefail
+          sudo install -d -m 0755 /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "Installed: $(/usr/lib/postgresql/17/bin/pg_dump --version)"
+
+      - name: Validate Required Secrets & Prepare Sanitized Connection URI
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import sys
+          from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+
+          enc_key = os.environ.get("BACKUP_ENCRYPTION_KEY", "")
+          if len(enc_key) < 24:
+              print(
+                  "::error::Missing or weak BACKUP_ENCRYPTION_KEY secret (minimum 24 characters). "
+                  "Generate one with: openssl rand -base64 32 and save it in GitHub Actions Secrets "
+                  "and your password manager. See docs/DATABASE_BACKUP_AND_ENVIRONMENTS.md.",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          source_name = ""
+          raw_uri = ""
+          for candidate in ("BACKUP_DATABASE_URL", "DIRECT_URL", "DATABASE_URL"):
+              val = os.environ.get(candidate, "").strip()
+              if val:
+                  source_name = candidate
+                  raw_uri = val
+                  break
+
+          if not raw_uri:
+              print(
+                  "::error::No database URI configured. Add BACKUP_DATABASE_URL (Supabase Session Pooler, "
+                  "port 5432) or DIRECT_URL/DATABASE_URL in GitHub Actions Secrets.",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          parts = urlsplit(raw_uri)
+          if parts.scheme not in ("postgres", "postgresql"):
+              print(f"::error::{source_name} must start with postgres:// or postgresql://", file=sys.stderr)
+              sys.exit(1)
+
+          hostname = parts.hostname or ""
+          port = parts.port
+          user = parts.username or ""
+          password = parts.password or ""
+          dbname = (parts.path or "/postgres").lstrip("/") or "postgres"
+
+          # Supabase Transaction Pooler (6543) breaks pg_dump; switch to Session Pooler (5432)
+          if hostname.lower().endswith(".pooler.supabase.com") and port == 6543:
+              print("Rewriting Supabase pooler port 6543 (transaction) -> 5432 (session) for pg_dump.")
+              port = 5432
+
+          # Strip Prisma-only query parameters that pg_dump rejects
+          prisma_only_params = {"pgbouncer", "connection_limit", "pool_timeout", "schema"}
+          query_items = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k.lower() not in prisma_only_params]
+
+          is_local = hostname.lower() in ("localhost", "127.0.0.1", "::1", "[::1]")
+          has_sslmode = any(k.lower() == "sslmode" for k, _ in query_items)
+          if not is_local and not has_sslmode:
+              query_items.append(("sslmode", "require"))
+
+          host_display = f"[{hostname}]" if ":" in hostname and not hostname.startswith("[") else hostname
+          port_part = f":{port}" if port else ""
+          auth_part = ""
+          if user:
+              auth_part = f"{user}:{password}@" if password else f"{user}@"
+
+          sanitized_uri = urlunsplit(("postgresql", f"{auth_part}{host_display}{port_part}", f"/{dbname}", urlencode(query_items), ""))
+          print(f"::add-mask::{sanitized_uri}")
+          if password:
+              print(f"::add-mask::{password}")
+
+          redacted_target = f"{user or 'unknown'}@{host_display}{port_part}/{dbname}"
+          print(f"Using secret {source_name} -> target {redacted_target}")
+
+          github_env = os.environ["GITHUB_ENV"]
+          with open(github_env, "a", encoding="utf-8") as fh:
+              fh.write(f"PG_BACKUP_URI={sanitized_uri}\n")
+              fh.write(f"BACKUP_SOURCE_SECRET={source_name}\n")
+          PY
+
+      - name: Run pg_dump, Encrypt (AES-256) & Verify Round-Trip
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          RAW_LABEL: ${{ inputs.label || 'scheduled' }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          PG_DUMP="/usr/lib/postgresql/17/bin/pg_dump"
+          PG_RESTORE="/usr/lib/postgresql/17/bin/pg_restore"
+
+          WORKDIR="$(mktemp -d)"
+          OUT_DIR="${WORKDIR}/out"
+          mkdir -p "$OUT_DIR"
+          echo "BACKUP_WORKDIR=${WORKDIR}" >> "$GITHUB_ENV"
+          echo "BACKUP_OUT_DIR=${OUT_DIR}" >> "$GITHUB_ENV"
+
+          TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          SAFE_LABEL="$(printf '%s' "$RAW_LABEL" | tr -cd 'a-zA-Z0-9_-' | cut -c1-32)"
+          if [ -z "$SAFE_LABEL" ]; then
+            SAFE_LABEL="manual"
+          fi
+          PREFIX="propertystack-db-${TIMESTAMP}-${SAFE_LABEL}"
+          echo "BACKUP_PREFIX=${PREFIX}" >> "$GITHUB_ENV"
+
+          echo "Dumping public schema..."
+          "$PG_DUMP" "$PG_BACKUP_URI" \
+            --schema=public \
+            --format=custom \
+            --compress=9 \
+            --no-owner \
+            --no-acl \
+            --file="${WORKDIR}/public.dump"
+
+          PUBLIC_BYTES="$(stat -c%s "${WORKDIR}/public.dump")"
+          if [ "$PUBLIC_BYTES" -le 1024 ]; then
+            echo "::error::public.dump is unexpectedly small (${PUBLIC_BYTES} bytes). Aborting."
+            exit 1
+          fi
+
+          TOC_OUTPUT="$("$PG_RESTORE" --list "${WORKDIR}/public.dump")"
+          CORE_TABLES=("User" "Workspace" "Property" "Lease" "Payment")
+          for TBL in "${CORE_TABLES[@]}"; do
+            if ! printf '%s\n' "$TOC_OUTPUT" | grep -qE "TABLE DATA public \"?${TBL}\"? "; then
+              echo "::error::Core table '${TBL}' missing from pg_dump TOC. Aborting."
+              exit 1
+            fi
+          done
+          echo "Verified core tables present in dump TOC: ${CORE_TABLES[*]}"
+
+          AUTH_INCLUDED="false"
+          echo "Attempting best-effort auth.users data-only reference dump..."
+          if "$PG_DUMP" "$PG_BACKUP_URI" \
+            --table=auth.users \
+            --data-only \
+            --format=custom \
+            --compress=9 \
+            --no-owner \
+            --no-acl \
+            --file="${WORKDIR}/auth_users.dump" 2>"${WORKDIR}/auth_dump.err"; then
+            if [ -s "${WORKDIR}/auth_users.dump" ]; then
+              AUTH_INCLUDED="true"
+              echo "Included auth.users reference dump ($(stat -c%s "${WORKDIR}/auth_users.dump") bytes)."
+            else
+              rm -f "${WORKDIR}/auth_users.dump"
+              echo "::warning::auth.users dump was empty; continuing with public schema dump."
+            fi
+          else
+            rm -f "${WORKDIR}/auth_users.dump"
+            echo "::warning::Could not dump auth.users (likely restricted role permissions); continuing with public schema dump."
+          fi
+
+          TAR_ITEMS=("public.dump")
+          if [ "$AUTH_INCLUDED" = "true" ]; then
+            TAR_ITEMS+=("auth_users.dump")
+          fi
+          tar -czf "${WORKDIR}/backup.tar.gz" -C "$WORKDIR" "${TAR_ITEMS[@]}"
+
+          ENCRYPTED_FILE="${OUT_DIR}/${PREFIX}.tar.gz.enc"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -md sha256 \
+            -pass env:BACKUP_ENCRYPTION_KEY \
+            -in "${WORKDIR}/backup.tar.gz" \
+            -out "$ENCRYPTED_FILE"
+
+          echo "Verifying AES-256 decryption round-trip..."
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 \
+            -pass env:BACKUP_ENCRYPTION_KEY \
+            -in "$ENCRYPTED_FILE" \
+            -out "${WORKDIR}/verify.tar.gz"
+
+          ORIG_SHA="$(sha256sum "${WORKDIR}/backup.tar.gz" | awk '{print $1}')"
+          VERIFY_SHA="$(sha256sum "${WORKDIR}/verify.tar.gz" | awk '{print $1}')"
+          if [ "$ORIG_SHA" != "$VERIFY_SHA" ]; then
+            echo "::error::Decryption round-trip SHA-256 mismatch! Aborting."
+            exit 1
+          fi
+          echo "Round-trip decryption verification PASSED."
+
+          ENC_BYTES="$(stat -c%s "$ENCRYPTED_FILE")"
+          ENC_SHA="$(sha256sum "$ENCRYPTED_FILE" | awk '{print $1}')"
+          PG_DUMP_VERSION="$("$PG_DUMP" --version)"
+
+          MANIFEST_FILE="${OUT_DIR}/${PREFIX}.manifest.json"
+          TIMESTAMP="$TIMESTAMP" \
+          SAFE_LABEL="$SAFE_LABEL" \
+          PG_DUMP_VERSION="$PG_DUMP_VERSION" \
+          PUBLIC_BYTES="$PUBLIC_BYTES" \
+          AUTH_INCLUDED="$AUTH_INCLUDED" \
+          ENC_BYTES="$ENC_BYTES" \
+          ENC_SHA="$ENC_SHA" \
+          MANIFEST_FILE="$MANIFEST_FILE" \
+          python3 - <<'PY'
+          import json
+          import os
+
+          manifest = {
+              "timestampUtc": os.environ["TIMESTAMP"],
+              "label": os.environ["SAFE_LABEL"],
+              "pgDumpVersion": os.environ["PG_DUMP_VERSION"],
+              "publicDumpBytes": int(os.environ["PUBLIC_BYTES"]),
+              "authUsersIncluded": os.environ["AUTH_INCLUDED"] == "true",
+              "encryptedBytes": int(os.environ["ENC_BYTES"]),
+              "encryptedSha256": os.environ["ENC_SHA"],
+              "coreTablesVerified": ["User", "Workspace", "Property", "Lease", "Payment"],
+              "cipher": "aes-256-cbc-pbkdf2-600000-sha256",
+          }
+          with open(os.environ["MANIFEST_FILE"], "w", encoding="utf-8") as fh:
+              json.dump(manifest, fh, indent=2)
+              fh.write("\n")
+          print("Manifest:", json.dumps(manifest))
+          PY
+
+          # Immediately shred/remove all unencrypted dump files
+          rm -f "${WORKDIR}/public.dump" "${WORKDIR}/auth_users.dump" "${WORKDIR}/backup.tar.gz" "${WORKDIR}/verify.tar.gz" "${WORKDIR}/auth_dump.err"
+
+      - name: Upload Encrypted Backup Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BACKUP_PREFIX }}
+          path: |
+            ${{ env.BACKUP_OUT_DIR }}/${{ env.BACKUP_PREFIX }}.tar.gz.enc
+            ${{ env.BACKUP_OUT_DIR }}/${{ env.BACKUP_PREFIX }}.manifest.json
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Mirror to Off-Site S3 / Cloudflare R2 (Optional)
+        env:
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          if [ -z "$BACKUP_S3_BUCKET" ] || [ -z "$BACKUP_S3_ENDPOINT" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "Optional S3/R2 off-site mirror secrets not fully configured; skipping mirror step."
+            exit 0
+          fi
+
+          DEST_PREFIX="s3://${BACKUP_S3_BUCKET}/propertystack-backups"
+          aws s3 cp --endpoint-url "$BACKUP_S3_ENDPOINT" \
+            "${BACKUP_OUT_DIR}/${BACKUP_PREFIX}.tar.gz.enc" \
+            "${DEST_PREFIX}/${BACKUP_PREFIX}.tar.gz.enc"
+          aws s3 cp --endpoint-url "$BACKUP_S3_ENDPOINT" \
+            "${BACKUP_OUT_DIR}/${BACKUP_PREFIX}.manifest.json" \
+            "${DEST_PREFIX}/${BACKUP_PREFIX}.manifest.json"
+          echo "Mirrored encrypted backup and manifest to ${DEST_PREFIX}/${BACKUP_PREFIX}.*"
+
+      - name: Cleanup Temporary Files
+        if: always()
+        run: |
+          if [ -n "${BACKUP_WORKDIR:-}" ] && [ -d "$BACKUP_WORKDIR" ]; then
+            rm -rf "$BACKUP_WORKDIR"
+            echo "Removed temporary backup workspace."
+          fi
+
+      - name: Notify Failure Alert Webhook
+        if: failure()
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$ALERT_WEBHOOK_URL" ]; then
+            echo "ALERT_WEBHOOK_URL not configured; skipping failure notification."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          url = os.environ["ALERT_WEBHOOK_URL"]
+          run_url = os.environ["RUN_URL"]
+          message = f"PropertyStack database backup FAILED. Inspect workflow logs: {run_url}"
+
+          if "api.telegram.org" in url:
+              payload = json.dumps({"text": message}).encode("utf-8")
+          else:
+              payload = json.dumps({
+                  "content": message,
+                  "text": message,
+                  "event": "db_backup_failed",
+                  "runUrl": run_url,
+              }).encode("utf-8")
+
+          req = urllib.request.Request(
+              url,
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  print(f"Failure alert webhook responded with HTTP {resp.status}")
+          except Exception as exc:
+              print(f"::warning::Failed to deliver failure alert webhook: {exc}")
+          PY

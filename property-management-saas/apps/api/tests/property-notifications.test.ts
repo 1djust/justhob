@@ -111,20 +111,34 @@ describe("Property Assignment Notifications & Landlord Emails", () => {
   });
 
   afterAll(async () => {
-    // Clean up test records
-    await prisma.notification.deleteMany({
-      where: { userId: { in: [landlordId, secondLandlordId] } },
-    });
+    // Clean up test records (strictly guarded so undefined IDs never delete all rows)
+    const notifUserIds = [landlordId, secondLandlordId].filter(
+      (id): id is string => Boolean(id),
+    );
+    if (notifUserIds.length > 0) {
+      await prisma.notification.deleteMany({
+        where: { userId: { in: notifUserIds } },
+      });
+    }
     if (testPropertyId) {
       await prisma.unit.deleteMany({ where: { propertyId: testPropertyId } });
       await prisma.property.deleteMany({ where: { id: testPropertyId } });
     }
-    await prisma.property.deleteMany({ where: { workspaceId } });
-    await prisma.workspaceMember.deleteMany({ where: { workspaceId } });
-    await prisma.user.deleteMany({
-      where: { id: { in: [managerId, landlordId, secondLandlordId] } },
-    });
-    await prisma.workspace.delete({ where: { id: workspaceId } });
+    if (workspaceId) {
+      await prisma.property.deleteMany({ where: { workspaceId } });
+      await prisma.workspaceMember.deleteMany({ where: { workspaceId } });
+    }
+    const allUserIds = [managerId, landlordId, secondLandlordId].filter(
+      (id): id is string => Boolean(id),
+    );
+    if (allUserIds.length > 0) {
+      await prisma.user.deleteMany({
+        where: { id: { in: allUserIds } },
+      });
+    }
+    if (workspaceId) {
+      await prisma.workspace.deleteMany({ where: { id: workspaceId } });
+    }
   });
 
   it("notifyLandlordOfPropertyAssignment sends in-app notification, socket event, and email to landlord", async () => {

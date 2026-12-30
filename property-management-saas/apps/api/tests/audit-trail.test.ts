@@ -92,23 +92,32 @@ describe("Manager Operations Audit Trail Flow", () => {
     authCache.delete("mock-manager-token");
     authCache.delete("mock-admin-token");
 
-    // Clean up database
-    if (createdOwnerId) {
+    // Clean up database (strictly guarded so undefined IDs never delete all rows)
+    if (createdOwnerId && testWorkspaceId) {
       await prisma.workspaceMember.deleteMany({
         where: { userId: createdOwnerId, workspaceId: testWorkspaceId },
       });
+    }
+    if (createdOwnerId) {
       await prisma.user.deleteMany({ where: { id: createdOwnerId } });
     }
-    await prisma.auditLog.deleteMany({
-      where: { workspaceId: testWorkspaceId },
-    });
-    await prisma.workspaceMember.deleteMany({
-      where: { userId: testManagerUserId, workspaceId: testWorkspaceId },
-    });
-    await prisma.user.deleteMany({
-      where: { id: { in: [testManagerUserId, testAdminUserId] } },
-    });
-    await prisma.workspace.deleteMany({ where: { id: testWorkspaceId } });
+    if (testWorkspaceId) {
+      await prisma.auditLog.deleteMany({
+        where: { workspaceId: testWorkspaceId },
+      });
+      await prisma.workspaceMember.deleteMany({
+        where: { workspaceId: testWorkspaceId },
+      });
+      await prisma.workspace.deleteMany({ where: { id: testWorkspaceId } });
+    }
+    const adminAndMgrIds = [testManagerUserId, testAdminUserId].filter(
+      (id): id is string => Boolean(id),
+    );
+    if (adminAndMgrIds.length > 0) {
+      await prisma.user.deleteMany({
+        where: { id: { in: adminAndMgrIds } },
+      });
+    }
   });
 
   it("POST /api/workspaces/:workspaceId/owners should add landlord and log action", async () => {

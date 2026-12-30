@@ -94,19 +94,31 @@ describe("Delinquency Escalation Protocol", () => {
   });
 
   afterAll(async () => {
-    // Cleanup
-    await prisma.rentReminder.deleteMany({
-      where: { payment: { leaseId: testLeaseId } },
-    });
-    await prisma.notification.deleteMany({
-      where: { userId: testTenantUserId },
-    });
-    await prisma.payment.deleteMany({ where: { leaseId: testLeaseId } });
-    await prisma.lease.deleteMany({ where: { id: testLeaseId } });
-    await prisma.tenant.deleteMany({ where: { id: testTenantId } });
-    await prisma.property.deleteMany({ where: { id: testPropertyId } });
-    await prisma.workspace.deleteMany({ where: { id: testWorkspaceId } });
-    await prisma.user.deleteMany({ where: { id: testTenantUserId } });
+    // Cleanup (strictly guarded so undefined IDs never delete all rows)
+    if (testLeaseId) {
+      await prisma.rentReminder.deleteMany({
+        where: { payment: { leaseId: testLeaseId } },
+      });
+      await prisma.payment.deleteMany({ where: { leaseId: testLeaseId } });
+      await prisma.lease.deleteMany({ where: { id: testLeaseId } });
+    }
+    if (testTenantUserId) {
+      await prisma.notification.deleteMany({
+        where: { userId: testTenantUserId },
+      });
+    }
+    if (testTenantId) {
+      await prisma.tenant.deleteMany({ where: { id: testTenantId } });
+    }
+    if (testPropertyId) {
+      await prisma.property.deleteMany({ where: { id: testPropertyId } });
+    }
+    if (testWorkspaceId) {
+      await prisma.workspace.deleteMany({ where: { id: testWorkspaceId } });
+    }
+    if (testTenantUserId) {
+      await prisma.user.deleteMany({ where: { id: testTenantUserId } });
+    }
   });
 
   const setupPaymentWithDaysOverdue = async (daysOverdue: number) => {

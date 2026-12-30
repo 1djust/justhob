@@ -104,13 +104,18 @@ describe("Super Admin System Logs Flow & Telemetry Redaction", () => {
     authCache.delete("mock-admin-token");
     authCache.delete("mock-manager-token");
 
-    // Clean up database
-    await prisma.errorLog.deleteMany({
-      where: { id: { in: createdLogIds } },
-    });
-    await prisma.user.deleteMany({
-      where: { id: testAdminUserId },
-    });
+    // Clean up database (strictly guarded so undefined IDs never delete all rows)
+    const logIds = createdLogIds.filter((id): id is string => Boolean(id));
+    if (logIds.length > 0) {
+      await prisma.errorLog.deleteMany({
+        where: { id: { in: logIds } },
+      });
+    }
+    if (testAdminUserId) {
+      await prisma.user.deleteMany({
+        where: { id: testAdminUserId },
+      });
+    }
   });
 
   it("GET /api/super-admin/errors should return paginated list of logs", async () => {

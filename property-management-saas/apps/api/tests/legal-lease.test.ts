@@ -154,10 +154,12 @@ describe("Paid Legal Lease Agreement Flow", () => {
     authCache.delete("mock-landlord-token");
     authCache.delete("mock-admin-token");
 
-    // Clean up database
-    await prisma.auditLog.deleteMany({
-      where: { workspaceId: testWorkspaceId },
-    });
+    // Clean up database (strictly guarded so undefined IDs never delete all rows)
+    if (testWorkspaceId) {
+      await prisma.auditLog.deleteMany({
+        where: { workspaceId: testWorkspaceId },
+      });
+    }
     if (createdRequestId) {
       await prisma.legalLeaseRequest.deleteMany({
         where: { id: createdRequestId },
@@ -168,27 +170,31 @@ describe("Paid Legal Lease Agreement Flow", () => {
         where: { id: createdLeaseId },
       });
     }
-    await prisma.tenant.deleteMany({ where: { id: testTenantId } });
-    await prisma.workspaceMember.deleteMany({
-      where: {
-        userId: { in: [testManagerUserId, testLandlordUserId] },
-        workspaceId: testWorkspaceId,
-      },
-    });
-    await prisma.user.deleteMany({
-      where: {
-        id: {
-          in: [
-            testManagerUserId,
-            testLandlordUserId,
-            testTenantUserId,
-            testAdminUserId,
-          ],
-        },
-      },
-    });
-    await prisma.property.deleteMany({ where: { id: testPropertyId } });
-    await prisma.workspace.deleteMany({ where: { id: testWorkspaceId } });
+    if (testTenantId) {
+      await prisma.tenant.deleteMany({ where: { id: testTenantId } });
+    }
+    if (testWorkspaceId) {
+      await prisma.workspaceMember.deleteMany({
+        where: { workspaceId: testWorkspaceId },
+      });
+    }
+    const uIds = [
+      testManagerUserId,
+      testLandlordUserId,
+      testTenantUserId,
+      testAdminUserId,
+    ].filter((id): id is string => Boolean(id));
+    if (uIds.length > 0) {
+      await prisma.user.deleteMany({
+        where: { id: { in: uIds } },
+      });
+    }
+    if (testPropertyId) {
+      await prisma.property.deleteMany({ where: { id: testPropertyId } });
+    }
+    if (testWorkspaceId) {
+      await prisma.workspace.deleteMany({ where: { id: testWorkspaceId } });
+    }
   });
 
   it("POST /api/workspaces/:workspaceId/tenants/:tenantId/legal-lease-request should create pending lease & request", async () => {

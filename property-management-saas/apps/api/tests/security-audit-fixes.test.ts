@@ -234,35 +234,50 @@ describe("OWASP Security Audit Regression Suite", () => {
       verifiedAdminTokens.delete(tokenHash(tok));
     }
 
-    await prisma.paymentTransaction.deleteMany({
-      where: { paymentId: pendingPaymentId },
-    });
-    await prisma.payment.deleteMany({ where: { id: pendingPaymentId } });
-    await prisma.lease.deleteMany({ where: { id: tenantALeaseId } });
-    await prisma.unit.deleteMany({ where: { id: unitId } });
-    await prisma.property.deleteMany({ where: { id: propertyId } });
-    await prisma.tenant.deleteMany({
-      where: { id: { in: [tenantAId, tenantBId] } },
-    });
-    await prisma.workspaceMember.deleteMany({
-      where: { workspaceId: { in: [workspaceId, foreignWorkspaceId] } },
-    });
-    await prisma.workspace.deleteMany({
-      where: { id: { in: [workspaceId, foreignWorkspaceId] } },
-    });
-    await prisma.user.deleteMany({
-      where: {
-        id: {
-          in: [
-            managerId,
-            foreignLandlordId,
-            tenantAId,
-            tenantBId,
-            superAdminId,
-          ],
-        },
-      },
-    });
+    if (pendingPaymentId) {
+      await prisma.paymentTransaction.deleteMany({
+        where: { paymentId: pendingPaymentId },
+      });
+      await prisma.payment.deleteMany({ where: { id: pendingPaymentId } });
+    }
+    if (tenantALeaseId) {
+      await prisma.lease.deleteMany({ where: { id: tenantALeaseId } });
+    }
+    if (unitId) {
+      await prisma.unit.deleteMany({ where: { id: unitId } });
+    }
+    if (propertyId) {
+      await prisma.property.deleteMany({ where: { id: propertyId } });
+    }
+    const tIds = [tenantAId, tenantBId].filter((id): id is string => Boolean(id));
+    if (tIds.length > 0) {
+      await prisma.tenant.deleteMany({
+        where: { id: { in: tIds } },
+      });
+    }
+    const wsIds = [workspaceId, foreignWorkspaceId].filter(
+      (id): id is string => Boolean(id),
+    );
+    if (wsIds.length > 0) {
+      await prisma.workspaceMember.deleteMany({
+        where: { workspaceId: { in: wsIds } },
+      });
+      await prisma.workspace.deleteMany({
+        where: { id: { in: wsIds } },
+      });
+    }
+    const uIds = [
+      managerId,
+      foreignLandlordId,
+      tenantAId,
+      tenantBId,
+      superAdminId,
+    ].filter((id): id is string => Boolean(id));
+    if (uIds.length > 0) {
+      await prisma.user.deleteMany({
+        where: { id: { in: uIds } },
+      });
+    }
   });
 
   describe("1. Admin Security Key & Query-String Bypass Hardening", () => {

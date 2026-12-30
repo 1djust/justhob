@@ -367,7 +367,7 @@ describe("Security Access Controls & Gateways", () => {
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json().error).toBe("Amount must be a positive number");
+      expect(response.json().error).toBe("Amount must be at least 0.01");
     });
 
     it("should reject maintenance request when propertyId does not exist in workspace", async () => {
@@ -404,7 +404,7 @@ describe("Security Access Controls & Gateways", () => {
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json().error).toBe("Yearly rent cannot be negative");
+      expect(response.json().error).toBe("Yearly rent must be at least 0.01");
     });
   });
 

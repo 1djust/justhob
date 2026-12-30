@@ -1,27 +1,33 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import dns from "dns/promises";
 
 // Resolve DB hostname to IPv4 BEFORE importing app/prisma (mirrors legal-lease.test.ts)
 const DB_HOST = "aws-1-eu-north-1.pooler.supabase.com";
-try {
-  const ips = await dns.resolve4(DB_HOST);
-  if (ips && ips.length > 0) {
-    const dbIp = ips.includes("51.21.18.29") ? "51.21.18.29" : ips[0];
-    const directIp = "51.21.189.77";
-    if (process.env.DATABASE_URL) {
-      process.env.DATABASE_URL = process.env.DATABASE_URL.replace(DB_HOST, dbIp);
+if (
+  process.env.DATABASE_URL?.includes(DB_HOST) ||
+  process.env.DIRECT_URL?.includes(DB_HOST)
+) {
+  try {
+    const ips = await dns.resolve4(DB_HOST);
+    if (ips && ips.length > 0) {
+      const dbIp = ips.includes("51.21.18.29") ? "51.21.18.29" : ips[0];
+      const directIp = "51.21.189.77";
+      if (process.env.DATABASE_URL) {
+        process.env.DATABASE_URL = process.env.DATABASE_URL.replace(DB_HOST, dbIp);
+      }
+      if (process.env.DIRECT_URL) {
+        process.env.DIRECT_URL = process.env.DIRECT_URL.replace(DB_HOST, directIp);
+      }
     }
-    if (process.env.DIRECT_URL) {
-      process.env.DIRECT_URL = process.env.DIRECT_URL.replace(DB_HOST, directIp);
-    }
+  } catch {
+    // Fall through
   }
-} catch {
-  // Fall through
 }
 
 const { app } = await import("../src/app");
 const { prisma } = await import("../src/lib/database");
 const { SecurityService } = await import("../src/services/security");
+const supabaseModule = await import("../src/lib/supabase");
 
 describe("Centralized Login Security, Attack Alerts & Lockout Shield", () => {
   const timestamp = Date.now();
@@ -31,6 +37,15 @@ describe("Centralized Login Security, Attack Alerts & Lockout Shield", () => {
   const attackerIp = `198.51.100.${(timestamp % 200) + 10}`;
 
   beforeAll(async () => {
+    vi.spyOn(supabaseModule, "createSupabaseAuthClient").mockReturnValue({
+      auth: {
+        signInWithPassword: vi.fn().mockResolvedValue({
+          data: { user: null, session: null },
+          error: { message: "Invalid login credentials", status: 400 },
+        }),
+      },
+    } as unknown as ReturnType<typeof supabaseModule.createSupabaseAuthClient>);
+
     // Create a Super Admin user to verify in-app notification dispatching
     await prisma.user.create({
       data: {
@@ -169,8 +184,15 @@ describe("Centralized Login Security, Attack Alerts & Lockout Shield", () => {
   });
 
   afterAll(async () => {
-    await prisma.notification.deleteMany({ where: { userId: superAdminId } });
-    await prisma.securityAuditLog.deleteMany({ where: { ipAddress: attackerIp } });
-    await prisma.user.deleteMany({ where: { id: superAdminId } });
+    vi.restoreAllMocks();
+    if (superAdminId) {
+      await prisma.notification.deleteMany({ where: { userId: superAdminId } });
+    }
+    if (attackerIp) {
+      await prisma.securityAuditLog.deleteMany({ where: { ipAddress: attackerIp } });
+    }
+    if (superAdminId) {
+      await prisma.user.deleteMany({ where: { id: superAdminId } });
+    }
   }, 30_000);
 });

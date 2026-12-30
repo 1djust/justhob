@@ -112,16 +112,30 @@ describe("Tenant Creation Notifications & Welcome Emails", () => {
 
   afterAll(async () => {
     try {
-      await prisma.notification.deleteMany({
-        where: { userId: { in: [landlordMemberId, propertyOwnerId] } },
-      });
-      await prisma.property.deleteMany({ where: { id: propertyId } });
-      await prisma.workspaceMember.deleteMany({ where: { workspaceId } });
-      await prisma.tenant.deleteMany({ where: { workspaceId } });
-      await prisma.workspace.deleteMany({ where: { id: workspaceId } });
-      await prisma.user.deleteMany({
-        where: { id: { in: [managerId, landlordMemberId, propertyOwnerId] } },
-      });
+      const notifIds = [landlordMemberId, propertyOwnerId].filter(
+        (id): id is string => Boolean(id),
+      );
+      if (notifIds.length > 0) {
+        await prisma.notification.deleteMany({
+          where: { userId: { in: notifIds } },
+        });
+      }
+      if (propertyId) {
+        await prisma.property.deleteMany({ where: { id: propertyId } });
+      }
+      if (workspaceId) {
+        await prisma.workspaceMember.deleteMany({ where: { workspaceId } });
+        await prisma.tenant.deleteMany({ where: { workspaceId } });
+        await prisma.workspace.deleteMany({ where: { id: workspaceId } });
+      }
+      const userIds = [managerId, landlordMemberId, propertyOwnerId].filter(
+        (id): id is string => Boolean(id),
+      );
+      if (userIds.length > 0) {
+        await prisma.user.deleteMany({
+          where: { id: { in: userIds } },
+        });
+      }
     } catch {
       // Cleanup best-effort
     }

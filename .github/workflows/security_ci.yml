@@ -52,17 +52,75 @@ jobs:
         with:
           config: p/ci
 
-      - name: Run Backend Security & Regression Tests
+  backend-tests:
+    name: Backend Tests (Isolated Local Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17-alpine
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          DIRECT_URL: ${{ secrets.DIRECT_URL }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: mock-ci-postgres-pass
+          POSTGRES_DB: propertystack_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Install Monorepo Dependencies
+        run: |
+          cd property-management-saas
+          pnpm install --frozen-lockfile
+
+      - name: Generate Ephemeral CI Test Secrets
+        run: |
+          for KEY in COOKIE_SECRET ADMIN_SECURITY_KEY CRON_SECRET MAIL_RELAY_SECRET SUPABASE_WEBHOOK_SECRET JWT_SECRET; do
+            VALUE="$(openssl rand -hex 32)"
+            echo "::add-mask::$VALUE"
+            echo "${KEY}=${VALUE}" >> "$GITHUB_ENV"
+          done
+
+      - name: Prepare Ephemeral PostgreSQL Schema
+        env:
+          DATABASE_URL: postgresql://postgres:mock-ci-postgres-pass@localhost:5432/propertystack_test
+          DIRECT_URL: postgresql://postgres:mock-ci-postgres-pass@localhost:5432/propertystack_test
+        run: |
+          cd property-management-saas
+          pnpm --filter @property-management/database generate
+          pnpm --filter @property-management/database exec prisma db push --skip-generate --accept-data-loss
+
+      - name: Build & Run Backend Tests (Isolated Local Postgres — Zero Production Access)
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://postgres:mock-ci-postgres-pass@localhost:5432/propertystack_test
+          DIRECT_URL: postgresql://postgres:mock-ci-postgres-pass@localhost:5432/propertystack_test
+          SUPABASE_URL: http://127.0.0.1:54321
+          SUPABASE_SERVICE_ROLE_KEY: mock-ci-supabase-key
+          PAYSTACK_SECRET_KEY: mock-ci-paystack-key
+          FRONTEND_URL: http://localhost:3000
         run: |
           cd property-management-saas
           pnpm --filter api build
-          pnpm --filter api exec vitest run --maxWorkers=2
+          pnpm --filter api exec vitest run --maxWorkers=1
 
   mobile-tests:
     name: Flutter Mobile Quality & Tests

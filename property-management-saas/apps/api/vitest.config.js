@@ -12,6 +12,8 @@ exports.default = (0, config_1.defineConfig)({
         environment: "node",
         /* Test file patterns */
         include: ["tests/**/*.test.ts", "tests/**/*.spec.ts"],
+        /* Sequential execution to prevent connection pool exhaustion */
+        fileParallelism: false,
         /* Timeout for each test (ms) */
         testTimeout: 30_000,
         /* Timeout for each hook (ms) */

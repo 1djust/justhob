@@ -166,74 +166,42 @@ describe("Subscription Limits and Feature Gating", () => {
   }, 30000);
 
   afterAll(async () => {
-    // Cleanup created resources
-    await prisma.workspaceMember.deleteMany({
-      where: {
-        workspaceId: {
-          in: [
-            freeWorkspaceId,
-            unitWorkspaceId,
-            proWorkspaceId,
-            enterpriseWorkspaceId,
-          ],
-        },
-      },
-    });
-    await prisma.user.deleteMany({
-      where: {
-        id: {
-          in: [freeManagerId, unitManagerId, proManagerId, enterpriseManagerId],
-        },
-      },
-    });
-    await prisma.tenant.deleteMany({
-      where: {
-        workspaceId: {
-          in: [
-            freeWorkspaceId,
-            unitWorkspaceId,
-            proWorkspaceId,
-            enterpriseWorkspaceId,
-          ],
-        },
-      },
-    });
-    await prisma.unit.deleteMany({
-      where: {
-        workspaceId: {
-          in: [
-            freeWorkspaceId,
-            unitWorkspaceId,
-            proWorkspaceId,
-            enterpriseWorkspaceId,
-          ],
-        },
-      },
-    });
-    await prisma.property.deleteMany({
-      where: {
-        workspaceId: {
-          in: [
-            freeWorkspaceId,
-            unitWorkspaceId,
-            proWorkspaceId,
-            enterpriseWorkspaceId,
-          ],
-        },
-      },
-    });
-    await prisma.workspace.deleteMany({
-      where: {
-        id: {
-          in: [
-            freeWorkspaceId,
-            unitWorkspaceId,
-            proWorkspaceId,
-            enterpriseWorkspaceId,
-          ],
-        },
-      },
-    });
+    // Cleanup created resources (strictly guarded so undefined IDs never delete all rows)
+    const wsIds = [
+      freeWorkspaceId,
+      unitWorkspaceId,
+      proWorkspaceId,
+      enterpriseWorkspaceId,
+    ].filter((id): id is string => Boolean(id));
+    const managerIds = [
+      freeManagerId,
+      unitManagerId,
+      proManagerId,
+      enterpriseManagerId,
+    ].filter((id): id is string => Boolean(id));
+
+    if (wsIds.length > 0) {
+      await prisma.workspaceMember.deleteMany({
+        where: { workspaceId: { in: wsIds } },
+      });
+      await prisma.tenant.deleteMany({
+        where: { workspaceId: { in: wsIds } },
+      });
+      await prisma.unit.deleteMany({
+        where: { workspaceId: { in: wsIds } },
+      });
+      await prisma.property.deleteMany({
+        where: { workspaceId: { in: wsIds } },
+      });
+      await prisma.workspace.deleteMany({
+        where: { id: { in: wsIds } },
+      });
+    }
+    if (managerIds.length > 0) {
+      await prisma.user.deleteMany({
+        where: { id: { in: managerIds } },
+      });
+    }
   }, 30000);
 
   describe("Properties and Units Limits", () => {

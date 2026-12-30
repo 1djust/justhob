@@ -17,36 +17,61 @@ process.env.NODE_ENV = "test";
 // Suppress noisy logs during testing
 process.env.LOG_LEVEL = "silent";
 
-// Apply the DNS IPv4 resolution fix for Supabase pooler
-const host = "aws-1-eu-north-1.pooler.supabase.com";
-try {
-  let ips: string[] = [];
-  try {
-    ips = await dns.resolve4(host);
-  } catch {
-    const res = await dns.lookup(host, { family: 4, all: true });
-    ips = res.map((r) => r.address);
-  }
-  if (ips && ips.length > 0) {
-    const preferredIp = ips.includes("51.21.189.77") ? "51.21.189.77" : ips[0];
+// Preserve original URL before IPv4 rewrite so the test safety guard always sees the real host
+if (!process.env.__ORIGINAL_DATABASE_URL && process.env.DATABASE_URL) {
+  process.env.__ORIGINAL_DATABASE_URL = process.env.DATABASE_URL;
+}
 
-    if (process.env.DATABASE_URL) {
-      const parsed = new URL(process.env.DATABASE_URL.replace(host, preferredIp));
-      if (!parsed.searchParams.has("connection_limit")) {
-        parsed.searchParams.set("connection_limit", "5");
+// Apply the DNS IPv4 resolution fix only when a Supabase pooler host is configured
+const extractPoolerHost = (...urls: Array<string | undefined>): string | null => {
+  for (const rawUrl of urls) {
+    if (!rawUrl) continue;
+    try {
+      const host = new URL(rawUrl).hostname;
+      if (host.endsWith(".pooler.supabase.com")) {
+        return host;
       }
-      if (!parsed.searchParams.has("pool_timeout")) {
-        parsed.searchParams.set("pool_timeout", "30");
-      }
-      if (!parsed.searchParams.has("connect_timeout")) {
-        parsed.searchParams.set("connect_timeout", "30");
-      }
-      process.env.DATABASE_URL = parsed.toString();
-    }
-    if (process.env.DIRECT_URL) {
-      process.env.DIRECT_URL = process.env.DIRECT_URL.replace(host, preferredIp);
+    } catch {
+      // Ignore malformed URLs here
     }
   }
-} catch (err) {
-  // Ignore or log
+  return null;
+};
+
+const poolerHost = extractPoolerHost(
+  process.env.DATABASE_URL,
+  process.env.DIRECT_URL,
+);
+if (poolerHost) {
+  try {
+    let ips: string[] = [];
+    try {
+      ips = await dns.resolve4(poolerHost);
+    } catch {
+      const res = await dns.lookup(poolerHost, { family: 4, all: true });
+      ips = res.map((r) => r.address);
+    }
+    if (ips && ips.length > 0) {
+      const preferredIp = ips.includes("51.21.189.77") ? "51.21.189.77" : ips[0];
+
+      if (process.env.DATABASE_URL && process.env.DATABASE_URL.includes(poolerHost)) {
+        const parsed = new URL(process.env.DATABASE_URL.replace(poolerHost, preferredIp));
+        if (!parsed.searchParams.has("connection_limit")) {
+          parsed.searchParams.set("connection_limit", "5");
+        }
+        if (!parsed.searchParams.has("pool_timeout")) {
+          parsed.searchParams.set("pool_timeout", "30");
+        }
+        if (!parsed.searchParams.has("connect_timeout")) {
+          parsed.searchParams.set("connect_timeout", "30");
+        }
+        process.env.DATABASE_URL = parsed.toString();
+      }
+      if (process.env.DIRECT_URL && process.env.DIRECT_URL.includes(poolerHost)) {
+        process.env.DIRECT_URL = process.env.DIRECT_URL.replace(poolerHost, preferredIp);
+      }
+    }
+  } catch (err) {
+    // Ignore or log
+  }
 }

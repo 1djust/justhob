@@ -2,20 +2,25 @@ import dns from "dns/promises";
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from "vitest";
 
 const DB_HOST = "aws-1-eu-north-1.pooler.supabase.com";
-try {
-  const ips = await dns.resolve4(DB_HOST);
-  if (ips && ips.length > 0) {
-    const dbIp = ips.includes("51.21.18.29") ? "51.21.18.29" : ips[0];
-    const directIp = "51.21.189.77";
-    if (process.env.DATABASE_URL) {
-      process.env.DATABASE_URL = process.env.DATABASE_URL.replace(DB_HOST, dbIp);
+if (
+  process.env.DATABASE_URL?.includes(DB_HOST) ||
+  process.env.DIRECT_URL?.includes(DB_HOST)
+) {
+  try {
+    const ips = await dns.resolve4(DB_HOST);
+    if (ips && ips.length > 0) {
+      const dbIp = ips.includes("51.21.18.29") ? "51.21.18.29" : ips[0];
+      const directIp = "51.21.189.77";
+      if (process.env.DATABASE_URL) {
+        process.env.DATABASE_URL = process.env.DATABASE_URL.replace(DB_HOST, dbIp);
+      }
+      if (process.env.DIRECT_URL) {
+        process.env.DIRECT_URL = process.env.DIRECT_URL.replace(DB_HOST, directIp);
+      }
     }
-    if (process.env.DIRECT_URL) {
-      process.env.DIRECT_URL = process.env.DIRECT_URL.replace(DB_HOST, directIp);
-    }
+  } catch {
+    // Fall through if offline
   }
-} catch {
-  // Fall through if offline
 }
 
 import * as mailer from "../src/lib/mailer";
@@ -265,7 +270,8 @@ describe("OTP Delivery & Verification Service", () => {
     expect(found?.id).toBe("user-p2-landlord");
   });
 
-  describe("Fastify Auth Routes End-to-End Orphan Healing & OTP Flow", () => {
+  const runLiveAuthE2E = process.env.ALLOW_LIVE_DB_TESTS === "true";
+  describe.skipIf(!runLiveAuthE2E)("Fastify Auth Routes End-to-End Orphan Healing & OTP Flow", () => {
     const ts = Date.now();
     const orphanEmail = `test_orphan_otp_${ts}@example.com`;
     const createdSupaIds: string[] = [];

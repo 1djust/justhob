@@ -106,12 +106,19 @@ describe("Master Tenancy Agreement & Tenant KYC Passport Photo Suite", () => {
     if (testTenantId) {
       await prisma.tenant.deleteMany({ where: { id: testTenantId } });
     }
-    await prisma.workspaceMember.deleteMany({
-      where: { workspaceId: testWorkspaceId },
-    });
-    await prisma.user.deleteMany({
-      where: { id: { in: [testManagerUserId, testTenantUserId] } },
-    });
+    if (testWorkspaceId) {
+      await prisma.workspaceMember.deleteMany({
+        where: { workspaceId: testWorkspaceId },
+      });
+    }
+    const uIds = [testManagerUserId, testTenantUserId].filter(
+      (id): id is string => Boolean(id),
+    );
+    if (uIds.length > 0) {
+      await prisma.user.deleteMany({
+        where: { id: { in: uIds } },
+      });
+    }
     if (testPropertyId) {
       await prisma.property.deleteMany({ where: { id: testPropertyId } });
     }
