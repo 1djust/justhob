@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import dns from "dns/promises";
 import crypto from "crypto";
 
@@ -27,14 +27,36 @@ try {
 const { app } = await import("../src/app");
 const { prisma } = await import("../src/lib/database");
 const { authCache } = await import("../src/lib/middleware");
+const { supabaseAdmin } = await import("../src/lib/supabase");
 
 describe("Manager Operations Audit Trail Flow", () => {
   let testWorkspaceId: string;
   let testManagerUserId: string;
   let testAdminUserId: string;
   let createdOwnerId: string;
+  let createUserSpy: ReturnType<typeof vi.spyOn>;
+  let generateLinkSpy: ReturnType<typeof vi.spyOn>;
 
   beforeAll(async () => {
+    createUserSpy = vi
+      .spyOn(supabaseAdmin.auth.admin, "createUser")
+      .mockImplementation(async (params) => ({
+        data: { user: { id: crypto.randomUUID(), email: params.email } },
+        error: null,
+      }) as never);
+    generateLinkSpy = vi
+      .spyOn(supabaseAdmin.auth.admin, "generateLink")
+      .mockImplementation(async (params) => ({
+        data: {
+          user: {
+            id: crypto.randomUUID(),
+            email: (params as { email?: string }).email,
+          },
+          properties: { action_link: "https://mock.local/invite" },
+        },
+        error: null,
+      }) as never);
+
     // 1. Create Workspace
     const workspace = await prisma.workspace.create({
       data: { name: "Audit Trail Test Workspace", plan: "PRO" },
@@ -81,13 +103,15 @@ describe("Manager Operations Audit Trail Flow", () => {
     authCache.set("mock-admin-token", {
       userId: testAdminUserId,
       globalUserRole: "SUPER_ADMIN",
-      isAAL2: false,
+      isAAL2: true,
       isAdminVerified: true,
       expiresAt: Date.now() + 60 * 60 * 1000,
     });
   });
 
   afterAll(async () => {
+    createUserSpy?.mockRestore();
+    generateLinkSpy?.mockRestore();
     // Clean up cache
     authCache.delete("mock-manager-token");
     authCache.delete("mock-admin-token");

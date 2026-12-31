@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import crypto from "crypto";
 import dns from "dns/promises";
 
 // Resolve DB hostname to IPv4 BEFORE importing app/prisma (with OS dns.lookup fallback)
@@ -27,8 +28,12 @@ try {
 const { app } = await import("../src/app");
 const { prisma } = await import("../src/lib/database");
 const { authCache } = await import("../src/lib/middleware");
+const { supabaseAdmin } = await import("../src/lib/supabase");
 
 describe("Subscription Limits and Feature Gating", () => {
+  let generateLinkSpy: ReturnType<typeof vi.spyOn>;
+  let createUserSpy: ReturnType<typeof vi.spyOn>;
+  let updateUserByIdSpy: ReturnType<typeof vi.spyOn>;
   let freeWorkspaceId: string;
   let unitWorkspaceId: string;
   let proWorkspaceId: string;
@@ -45,6 +50,31 @@ describe("Subscription Limits and Feature Gating", () => {
   const entToken = "token-ent-mgr";
 
   beforeAll(async () => {
+    generateLinkSpy = vi
+      .spyOn(supabaseAdmin.auth.admin, "generateLink")
+      .mockImplementation(async (params) => ({
+        data: {
+          user: {
+            id: crypto.randomUUID(),
+            email: (params as { email?: string }).email,
+          },
+          properties: { action_link: "https://mock.local/invite" },
+        },
+        error: null,
+      }) as never);
+    createUserSpy = vi
+      .spyOn(supabaseAdmin.auth.admin, "createUser")
+      .mockImplementation(async (params) => ({
+        data: { user: { id: crypto.randomUUID(), email: params.email } },
+        error: null,
+      }) as never);
+    updateUserByIdSpy = vi
+      .spyOn(supabaseAdmin.auth.admin, "updateUserById")
+      .mockImplementation(async (id) => ({
+        data: { user: { id } },
+        error: null,
+      }) as never);
+
     // 1. Create Workspaces
     const freeWS = await prisma.workspace.create({
       data: { name: "Free Workspace Plan", plan: "FREE" },
@@ -166,6 +196,9 @@ describe("Subscription Limits and Feature Gating", () => {
   }, 30000);
 
   afterAll(async () => {
+    generateLinkSpy?.mockRestore();
+    createUserSpy?.mockRestore();
+    updateUserByIdSpy?.mockRestore();
     // Cleanup created resources (strictly guarded so undefined IDs never delete all rows)
     const wsIds = [
       freeWorkspaceId,

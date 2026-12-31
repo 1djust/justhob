@@ -48,7 +48,7 @@ describe("Super Admin System Logs Flow & Telemetry Redaction", () => {
     authCache.set("mock-admin-token", {
       userId: testAdminUserId,
       globalUserRole: "SUPER_ADMIN",
-      isAAL2: false,
+      isAAL2: true,
       isAdminVerified: true,
       expiresAt: Date.now() + 60 * 60 * 1000,
     });

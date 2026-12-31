@@ -30,6 +30,7 @@ try {
 const { app } = await import("../src/app");
 const { prisma } = await import("../src/lib/database");
 const { authCache } = await import("../src/lib/middleware");
+const { supabaseAdmin } = await import("../src/lib/supabase");
 const mailer = await import("../src/lib/mailer");
 const {
   sendTenantWelcomeEmail,
@@ -45,8 +46,36 @@ describe("Tenant Creation Notifications & Welcome Emails", () => {
   let propertyOwnerId: string;
   let propertyId: string;
   const managerToken = "token-test-manager-notif";
+  let generateLinkSpy: ReturnType<typeof vi.spyOn>;
+  let createUserSpy: ReturnType<typeof vi.spyOn>;
+  let updateUserByIdSpy: ReturnType<typeof vi.spyOn>;
 
   beforeAll(async () => {
+    generateLinkSpy = vi
+      .spyOn(supabaseAdmin.auth.admin, "generateLink")
+      .mockImplementation(async (params) => ({
+        data: {
+          user: {
+            id: randomUUID(),
+            email: (params as { email?: string }).email,
+          },
+          properties: { action_link: "https://mock.local/invite" },
+        },
+        error: null,
+      }) as never);
+    createUserSpy = vi
+      .spyOn(supabaseAdmin.auth.admin, "createUser")
+      .mockImplementation(async (params) => ({
+        data: { user: { id: randomUUID(), email: params.email } },
+        error: null,
+      }) as never);
+    updateUserByIdSpy = vi
+      .spyOn(supabaseAdmin.auth.admin, "updateUserById")
+      .mockImplementation(async (id) => ({
+        data: { user: { id } },
+        error: null,
+      }) as never);
+
     // 1. Create a test workspace
     const ws = await prisma.workspace.create({
       data: { name: "Notification Test Workspace", plan: "PRO" },
@@ -111,6 +140,9 @@ describe("Tenant Creation Notifications & Welcome Emails", () => {
   });
 
   afterAll(async () => {
+    generateLinkSpy?.mockRestore();
+    createUserSpy?.mockRestore();
+    updateUserByIdSpy?.mockRestore();
     try {
       const notifIds = [landlordMemberId, propertyOwnerId].filter(
         (id): id is string => Boolean(id),
