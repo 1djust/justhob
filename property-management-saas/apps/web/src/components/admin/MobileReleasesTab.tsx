@@ -473,7 +473,7 @@ export function MobileReleasesTab() {
             </div>
 
             {/* Email Container Mockup */}
-            <div className="rounded-2xl border border-border/80 bg-zinc-100 dark:bg-zinc-950 p-4 shadow-xl overflow-hidden text-zinc-900">
+            <div className="rounded-2xl border border-border/80 bg-slate-100 dark:bg-[#060B19] p-4 shadow-xl overflow-hidden text-[#0A192F]">
               {/* Window Frame Header */}
               <div className="flex items-center justify-between pb-3 border-b border-border/60 text-xs text-muted-foreground">
                 <div className="flex items-center gap-1.5">
@@ -485,7 +485,7 @@ export function MobileReleasesTab() {
               </div>
 
               {/* Email Content Frame */}
-              <div className="mt-4 rounded-xl overflow-hidden bg-white shadow-sm border border-zinc-200">
+              <div className="mt-4 rounded-xl overflow-hidden bg-white shadow-sm border border-slate-200">
                 {/* Branded Dark Header */}
                 <div style={{ backgroundColor: "#0A192F" }} className="p-5 text-white">
                   <div className="flex items-center justify-between">
@@ -498,17 +498,17 @@ export function MobileReleasesTab() {
                 </div>
 
                 {/* Email Body */}
-                <div className="p-5 space-y-4 text-xs text-zinc-700 leading-relaxed bg-white">
-                  <p className="font-medium text-zinc-900">Hello Justus,</p>
-                  <p className="text-zinc-600">
+                <div className="p-5 space-y-4 text-xs text-slate-700 leading-relaxed bg-white">
+                  <p className="font-medium text-[#0A192F]">Hello Justus,</p>
+                  <p className="text-slate-600">
                     A new version of the <strong>PropertyStack Mobile App (v{version} Build {buildNumber})</strong> is now
                     available for your device. Here is what has been improved:
                   </p>
 
                   {/* Highlights Card */}
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                    <p className="text-[11px] font-bold text-zinc-900">✨ What&apos;s New &amp; Improved:</p>
-                    <ul className="space-y-1.5 pl-3 list-disc text-[11px] text-zinc-700">
+                    <p className="text-[11px] font-bold text-[#0A192F]">✨ What&apos;s New &amp; Improved:</p>
+                    <ul className="space-y-1.5 pl-3 list-disc text-[11px] text-slate-700">
                       {highlights.map((h, i) => (
                         <li key={i}>{h}</li>
                       ))}
@@ -525,13 +525,13 @@ export function MobileReleasesTab() {
                     </div>
                   </div>
 
-                  <p className="text-[10px] text-zinc-500 text-center">
+                  <p className="text-[10px] text-slate-500 text-center">
                     Already have the app? Open PropertyStack on your phone and tap <strong>&quot;Update Now&quot;</strong>.
                   </p>
 
-                  <div className="pt-3 border-t border-zinc-100 text-[11px] text-zinc-500">
+                  <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-500">
                     Best regards,<br />
-                    <strong className="text-zinc-800">The PropertyStack Team</strong>
+                    <strong className="text-[#0A192F]">The PropertyStack Team</strong>
                   </div>
                 </div>
               </div>

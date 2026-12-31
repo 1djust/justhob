@@ -140,6 +140,17 @@ class _LeaseRenewalsScreenState extends ConsumerState<LeaseRenewalsScreen> {
 
   List<ExpiryLeaseItem> _filterItems(List<ExpiryLeaseItem> items) {
     if (_selectedStage == 'ALL') return items;
+    if (_selectedStage == 'EXPIRED_HOLDOVER') {
+      return items
+          .where(
+            (item) =>
+                item.stage == 'EXPIRED_HOLDOVER' ||
+                item.isExpired ||
+                item.leaseStatus.toUpperCase() == 'EXPIRED' ||
+                item.daysRemaining < 0,
+          )
+          .toList();
+    }
     return items.where((item) => item.stage == _selectedStage).toList();
   }
 
@@ -236,6 +247,12 @@ class _LeaseRenewalsScreenState extends ConsumerState<LeaseRenewalsScreen> {
     BuildContext context,
     ExpiryPipelineSummary summary,
   ) {
+    void toggleStage(String stage) {
+      setState(() {
+        _selectedStage = _selectedStage == stage ? 'ALL' : stage;
+      });
+    }
+
     return Row(
       children: [
         Expanded(
@@ -243,30 +260,48 @@ class _LeaseRenewalsScreenState extends ConsumerState<LeaseRenewalsScreen> {
             label: 'Expired',
             count: summary.expiredHoldover,
             color: AppTheme.dangerColor,
+            selected: _selectedStage == 'EXPIRED_HOLDOVER',
+            onTap: () => toggleStage('EXPIRED_HOLDOVER'),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
         Expanded(
           child: _SummaryMiniCard(
-            label: '≤30 Days',
+            label: '≤30d',
             count: summary.urgent30Days,
             color: AppTheme.warningColor,
+            selected: _selectedStage == 'URGENT_30D',
+            onTap: () => toggleStage('URGENT_30D'),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _SummaryMiniCard(
+            label: '31–90d',
+            count: summary.upcoming90Days,
+            color: AppTheme.brandCobalt,
+            selected: _selectedStage == 'UPCOMING_90D',
+            onTap: () => toggleStage('UPCOMING_90D'),
+          ),
+        ),
+        const SizedBox(width: 6),
         Expanded(
           child: _SummaryMiniCard(
             label: 'Approval',
             count: summary.awaitingLandlordApproval,
             color: AppTheme.brandCobalt,
+            selected: _selectedStage == 'AWAITING_LANDLORD_APPROVAL',
+            onTap: () => toggleStage('AWAITING_LANDLORD_APPROVAL'),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
         Expanded(
           child: _SummaryMiniCard(
             label: 'Sent',
             count: summary.awaitingTenantResponse,
             color: AppTheme.successColor,
+            selected: _selectedStage == 'AWAITING_TENANT_RESPONSE',
+            onTap: () => toggleStage('AWAITING_TENANT_RESPONSE'),
           ),
         ),
       ],
@@ -590,7 +625,12 @@ class _LeaseRenewalsScreenState extends ConsumerState<LeaseRenewalsScreen> {
                 ),
               ],
             ),
-          ] else if (isManager && (item.canRenew || item.canEndTenancy)) ...[
+          ] else if (isManager &&
+              (item.canRenew ||
+                  (item.canEndTenancy &&
+                      (item.isExpired ||
+                          item.leaseStatus.toUpperCase() == 'EXPIRED' ||
+                          item.daysRemaining < 0)))) ...[
             const SizedBox(height: 12),
             Row(
               children: [
@@ -622,9 +662,16 @@ class _LeaseRenewalsScreenState extends ConsumerState<LeaseRenewalsScreen> {
                       ),
                     ),
                   ),
-                if (item.canRenew && item.canEndTenancy)
+                if (item.canRenew &&
+                    item.canEndTenancy &&
+                    (item.isExpired ||
+                        item.leaseStatus.toUpperCase() == 'EXPIRED' ||
+                        item.daysRemaining < 0))
                   const SizedBox(width: 10),
-                if (item.canEndTenancy)
+                if (item.canEndTenancy &&
+                    (item.isExpired ||
+                        item.leaseStatus.toUpperCase() == 'EXPIRED' ||
+                        item.daysRemaining < 0))
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => _confirmEndTenancy(context, item),
@@ -731,13 +778,17 @@ class _LeaseRenewalsScreenState extends ConsumerState<LeaseRenewalsScreen> {
     final workspaceId = ref.read(activeWorkspaceIdProvider);
     if (workspaceId == null) return;
 
+    final unitDesc = item.unitNumber != null && item.unitNumber!.isNotEmpty
+        ? ' (${item.propertyName}, ${item.unitNumber})'
+        : ' (${item.propertyName})';
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('End Tenancy & Vacate Unit?',
+        title: const Text('End Expired Holdover Tenancy?',
             style: TextStyle(fontWeight: FontWeight.w800)),
         content: Text(
-          'This will mark ${item.tenantName}\'s lease as TERMINATED and mark the unit as VACANT.',
+          '${item.tenantName}\'s expired lease$unitDesc will be closed as non-renewal. This marks the lease as TERMINATED, closes any open renewal offers, and marks the unit as VACANT.',
         ),
         actions: [
           TextButton(
@@ -762,10 +813,9 @@ class _LeaseRenewalsScreenState extends ConsumerState<LeaseRenewalsScreen> {
             workspaceId,
             item.tenantId,
             leaseId: item.leaseId,
-            reason: item.leaseStatus == 'EXPIRED'
-                ? 'LEASE_EXPIRED'
-                : 'VOLUNTARY',
-            note: 'Ended from Lease Expiries & Renewals screen',
+            reason: 'NON_RENEWAL',
+            note:
+                'Expired holdover tenancy ended (non-renewal) from Lease Expiries & Renewals screen',
           );
       ref.invalidate(expiryPipelineProvider);
       ref.invalidate(landlordStatsProvider);
@@ -838,43 +888,65 @@ class _SummaryMiniCard extends StatelessWidget {
   final String label;
   final int count;
   final Color color;
+  final bool selected;
+  final VoidCallback? onTap;
 
   const _SummaryMiniCard({
     required this.label,
     required this.count,
     required this.color,
+    this.selected = false,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceColor(context),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.hairlineBorder(context)),
-      ),
-      child: Column(
-        children: [
-          Text(
-            '$count',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: count > 0 ? color : AppTheme.inkPrimary(context),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppTheme.statusBg(context, color)
+                : AppTheme.surfaceColor(context),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected
+                  ? AppTheme.statusBorder(context, color)
+                  : AppTheme.hairlineBorder(context),
+              width: selected ? 1.5 : 1,
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.inkSecondary(context),
-            ),
-            overflow: TextOverflow.ellipsis,
+          child: Column(
+            children: [
+              Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                  color: count > 0 || selected
+                      ? color
+                      : AppTheme.inkPrimary(context),
+                ),
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.inkSecondary(context),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

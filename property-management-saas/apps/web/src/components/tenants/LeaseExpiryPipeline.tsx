@@ -42,6 +42,7 @@ interface ExpiryLeaseItem {
   endDate: string;
   yearlyRent: number;
   daysRemaining: number;
+  isExpired?: boolean;
   stage:
     | "AWAITING_LANDLORD_APPROVAL"
     | "AWAITING_TENANT_RESPONSE"
@@ -108,13 +109,22 @@ function toInputDate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+function isExpiredHoldoverItem(item: ExpiryLeaseItem): boolean {
+  return (
+    item.stage === "EXPIRED_HOLDOVER" ||
+    Boolean(item.isExpired) ||
+    item.leaseStatus === "EXPIRED" ||
+    item.daysRemaining < 0
+  );
+}
+
 export function LeaseExpiryPipeline({
   workspaceId,
   userRole,
   currentUserId,
 }: LeaseExpiryPipelineProps): React.JSX.Element {
   const queryClient = useQueryClient();
-  const { socket, joinWorkspace } = useRealtime();
+  const { joinWorkspace, scheduleInvalidation } = useRealtime();
   const isManager = userRole === "PROPERTY_MANAGER";
 
   const [stageFilter, setStageFilter] = React.useState<StageFilter>("ALL");
@@ -128,6 +138,8 @@ export function LeaseExpiryPipeline({
   const [decliningItem, setDecliningItem] =
     React.useState<ExpiryLeaseItem | null>(null);
   const [declineReason, setDeclineReason] = React.useState("");
+  const [endingTenancyItem, setEndingTenancyItem] =
+    React.useState<ExpiryLeaseItem | null>(null);
 
   React.useEffect(() => {
     if (workspaceId) joinWorkspace(workspaceId);
@@ -143,47 +155,25 @@ export function LeaseExpiryPipeline({
       return res as ExpiryPipelineResponse;
     },
     enabled: Boolean(workspaceId),
-    refetchOnWindowFocus: true,
   });
 
-  React.useEffect(() => {
-    if (!socket || !workspaceId) return;
-    const handleRefresh = () => {
-      queryClient.invalidateQueries({
-        queryKey: ["expiry-pipeline", workspaceId],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["workspace-stats", workspaceId],
-      });
-      queryClient.invalidateQueries({ queryKey: ["tenants", workspaceId] });
-      queryClient.invalidateQueries({ queryKey: ["renewals", workspaceId] });
-    };
-
-    const events = [
-      "LEASE_UPDATED",
-      "LEASE_RENEWED",
-      "LEASE_RENEWAL_OFFER",
-      "LEASE_RENEWAL_REJECTED",
-      "LEASE_RENEWAL_APPROVAL_NEEDED",
-      "LEASE_RENEWAL_LANDLORD_APPROVED",
-      "LEASE_RENEWAL_LANDLORD_REJECTED",
-      "WORKSPACE_UPDATED",
-    ];
-    events.forEach((evt) => socket.on(evt, handleRefresh));
-    return () => {
-      events.forEach((evt) => socket.off(evt, handleRefresh));
-    };
-  }, [socket, workspaceId, queryClient]);
-
+  // Realtime query invalidations are coalesced centrally by RealtimeProvider.
   const invalidateAll = () => {
-    queryClient.invalidateQueries({
+    scheduleInvalidation([
+      "expiry-pipeline",
+      "workspace-stats",
+      "dashboard-stats",
+      "tenants",
+    ]);
+  };
+
+  const refreshImmediately = () => {
+    void queryClient.invalidateQueries({
       queryKey: ["expiry-pipeline", workspaceId],
     });
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: ["workspace-stats", workspaceId],
     });
-    queryClient.invalidateQueries({ queryKey: ["tenants", workspaceId] });
-    queryClient.invalidateQueries({ queryKey: ["renewals", workspaceId] });
   };
 
   const toggleApprovalMutation = useMutation({
@@ -291,19 +281,17 @@ export function LeaseExpiryPipeline({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             leaseId: item.leaseId,
-            reason:
-              item.leaseStatus === "EXPIRED"
-                ? "LEASE_EXPIRED"
-                : "VOLUNTARY_LEAVE",
-            note: "Ended from Lease Expiries & Renewals pipeline",
+            reason: "NON_RENEWAL",
+            note: "Holdover non-renewal move-out recorded from Lease Expiries & Renewals pipeline",
           }),
           credentials: "include",
         },
       );
     },
     onSuccess: () => {
+      setEndingTenancyItem(null);
       invalidateAll();
-      toast.success("Tenancy ended and unit marked vacant.");
+      toast.success("Holdover tenancy ended and unit marked vacant.");
     },
     onError: (err: Error) => {
       toast.error(err.message || "Failed to end tenancy");
@@ -345,7 +333,11 @@ export function LeaseExpiryPipeline({
     const items = data?.items ?? [];
     const q = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
-      if (stageFilter !== "ALL" && item.stage !== stageFilter) return false;
+      if (stageFilter === "EXPIRED_HOLDOVER") {
+        if (!isExpiredHoldoverItem(item)) return false;
+      } else if (stageFilter !== "ALL" && item.stage !== stageFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         item.tenant.name.toLowerCase().includes(q) ||
@@ -449,7 +441,7 @@ export function LeaseExpiryPipeline({
 
         <button
           type="button"
-          onClick={() => invalidateAll()}
+          onClick={() => refreshImmediately()}
           className="inline-flex items-center gap-2 self-start px-3.5 py-2 rounded-xl border border-border bg-card text-xs font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" /> Refresh
@@ -618,11 +610,19 @@ export function LeaseExpiryPipeline({
                       {propLabel}
                     </p>
                   </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap ${badge.className}`}
-                  >
-                    {badge.label}
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                    {isExpiredHoldoverItem(item) &&
+                      item.stage !== "EXPIRED_HOLDOVER" && (
+                        <span className="px-2 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                          Holdover
+                        </span>
+                      )}
+                    <span
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap ${badge.className}`}
+                    >
+                      {badge.label}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-xs">
@@ -721,40 +721,34 @@ export function LeaseExpiryPipeline({
                   </div>
                 )}
 
-                {isManager && (item.canRenew || item.canEndTenancy) && (
-                  <div className="flex gap-2 mt-auto pt-1">
-                    {item.canRenew && (
-                      <button
-                        type="button"
-                        onClick={() => openRenewModal(item)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        {item.stage === "DECLINED"
-                          ? "Revise & Resend"
-                          : "Send Renewal Offer"}
-                      </button>
-                    )}
-                    {item.canEndTenancy && (
-                      <button
-                        type="button"
-                        disabled={endTenancyMutation.isPending}
-                        onClick={() => {
-                          const confirmMessage =
-                            item.leaseStatus === "EXPIRED"
-                              ? `End expired holdover tenancy for ${item.tenant.name} and mark the unit as VACANT?`
-                              : `This lease has not expired yet. Confirm ${item.tenant.name} is leaving voluntarily to end tenancy and mark the unit as VACANT?`;
-                          if (window.confirm(confirmMessage)) {
-                            endTenancyMutation.mutate(item);
-                          }
-                        }}
-                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        <LogOut className="w-3.5 h-3.5" /> End Tenancy
-                      </button>
-                    )}
-                  </div>
-                )}
+                {isManager &&
+                  (item.canRenew ||
+                    (item.canEndTenancy && isExpiredHoldoverItem(item))) && (
+                    <div className="flex gap-2 mt-auto pt-1">
+                      {item.canRenew && (
+                        <button
+                          type="button"
+                          onClick={() => openRenewModal(item)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          {item.stage === "DECLINED"
+                            ? "Revise & Resend"
+                            : "Send Renewal Offer"}
+                        </button>
+                      )}
+                      {item.canEndTenancy && isExpiredHoldoverItem(item) && (
+                          <button
+                            type="button"
+                            disabled={endTenancyMutation.isPending}
+                            onClick={() => setEndingTenancyItem(item)}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            <LogOut className="w-3.5 h-3.5" /> End Tenancy
+                          </button>
+                        )}
+                    </div>
+                  )}
 
                 {item.stage === "AWAITING_TENANT_RESPONSE" && (
                   <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 mt-auto">
@@ -878,6 +872,67 @@ export function LeaseExpiryPipeline({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* End Holdover Tenancy Confirmation Modal */}
+      {endingTenancyItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-bold text-foreground">
+                  End Holdover Tenancy
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {endingTenancyItem.tenant.name} ·{" "}
+                  {endingTenancyItem.property.name}
+                  {endingTenancyItem.unit
+                    ? ` · Unit ${endingTenancyItem.unit.unitNumber}`
+                    : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEndingTenancyItem(null)}
+                aria-label="Close modal"
+                className="p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Record move-out and mark unit vacant due to non-renewal of this
+              expired holdover lease. Any open renewal proposals for this lease
+              will be cancelled.
+            </p>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                disabled={endTenancyMutation.isPending}
+                onClick={() => setEndingTenancyItem(null)}
+                className="flex-1 py-2.5 rounded-xl border border-border text-xs font-bold text-foreground hover:bg-secondary cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={endTenancyMutation.isPending}
+                onClick={() => endTenancyMutation.mutate(endingTenancyItem)}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {endTenancyMutation.isPending
+                  ? "Ending..."
+                  : "End Holdover Tenancy"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'property.dart';
+import 'lease_unit.dart';
 import 'payment_info.dart';
 import 'lease_renewal_offer.dart';
 
@@ -25,6 +26,7 @@ class Lease with _$Lease {
     String? legalDocUrl,
     String? executedDocUrl,
     Property? property,
+    LeaseUnit? unit,
     PaymentInfo? paymentInfo,
     List<LeaseRenewalOffer>? renewalOffers,
   }) = _Lease;

@@ -101,6 +101,7 @@ class ExpiryLeaseItem {
   final bool canRenew;
   final bool canEndTenancy;
   final bool canLandlordReview;
+  final bool isExpired;
 
   const ExpiryLeaseItem({
     required this.leaseId,
@@ -125,6 +126,7 @@ class ExpiryLeaseItem {
     required this.canRenew,
     required this.canEndTenancy,
     required this.canLandlordReview,
+    this.isExpired = false,
   });
 
   factory ExpiryLeaseItem.fromJson(Map<String, dynamic> json) {
@@ -133,14 +135,16 @@ class ExpiryLeaseItem {
     final owner = property['owner'] as Map<String, dynamic>?;
     final unit = json['unit'] as Map<String, dynamic>?;
     final offer = json['latestOffer'] as Map<String, dynamic>?;
+    final leaseStatus = (json['leaseStatus'] ?? 'ACTIVE').toString();
+    final daysRemaining = (json['daysRemaining'] as num?)?.toInt() ?? 0;
 
     return ExpiryLeaseItem(
       leaseId: (json['leaseId'] ?? '').toString(),
-      leaseStatus: (json['leaseStatus'] ?? 'ACTIVE').toString(),
+      leaseStatus: leaseStatus,
       startDate: DateTime.tryParse((json['startDate'] ?? '').toString()) ?? DateTime.now(),
       endDate: DateTime.tryParse((json['endDate'] ?? '').toString()) ?? DateTime.now(),
       yearlyRent: (json['yearlyRent'] as num?)?.toDouble() ?? 0.0,
-      daysRemaining: (json['daysRemaining'] as num?)?.toInt() ?? 0,
+      daysRemaining: daysRemaining,
       stage: (json['stage'] ?? 'UPCOMING_90D').toString(),
       tenantId: (tenant['id'] ?? '').toString(),
       tenantName: (tenant['name'] ?? 'Tenant').toString(),
@@ -157,6 +161,9 @@ class ExpiryLeaseItem {
       canRenew: json['canRenew'] == true,
       canEndTenancy: json['canEndTenancy'] == true,
       canLandlordReview: json['canLandlordReview'] == true,
+      isExpired: json['isExpired'] == true ||
+          leaseStatus.toUpperCase() == 'EXPIRED' ||
+          daysRemaining < 0,
     );
   }
 }

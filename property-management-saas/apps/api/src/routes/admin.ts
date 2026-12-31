@@ -13,6 +13,10 @@ import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { timingSafeEqual } from "crypto";
 import { runAllReminders } from "../cron/registration-reminder";
+import {
+  reconcileLeaseExpiries,
+  type RealtimeEmitter,
+} from "../services/lease-expiry-lifecycle";
 import { costGuard } from "../lib/cost-guard";
 
 const VerifyAdminBody = Type.Object({ securityKey: Type.String({ minLength: 1, maxLength: 256 }) });
@@ -243,114 +247,29 @@ export default async function adminRoutes(fastify: FastifyInstance) {
       { preHandler: costGuard("admin.bulk"), schema: {} },
       async (request, reply) => {
       const results: {
-        leaseExpiry: unknown[];
+        leaseExpiry: unknown;
         overdueChecker: unknown[];
-        leaseExpirations: unknown[];
+        leaseExpirations: unknown;
         reminders?: unknown;
       } = {
-        leaseExpiry: [],
+        leaseExpiry: null,
         overdueChecker: [],
-        leaseExpirations: [],
+        leaseExpirations: null,
       };
       const now = new Date();
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-      // --- LEASE EXPIRY REMINDERS ---
-      const activeLeases = await prisma.lease.findMany({
-        where: { status: "ACTIVE", endDate: { not: null, gte: today } },
-        include: { tenant: true, property: true, unit: true },
+      // --- LEASE EXPIRY RECONCILIATION & MILESTONE REMINDERS ---
+      const socketServer = (
+        fastify as FastifyInstance & { io?: RealtimeEmitter }
+      ).io;
+      const leaseExpirySummary = await reconcileLeaseExpiries({
+        io: socketServer,
       });
-
-      for (const lease of activeLeases) {
-        if (!lease.endDate) continue;
-        const daysUntilExpiry = Math.floor(
-          (lease.endDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
-        );
-
-        let reminderType: string | null = null;
-        if (daysUntilExpiry === 90 || daysUntilExpiry === 89)
-          reminderType = "EXPIRING_90";
-        else if (daysUntilExpiry === 60 || daysUntilExpiry === 59)
-          reminderType = "EXPIRING_60";
-        else if (daysUntilExpiry === 30 || daysUntilExpiry === 29)
-          reminderType = "EXPIRING_30";
-
-        if (reminderType) {
-          const tenantUser = await prisma.user.findUnique({
-            where: { email: lease.tenant.email || "" },
-          });
-          if (tenantUser) {
-            const existingNotif = await prisma.notification.findFirst({
-              where: {
-                userId: tenantUser.id,
-                type: "LEASE_EXPIRING",
-                message: { contains: `${daysUntilExpiry} days` },
-              },
-            });
-            if (!existingNotif) {
-              const notification = await prisma.notification.create({
-                data: {
-                  userId: tenantUser.id,
-                  title: "Lease Expiring Soon",
-                  message: `Your lease for ${lease.property.name}${lease.unit ? " " + lease.unit.unitNumber : ""} will expire in ${daysUntilExpiry} days. Please prepare for renewal.`,
-                  type: "LEASE_EXPIRING",
-                },
-              });
-
-              if (tenantUser.id) {
-                (fastify as unknown as { io?: import("socket.io").Server }).io
-                  ?.to(`user:${tenantUser.id}`)
-                  .emit("NOTIFICATION_CREATED", notification);
-              }
-
-              results.leaseExpiry.push({
-                tenant: lease.tenant.name,
-                property: lease.property.name,
-                daysLeft: daysUntilExpiry,
-                notified: "tenant",
-              });
-            }
-          }
-
-          const managers = await prisma.workspaceMember.findMany({
-            where: {
-              workspaceId: lease.tenant.workspaceId,
-              role: "PROPERTY_MANAGER",
-            },
-            include: { user: true },
-          });
-          for (const manager of managers) {
-            const existingNotif = await prisma.notification.findFirst({
-              where: {
-                userId: manager.userId,
-                type: "TENANT_LEASE_EXPIRING",
-                message: { contains: `${daysUntilExpiry} days` },
-              },
-            });
-            if (!existingNotif) {
-              const managerNotif = await prisma.notification.create({
-                data: {
-                  userId: manager.userId,
-                  title: "Tenant Lease Expiring",
-                  message: `Tenant ${lease.tenant.name}'s lease at ${lease.property.name} expires in ${daysUntilExpiry} days. Consider sending a renewal offer.`,
-                  type: "TENANT_LEASE_EXPIRING",
-                },
-              });
-              if (manager.userId) {
-                (fastify as unknown as { io?: import("socket.io").Server }).io
-                  ?.to(`user:${manager.userId}`)
-                  .emit("NOTIFICATION_CREATED", managerNotif);
-              }
-              results.leaseExpiry.push({
-                tenant: lease.tenant.name,
-                property: lease.property.name,
-                daysLeft: daysUntilExpiry,
-                notified: `manager (${manager.user.email})`,
-              });
-            }
-          }
-        }
-      }
+      results.leaseExpiry = leaseExpirySummary;
+      results.leaseExpirations = {
+        expiredTransitioned: leaseExpirySummary.expiredTransitioned,
+      };
 
       // --- OVERDUE CHECKER ---
       // Pre-due reminders
@@ -603,29 +522,6 @@ export default async function adminRoutes(fastify: FastifyInstance) {
             });
           }
         }
-      }
-
-      // Mark expired leases
-      const expiredLeases = await prisma.lease.findMany({
-        where: { status: "ACTIVE", endDate: { lt: today } },
-        include: { tenant: true },
-      });
-      for (const lease of expiredLeases) {
-        await prisma.lease.update({
-          where: { id: lease.id },
-          data: { status: "EXPIRED" },
-        });
-
-        if (lease.tenant.workspaceId) {
-          (fastify as unknown as { io?: import("socket.io").Server }).io
-            ?.to(`workspace:${lease.tenant.workspaceId}`)
-            .emit("LEASE_UPDATED", {
-              leaseId: lease.id,
-              status: "EXPIRED",
-            });
-        }
-
-        results.leaseExpirations.push({ leaseId: lease.id });
       }
 
       // --- REGISTRATION & ONBOARDING REMINDERS ---

@@ -107,7 +107,7 @@ export function AuditTrail() {
       return <Building className="w-3.5 h-3.5 text-blue-500" />;
     }
     if (action.includes("TENANT")) {
-      return <UserCheck className="w-3.5 h-3.5 text-indigo-500" />;
+      return <UserCheck className="w-3.5 h-3.5 text-[#0066FF] dark:text-[#60A5FA]" />;
     }
     if (action.includes("LEASE")) {
       return <FileText className="w-3.5 h-3.5 text-emerald-500" />;
@@ -118,7 +118,7 @@ export function AuditTrail() {
     if (action.includes("MAINTENANCE")) {
       return <Wrench className="w-3.5 h-3.5 text-rose-500" />;
     }
-    return <History className="w-3.5 h-3.5 text-zinc-500" />;
+    return <History className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />;
   };
 
   const getActionBadgeClass = (action: string) => {
@@ -135,7 +135,7 @@ export function AuditTrail() {
     if (action.includes("UPDATE")) {
       return "bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border-blue-200/50 dark:border-blue-900/30";
     }
-    return "bg-zinc-50 dark:bg-zinc-950/20 text-zinc-700 dark:text-zinc-400 border-zinc-200/50 dark:border-zinc-900/30";
+    return "bg-slate-50 dark:bg-[#13223D] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700";
   };
 
   return (

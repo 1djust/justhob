@@ -50,6 +50,7 @@ const ACTION_ROUTES: Record<
       const allowedViews = new Set([
         "properties",
         "tenants",
+        "renewals",
         "owners",
         "payments",
         "occupancy",
@@ -59,6 +60,10 @@ const ACTION_ROUTES: Record<
       return allowedViews.has(view) ? `/dashboard/${view}` : "/dashboard";
     },
     mobile: () => "landlord",
+  },
+  renewals: {
+    web: () => "/dashboard/renewals",
+    mobile: () => "renewals",
   },
   onboarding: {
     web: () => "/dashboard",
@@ -92,6 +97,13 @@ function detectPlatform(): "android" | "ios" | "desktop" {
   return "desktop";
 }
 
+function resolveAction(params: URLSearchParams): string {
+  const explicitAction = params.get("action")?.trim().toLowerCase();
+  if (explicitAction) return explicitAction;
+  if (params.get("view") || params.get("tab")) return "dashboard";
+  return "login";
+}
+
 function SmartRedirectContent() {
   const searchParams = useSearchParams();
   const [platform, setPlatform] = useState<"android" | "ios" | "desktop">("desktop");
@@ -100,7 +112,7 @@ function SmartRedirectContent() {
 
   useEffect(() => {
     setIsClient(true);
-    const action = searchParams.get("action") || "login";
+    const action = resolveAction(searchParams);
     const detectedPlatform = detectPlatform();
     setPlatform(detectedPlatform);
 
@@ -120,11 +132,15 @@ function SmartRedirectContent() {
 
   // Mobile Experience (Android & iOS)
   if (platform !== "desktop") {
-    const action = searchParams.get("action") || "login";
+    const action = resolveAction(searchParams);
     const route = ACTION_ROUTES[action] || ACTION_ROUTES.login;
     const webTargetUrl = route.web(searchParams);
 
-    const customSchemeUrl = `propertystack://link?action=${action}&${searchParams.toString()}`;
+    const schemeParams = new URLSearchParams(searchParams.toString());
+    if (!schemeParams.has("action")) {
+      schemeParams.set("action", action);
+    }
+    const customSchemeUrl = `propertystack://link?${schemeParams.toString()}`;
 
     const handleOpenApp = (e: React.MouseEvent) => {
       e.preventDefault();

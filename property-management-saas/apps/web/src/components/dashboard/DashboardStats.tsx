@@ -14,7 +14,7 @@ import {
 import { RevenueChart } from "./RevenueChart";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
 import { useRealtime } from "@/components/providers/RealtimeProvider";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { PrimaryDashboardView } from "@/lib/console-navigation";
 
 interface DashboardStatsProps {
@@ -47,8 +47,7 @@ export function DashboardStats({
   canManageBilling = true,
   onNavigate,
 }: DashboardStatsProps) {
-  const queryClient = useQueryClient();
-  const { socket, joinWorkspace } = useRealtime();
+  const { joinWorkspace } = useRealtime();
 
   const isPro = plan === "PRO" || plan === "ENTERPRISE";
 
@@ -64,7 +63,6 @@ export function DashboardStats({
       return data as StatsData;
     },
     enabled: !!workspaceId,
-    refetchOnWindowFocus: true,
   });
 
   const periodLabel = React.useMemo(() => {
@@ -79,53 +77,12 @@ export function DashboardStats({
     return `${fmt(start)} - ${fmt(end)}`;
   }, []);
 
+  // Realtime invalidations for workspace-stats are coalesced centrally in RealtimeProvider.
   React.useEffect(() => {
     if (workspaceId) {
       joinWorkspace(workspaceId);
     }
   }, [workspaceId, joinWorkspace]);
-
-  // Real-time listener
-  React.useEffect(() => {
-    if (socket && workspaceId) {
-      const handleUpdate = () => {
-        console.log("[Realtime] Stats update triggered");
-        queryClient.invalidateQueries({
-          queryKey: ["workspace-stats", workspaceId],
-        });
-      };
-
-      socket.on("PAYMENT_UPDATED", handleUpdate);
-      socket.on("PAYMENT_SUBMITTED", handleUpdate);
-      socket.on("MAINTENANCE_CREATED", handleUpdate);
-      socket.on("PROPERTY_CREATED", handleUpdate);
-      socket.on("PROPERTY_DELETED", handleUpdate);
-      socket.on("TENANT_CREATED", handleUpdate);
-      socket.on("TENANT_DELETED", handleUpdate);
-      socket.on("LEASE_UPDATED", handleUpdate);
-      socket.on("LEASE_RENEWED", handleUpdate);
-      socket.on("LEASE_RENEWAL_REJECTED", handleUpdate);
-      socket.on("LEASE_RENEWAL_APPROVAL_NEEDED", handleUpdate);
-      socket.on("LEASE_RENEWAL_LANDLORD_APPROVED", handleUpdate);
-      socket.on("LEASE_RENEWAL_LANDLORD_REJECTED", handleUpdate);
-
-      return () => {
-        socket.off("PAYMENT_UPDATED", handleUpdate);
-        socket.off("PAYMENT_SUBMITTED", handleUpdate);
-        socket.off("MAINTENANCE_CREATED", handleUpdate);
-        socket.off("PROPERTY_CREATED", handleUpdate);
-        socket.off("PROPERTY_DELETED", handleUpdate);
-        socket.off("TENANT_CREATED", handleUpdate);
-        socket.off("TENANT_DELETED", handleUpdate);
-        socket.off("LEASE_UPDATED", handleUpdate);
-        socket.off("LEASE_RENEWED", handleUpdate);
-        socket.off("LEASE_RENEWAL_REJECTED", handleUpdate);
-        socket.off("LEASE_RENEWAL_APPROVAL_NEEDED", handleUpdate);
-        socket.off("LEASE_RENEWAL_LANDLORD_APPROVED", handleUpdate);
-        socket.off("LEASE_RENEWAL_LANDLORD_REJECTED", handleUpdate);
-      };
-    }
-  }, [socket, workspaceId, queryClient]);
 
   if (loading) {
     return (

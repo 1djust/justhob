@@ -17,7 +17,7 @@ import {
 } from "../services/subscription-lifecycle";
 import { reconcileWorkspaceExpiredLeases } from "../services/lease-expiry-lifecycle";
 import { ensureLeaseExpirySchema } from "../lib/lease-expiry-schema";
-import { startOfUtcDay } from "../lib/lease-dates";
+import { addUtcDays, startOfUtcDay } from "../lib/lease-dates";
 import { WelcomeService } from "../services/welcome-service";
 import { costGuard } from "../lib/cost-guard";
 
@@ -348,12 +348,12 @@ export default async function workspaceRoutes(fastify: FastifyInstance) {
 
       const now = new Date();
       const todayUtc = startOfUtcDay(now);
-      const ninetyDaysFromNow = new Date(todayUtc.getTime() + 90 * 86_400_000);
+      const ninetyOneDaysFromNow = addUtcDays(todayUtc, 91);
 
       const expiringSoonWhere: import("@prisma/client").Prisma.LeaseWhereInput =
       {
-        status: "ACTIVE",
-        endDate: { gte: todayUtc, lte: ninetyDaysFromNow },
+        status: { in: ["ACTIVE", "PENDING_RENEWAL"] },
+        endDate: { gte: todayUtc, lt: ninetyOneDaysFromNow },
         tenant: { workspaceId, deletedAt: null },
         property: { deletedAt: null },
       };

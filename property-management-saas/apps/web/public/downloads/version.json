@@ -1,14 +1,14 @@
 {
-    "latestVersion":  "0.3.15",
-    "latestBuildNumber":  2033,
+    "latestVersion":  "0.3.16",
+    "latestBuildNumber":  2034,
     "isMandatory":  false,
     "downloadUrl":  "https://propertystack.vercel.app/downloads/propertystack-tenant.apk",
-    "sha256":  "dbe922e4a482d267c52f79bb0bdd27f4e607d8d95301bd64c1fae8f4d1986ef1",
-    "releaseNotes":  "Version 0.3.15 introduces background resumable app updates that keep downloading even when your phone screen locks.",
+    "sha256":  "6aafa77b14b0c05cc0eaec6611a55159e9def3afd1ec15e4140aeac5dcdf68fa",
+    "releaseNotes":  "Version 0.3.16 introduces proactive 3-stage lease expiry alerts, multi-lease visibility, and reliable notification details for tenants, landlords, and property managers.",
     "highlights":  [
-                       "Background Update Downloads: Updates now run in a native Android foreground service, so downloads continue even if your screen locks or you switch apps.",
-                       "Automatic Resume on Network Drops: Interrupted downloads save progress and resume automatically using HTTP Range requests instead of restarting from 0%.",
-                       "Live Progress \u0026 Ready Notification: Track download percentage in your notification shade and tap the completion alert to install right away.",
-                       "Seamless Re-Attach on Wake: Reopening PropertyStack shows your live download progress or goes straight to Install Update if it already finished."
+                       "Proactive Lease Expiry Alerts: Tenants now see clear home-screen banners across all three expiry stages (90-day upcoming, 30-day urgent, and expired holdover) before a renewal offer is sent.",
+                       "Multi-Lease \u0026 Renewal Visibility: Tenants with multiple units automatically see their most urgent lease first, with an inline lease switcher and full pending renewal offer support.",
+                       "Improved Notification Details \u0026 Routing: Tapping any alert now opens the full untruncated message with role-aware navigation directly to your lease status or renewals pipeline.",
+                       "Consistent Expiry Countdowns \u0026 Pipeline Controls: Aligned UTC lease countdowns across mobile and web, added the 31-90 day KPI summary card, and refined expired holdover tenancy actions."
                    ]
 }

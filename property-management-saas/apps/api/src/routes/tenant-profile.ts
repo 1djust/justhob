@@ -12,7 +12,10 @@ import {
   type RealtimeEmitter,
 } from "../services/subscription-lifecycle";
 import { reconcileWorkspaceExpiredLeases } from "../services/lease-expiry-lifecycle";
-import { resolveRestoredLeaseStatus } from "../lib/lease-dates";
+import {
+  resolveRestoredLeaseStatus,
+  sortLeasesByUrgency,
+} from "../lib/lease-dates";
 import { clearWorkspaceCache } from "../lib/cache";
 import {
   parsePositiveMoney,
@@ -67,12 +70,16 @@ async function getAuthenticatedTenant(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return { user: null, tenant: null, workspaceId: null };
 
-  // Strategy 1: Find direct Tenant record by ID or email
+  const normalizedEmail = user.email?.trim() || null;
+
+  // Strategy 1: Find direct Tenant record by ID or case-insensitive email
   let tenant = await prisma.tenant.findFirst({
     where: {
       OR: [
         { id: userId },
-        ...(user.email ? [{ email: user.email }] : []),
+        ...(normalizedEmail
+          ? [{ email: { equals: normalizedEmail, mode: "insensitive" as const } }]
+          : []),
       ],
       deletedAt: null,
     },
@@ -90,7 +97,9 @@ async function getAuthenticatedTenant(userId: string) {
       tenant = await prisma.tenant.findFirst({
         where: {
           workspaceId,
-          ...(user.email ? { email: user.email } : {}),
+          ...(normalizedEmail
+            ? { email: { equals: normalizedEmail, mode: "insensitive" as const } }
+            : {}),
           deletedAt: null,
         },
       });
@@ -116,13 +125,22 @@ async function getAuthenticatedTenant(userId: string) {
       }).catch(() => { });
     }
 
-    // 2. Link tenant ID if created with temp ID
-    if (tenant.id !== user.id && user.email && tenant.email === user.email) {
-      await prisma.tenant.update({
-        where: { id: tenant.id },
-        data: { id: user.id },
-      }).catch(() => { });
-      tenant.id = user.id;
+    // 2. Link tenant ID if created with temp ID (only mutate in-memory ID after DB update succeeds)
+    if (
+      tenant.id !== user.id &&
+      normalizedEmail &&
+      tenant.email &&
+      tenant.email.trim().toLowerCase() === normalizedEmail.toLowerCase()
+    ) {
+      try {
+        await prisma.tenant.update({
+          where: { id: tenant.id },
+          data: { id: user.id },
+        });
+        tenant.id = user.id;
+      } catch {
+        // Keep existing tenant.id if FK constraints prevent primary key migration
+      }
     }
   }
 
@@ -166,6 +184,14 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
                 name: true,
                 address: true,
                 owner: { select: { id: true, name: true, email: true } },
+              },
+            },
+            unit: {
+              select: {
+                id: true,
+                unitNumber: true,
+                type: true,
+                status: true,
               },
             },
             renewalOffers: {
@@ -213,19 +239,8 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
     // Resolve each lease's rent payment bank account strictly from the assigned landlord.
     // Workspace/manager bank accounts are disallowed; pending change requests are ignored
     // so tenants always see only the landlord's active approved account.
-    // Sort leases so active/pending leases appear before holdover EXPIRED leases
-    const leaseOrder: Record<string, number> = {
-      ACTIVE: 0,
-      PENDING_RENEWAL: 1,
-      PENDING_SIGNATURE: 2,
-      PENDING_LEGAL_UPLOAD: 3,
-      PENDING_LEGAL_VERIFICATION: 4,
-      REJECTED: 5,
-      EXPIRED: 6,
-    };
-    const sortedLeases = [...(tenant.leases || [])].sort(
-      (a, b) => (leaseOrder[a.status] ?? 9) - (leaseOrder[b.status] ?? 9),
-    );
+    // Sort leases by urgency: EXPIRED holdover first (oldest endDate), then ACTIVE/PENDING_RENEWAL by soonest endDate ASC
+    const sortedLeases = sortLeasesByUrgency(tenant.leases || []);
 
     const leasesWithPaymentInfo = await Promise.all(
       sortedLeases.map(async (lease) => {
@@ -1110,15 +1125,24 @@ export default async function tenantProfileRoutes(fastify: FastifyInstance) {
           .emit("NOTIFICATION_CREATED", notif);
       }
 
-      const room = `workspace:${workspaceId}`;
+      const eventName = accept ? "LEASE_RENEWED" : "LEASE_RENEWAL_REJECTED";
+      const eventLeaseId = txResult.newLeaseId || offer.lease.id;
+      const eventPayload = {
+        leaseId: eventLeaseId,
+        message: accept
+          ? `Tenant ${offer.lease.tenant.name} accepted the lease renewal offer.`
+          : `Tenant ${offer.lease.tenant.name} rejected the lease renewal offer.`,
+      };
+
+      // Emit renewal outcome strictly to workspace management and the acting tenant (never broadcast to other tenants)
+      fastify.io.to(`workspace-mgmt:${workspaceId}`).emit(eventName, eventPayload);
+      fastify.io.to(`user:${userId}`).emit(eventName, eventPayload);
       fastify.io
-        .to(room)
-        .emit(accept ? "LEASE_RENEWED" : "LEASE_RENEWAL_REJECTED", {
-          leaseId: txResult.newLeaseId || offer.lease.id,
-          message: accept
-            ? "A lease renewal offer was accepted."
-            : "A lease renewal offer was rejected.",
-        });
+        .to(`workspace-mgmt:${workspaceId}`)
+        .emit("LEASE_UPDATED", { leaseId: eventLeaseId });
+      fastify.io
+        .to(`user:${userId}`)
+        .emit("LEASE_UPDATED", { leaseId: eventLeaseId });
       clearWorkspaceCache(workspaceId);
 
       return reply.send({ offer: txResult.updatedOffer });

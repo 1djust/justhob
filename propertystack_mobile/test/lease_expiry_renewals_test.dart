@@ -611,11 +611,12 @@ void main() {
       expect(find.text('Approve & Send'), findsNothing);
       expect(find.text('Decline'), findsNothing);
 
-      // Filter to EXPIRED_HOLDOVER via chip
+      // Filter to EXPIRED_HOLDOVER via chip (L2: includes expired holdovers even when declined)
       await tester.tap(find.text('Expired (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Bola Holdover'), findsOneWidget);
-      expect(find.text('Unit Occupied (Holdover)'), findsOneWidget);
+      expect(find.text('Dami Declined'), findsOneWidget);
+      expect(find.text('Unit Occupied (Holdover)'), findsNWidgets(2));
       expect(find.text('Chidi Urgent'), findsNothing);
 
       // Filter to URGENT_30D via chip — active lease must NOT show Holdover

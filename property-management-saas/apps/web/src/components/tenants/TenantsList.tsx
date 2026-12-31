@@ -17,7 +17,6 @@ import {
   FileText,
 } from "lucide-react";
 import { apiFetch, API_BASE_URL } from "@/lib/api";
-import { useRealtime } from "@/components/providers/RealtimeProvider";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { sanitizeUrl } from "@/lib/sanitize-url";
 import { openSignedAsset, useSignedAssetUrl } from "@/lib/signed-asset";
@@ -116,7 +115,6 @@ export function TenantsList({
   canRequestLegalDraft = true,
 }: TenantProps) {
   const queryClient = useQueryClient();
-  const { socket, isConnected } = useRealtime();
   const [showForm, setShowForm] = React.useState(false);
   const [assigningTenantId, setAssigningTenantId] = React.useState<
     string | null
@@ -179,29 +177,7 @@ export function TenantsList({
     }
   }, [tenants, onLeasesLoaded]);
 
-  React.useEffect(() => {
-    if (!socket || !isConnected) return;
-    const handleUpdate = () =>
-      queryClient.invalidateQueries({ queryKey: ["tenants", workspaceId] });
-    socket.on("TENANT_CREATED", handleUpdate);
-    socket.on("TENANT_DELETED", handleUpdate);
-    socket.on("LEASE_UPDATED", handleUpdate);
-    socket.on("LEASE_RENEWED", handleUpdate);
-    socket.on("LEASE_RENEWAL_REJECTED", handleUpdate);
-    socket.on("LEASE_RENEWAL_APPROVAL_NEEDED", handleUpdate);
-    socket.on("LEASE_RENEWAL_LANDLORD_APPROVED", handleUpdate);
-    socket.on("LEASE_RENEWAL_LANDLORD_REJECTED", handleUpdate);
-    return () => {
-      socket.off("TENANT_CREATED", handleUpdate);
-      socket.off("TENANT_DELETED", handleUpdate);
-      socket.off("LEASE_UPDATED", handleUpdate);
-      socket.off("LEASE_RENEWED", handleUpdate);
-      socket.off("LEASE_RENEWAL_REJECTED", handleUpdate);
-      socket.off("LEASE_RENEWAL_APPROVAL_NEEDED", handleUpdate);
-      socket.off("LEASE_RENEWAL_LANDLORD_APPROVED", handleUpdate);
-      socket.off("LEASE_RENEWAL_LANDLORD_REJECTED", handleUpdate);
-    };
-  }, [socket, isConnected, workspaceId, queryClient]);
+  // Realtime query invalidations for tenants are coalesced centrally in RealtimeProvider.
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -558,21 +534,49 @@ export function TenantsList({
     },
   });
 
-  const getPrimaryLease = (tenant: Tenant) => {
-    const activeLease = tenant.leases?.find((l) => l.status === "ACTIVE");
-    const pendingRenewalLease = tenant.leases?.find(
-      (l) => l.status === "PENDING_RENEWAL",
-    );
-    const holdoverLease = tenant.leases?.find(
-      (l) => l.status === "EXPIRED" && !l.renewedToLeaseId,
-    );
-    return (
-      activeLease ||
-      pendingRenewalLease ||
-      holdoverLease ||
-      tenant.leases?.[0] ||
-      null
-    );
+  const getPrimaryLease = (tenant: Tenant): Lease | null => {
+    const leases = tenant.leases ?? [];
+    if (leases.length === 0) return null;
+
+    const getUrgencyRank = (lease: Lease): number => {
+      const days = lease.endDate ? calendarDaysRemaining(lease.endDate) : null;
+      if (
+        (lease.status === "EXPIRED" && !lease.renewedToLeaseId) ||
+        ((lease.status === "ACTIVE" || lease.status === "PENDING_RENEWAL") &&
+          days !== null &&
+          days < 0)
+      ) {
+        return 0;
+      }
+      if (lease.status === "ACTIVE" || lease.status === "PENDING_RENEWAL") {
+        return 1;
+      }
+      if (
+        lease.status === "PENDING_SIGNATURE" ||
+        lease.status === "PENDING_LANDLORD_SIGNATURE" ||
+        lease.status === "LANDLORD_SIGNED" ||
+        lease.status === "PENDING_LEGAL_UPLOAD" ||
+        lease.status === "PENDING_LEGAL_VERIFICATION" ||
+        lease.status === "REJECTED"
+      ) {
+        return 2;
+      }
+      return 3;
+    };
+
+    const sorted = [...leases].sort((a, b) => {
+      const rankDiff = getUrgencyRank(a) - getUrgencyRank(b);
+      if (rankDiff !== 0) return rankDiff;
+      const endA = a.endDate
+        ? new Date(a.endDate).getTime()
+        : Number.POSITIVE_INFINITY;
+      const endB = b.endDate
+        ? new Date(b.endDate).getTime()
+        : Number.POSITIVE_INFINITY;
+      return endA - endB;
+    });
+
+    return sorted[0] ?? null;
   };
 
   const getTenantStatus = (lease: Lease | null) => {
@@ -582,6 +586,20 @@ export function TenantsList({
         color: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
       };
     if (lease.status !== "ACTIVE") {
+      if (lease.status === "EXPIRED" && !lease.renewedToLeaseId) {
+        return {
+          label: "Expired (Holdover)",
+          color:
+            "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400",
+        };
+      }
+      if (lease.status === "PENDING_RENEWAL") {
+        return {
+          label: "Pending Renewal",
+          color:
+            "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400",
+        };
+      }
       if (lease.status === "PENDING_SIGNATURE") {
         return {
           label: "Pending Signature",
@@ -909,8 +927,9 @@ export function TenantsList({
                     "ACTIVE",
                     "PENDING_RENEWAL",
                   ].includes(primary.status);
-                const isActionsDisabled =
-                  primary && primary.status === "PENDING_LEGAL_VERIFICATION";
+                const isActionsDisabled = Boolean(
+                  primary && primary.status === "PENDING_LEGAL_VERIFICATION",
+                );
                 const status = getTenantStatus(primary);
                 const shortId = t.id.split("-")[0].toUpperCase();
                 const attachmentName =
@@ -1155,6 +1174,9 @@ export function TenantsList({
                         {primary?.property?.name ? (
                           <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-200 line-clamp-1">
                             {primary.property.name}
+                            {primary.unit?.unitNumber
+                              ? ` · Unit ${primary.unit.unitNumber}`
+                              : ""}
                           </p>
                         ) : (
                           <button
@@ -1200,11 +1222,32 @@ export function TenantsList({
                             ? "Rent Status"
                             : "Status"}
                         </p>
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${status.color}`}
-                        >
-                          {status.label}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${status.color}`}
+                          >
+                            {status.label}
+                          </span>
+                          {primary?.endDate &&
+                            (primary.status === "ACTIVE" ||
+                              primary.status === "PENDING_RENEWAL" ||
+                              (primary.status === "EXPIRED" &&
+                                !primary.renewedToLeaseId)) && (
+                              <span
+                                className={`text-[10px] font-semibold ${
+                                  calendarDaysRemaining(primary.endDate) < 0 ||
+                                  calendarDaysRemaining(primary.endDate) <= 30
+                                    ? "text-rose-600 dark:text-rose-400"
+                                    : calendarDaysRemaining(primary.endDate) <=
+                                        90
+                                      ? "text-amber-600 dark:text-amber-400"
+                                      : "text-zinc-500 dark:text-zinc-400"
+                                }`}
+                              >
+                                {formatLeaseCountdown(primary.endDate)}
+                              </span>
+                            )}
+                        </div>
                       </div>
                       {primary?.status === "REJECTED" &&
                         primary.rejectionReason && (
@@ -1364,9 +1407,10 @@ export function TenantsList({
                         "ACTIVE",
                         "PENDING_RENEWAL",
                       ].includes(primary.status);
-                    const isActionsDisabled =
+                    const isActionsDisabled = Boolean(
                       primary &&
-                      primary.status === "PENDING_LEGAL_VERIFICATION";
+                        primary.status === "PENDING_LEGAL_VERIFICATION",
+                    );
                     const status = getTenantStatus(primary);
                     const shortId = t.id.split("-")[0].toUpperCase();
                     const attachmentName =

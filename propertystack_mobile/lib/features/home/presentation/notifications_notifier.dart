@@ -19,6 +19,8 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<NotificationIt
   final NotificationRepository _repository;
   StreamSubscription? _socketSubscription;
   Timer? _pollTimer;
+  final Set<String> _pendingReadIds = <String>{};
+  bool _pendingMarkAllRead = false;
 
   NotificationsNotifier(this._repository) : super(const AsyncValue.loading()) {
     fetchNotifications();
@@ -54,10 +56,17 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<NotificationIt
   Future<void> fetchNotifications() async {
     try {
       final notifications = await _repository.getNotifications();
-      // Sort by creation date descending
+      // Sort by creation date descending and preserve in-flight optimistic reads
       notifications.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      final merged = notifications
+          .map(
+            (n) => (_pendingMarkAllRead || _pendingReadIds.contains(n.id))
+                ? n.copyWith(isRead: true)
+                : n,
+          )
+          .toList();
       if (mounted) {
-        state = AsyncValue.data(notifications);
+        state = AsyncValue.data(merged);
       }
     } catch (e, stack) {
       debugPrint('Caught error: $stack');
@@ -68,26 +77,64 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<NotificationIt
   }
 
   Future<void> markAllAsRead() async {
+    final previousData = state.value;
+    _pendingMarkAllRead = true;
+    if (previousData != null && mounted) {
+      state = AsyncValue.data(
+        previousData.map((n) => n.copyWith(isRead: true)).toList(),
+      );
+    }
     try {
       await _repository.markAllAsRead();
-      final currentData = state.value ?? [];
-      state = AsyncValue.data(
-        currentData.map((n) => n.copyWith(isRead: true)).toList(),
-      );
+      _pendingMarkAllRead = false;
     } catch (e, stack) {
+      _pendingMarkAllRead = false;
+      if (previousData != null && mounted) {
+        state = AsyncValue.data(previousData);
+      }
       debugPrint('Error marking all as read: $e\n$stack');
       rethrow;
     }
   }
 
   Future<void> markAsRead(String id) async {
+    final currentData = state.value;
+    NotificationItem? target;
+    if (currentData != null) {
+      for (final n in currentData) {
+        if (n.id == id) {
+          target = n;
+          break;
+        }
+      }
+    }
+    if (target != null && target.isRead) {
+      return;
+    }
+    final previousIsRead = target?.isRead ?? false;
+
+    _pendingReadIds.add(id);
+    if (currentData != null && mounted) {
+      state = AsyncValue.data(
+        currentData
+            .map((n) => n.id == id ? n.copyWith(isRead: true) : n)
+            .toList(),
+      );
+    }
+
     try {
       await _repository.markAsRead(id);
-      final currentData = state.value ?? [];
-      state = AsyncValue.data(
-        currentData.map((n) => n.id == id ? n.copyWith(isRead: true) : n).toList(),
-      );
+      _pendingReadIds.remove(id);
     } catch (e, stack) {
+      _pendingReadIds.remove(id);
+      final latestData = state.value;
+      if (latestData != null && mounted) {
+        state = AsyncValue.data(
+          latestData
+              .map((n) => n.id == id ? n.copyWith(isRead: previousIsRead) : n)
+              .toList(),
+        );
+      }
       debugPrint('Error marking as read: $e\n$stack');
       rethrow;
     }

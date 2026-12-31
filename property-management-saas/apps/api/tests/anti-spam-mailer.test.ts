@@ -114,7 +114,7 @@ describe("Anti-Spam Mailer Engine & Sanitization", () => {
     expect(rendered).toContain("resident@example.com");
     expect(rendered).toContain("PropertyStack Inc. All rights reserved.");
     expect(rendered).toContain("Notification Preferences");
-    expect(rendered).toContain("https://propertystack.vercel.app/settings/notifications");
+    expect(rendered).toContain("https://propertystack.vercel.app/dashboard/settings");
     expect(rendered).toContain("propertystack.vercel.app");
     expect(rendered).toContain("#0A192F"); // Official brand header color
     expect(rendered).toContain("Your account profile has been updated on PropertyStack.");

@@ -270,14 +270,54 @@ export default function DashboardPage(): React.JSX.Element {
     [],
   );
 
+  // Join workspace socket room whenever workspace or socket connection changes
   React.useEffect(() => {
     if (selectedWorkspaceId) {
       joinWorkspace(selectedWorkspaceId);
+    }
+  }, [selectedWorkspaceId, isConnected, joinWorkspace]);
+
+  // Preload properties & leases only when workspace changes (not on socket reconnect flips)
+  React.useEffect(() => {
+    if (selectedWorkspaceId) {
       reloadWorkspaceEntities(selectedWorkspaceId, "all");
     }
-  }, [selectedWorkspaceId, isConnected, joinWorkspace, reloadWorkspaceEntities]);
+  }, [selectedWorkspaceId, reloadWorkspaceEntities]);
 
   React.useEffect(() => {
+    const pendingScopes = new Set<"properties" | "leases">();
+    let entityTimer: ReturnType<typeof setTimeout> | null = null;
+    let userRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleEntityReload = (
+      wsId: string,
+      scope: "properties" | "leases",
+    ) => {
+      pendingScopes.add(scope);
+      if (entityTimer !== null) return;
+      entityTimer = setTimeout(() => {
+        entityTimer = null;
+        const needProps = pendingScopes.has("properties");
+        const needLeases = pendingScopes.has("leases");
+        pendingScopes.clear();
+        if (needProps && needLeases) {
+          reloadWorkspaceEntities(wsId, "all");
+        } else if (needProps) {
+          reloadWorkspaceEntities(wsId, "properties");
+        } else if (needLeases) {
+          reloadWorkspaceEntities(wsId, "leases");
+        }
+      }, 300);
+    };
+
+    const scheduleUserRefresh = () => {
+      if (userRefreshTimer !== null) return;
+      userRefreshTimer = setTimeout(() => {
+        userRefreshTimer = null;
+        void refreshUser();
+      }, 300);
+    };
+
     const handleRealtimeEvent = (evt: Event) => {
       const detail = (evt as CustomEvent<RealtimeDomEventDetail>).detail;
       if (!detail) return;
@@ -295,7 +335,7 @@ export default function DashboardPage(): React.JSX.Element {
             notifType.startsWith("SUBSCRIPTION_")));
 
       if (isPlanOrAccountEvent) {
-        void refreshUser();
+        scheduleUserRefresh();
       }
 
       if (!selectedWorkspaceId) return;
@@ -307,25 +347,31 @@ export default function DashboardPage(): React.JSX.Element {
         detail.type === "RECONNECTED" ||
         detail.type === "TAB_VISIBLE"
       ) {
-        reloadWorkspaceEntities(selectedWorkspaceId, "properties");
+        scheduleEntityReload(selectedWorkspaceId, "properties");
       }
 
       if (
         detail.type === "LEASE_UPDATED" ||
         detail.type === "LEASE_RENEWED" ||
+        detail.type === "LEASE_RENEWAL_OFFER" ||
+        detail.type === "LEASE_RENEWAL_APPROVAL_NEEDED" ||
+        detail.type === "LEASE_RENEWAL_LANDLORD_APPROVED" ||
+        detail.type === "LEASE_RENEWAL_LANDLORD_REJECTED" ||
         detail.type === "LEASE_RENEWAL_REJECTED" ||
         detail.type === "TENANT_CREATED" ||
         detail.type === "TENANT_DELETED" ||
         detail.type === "RECONNECTED" ||
         detail.type === "TAB_VISIBLE"
       ) {
-        reloadWorkspaceEntities(selectedWorkspaceId, "leases");
+        scheduleEntityReload(selectedWorkspaceId, "leases");
       }
     };
 
     window.addEventListener(REALTIME_DOM_EVENT, handleRealtimeEvent);
     return () => {
       window.removeEventListener(REALTIME_DOM_EVENT, handleRealtimeEvent);
+      if (entityTimer !== null) clearTimeout(entityTimer);
+      if (userRefreshTimer !== null) clearTimeout(userRefreshTimer);
     };
   }, [selectedWorkspaceId, refreshUser, reloadWorkspaceEntities]);
 

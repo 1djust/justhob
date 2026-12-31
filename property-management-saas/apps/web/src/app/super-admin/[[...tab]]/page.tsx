@@ -152,8 +152,8 @@ export default function SuperAdminPage(): React.JSX.Element {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center text-zinc-400">
-        <div className="w-12 h-12 rounded-full border-2 border-emerald-500/20 border-t-emerald-500 animate-spin mb-4" />
+      <div className="min-h-screen bg-[#060B19] flex flex-col items-center justify-center text-slate-400">
+        <div className="w-12 h-12 rounded-full border-2 border-[#0066FF]/20 border-t-[#0066FF] animate-spin mb-4" />
         <p className="text-sm font-mono tracking-wider uppercase">
           Authenticating Super Admin Session...
         </p>
@@ -163,9 +163,9 @@ export default function SuperAdminPage(): React.JSX.Element {
 
   return (
     <IdleTimeoutProvider redirectTo="/admin/login">
-      <div className="min-h-screen bg-zinc-50/70 dark:bg-zinc-950 text-foreground flex flex-col transition-colors duration-200">
+      <div className="min-h-screen bg-background text-foreground flex flex-col transition-colors duration-200">
       {/* Top God-Mode Command Bar */}
-      <header className="h-16 border-b border-border/80 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-50 transition-colors duration-200">
+      <header className="h-16 border-b border-slate-200 dark:border-slate-800/90 bg-white/95 dark:bg-[#081021]/95 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-50 transition-colors duration-200">
         <Link
           href="/super-admin"
           prefetch={false}
@@ -177,12 +177,12 @@ export default function SuperAdminPage(): React.JSX.Element {
           }}
           className="flex items-center gap-3 cursor-pointer"
         >
-          <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+          <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] dark:bg-[#0066FF]/15 border border-[#BFDBFE] dark:border-[#3B82F6]/30 flex items-center justify-center text-[#0066FF] dark:text-[#60A5FA]">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-extrabold tracking-tight text-foreground text-base">
+              <span className="font-extrabold tracking-tight text-[#0A192F] dark:text-slate-50 text-base">
                 PropertyStack
               </span>
               <span className="px-2 py-0.5 text-[9px] font-mono font-black uppercase tracking-wider rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25">
@@ -197,7 +197,7 @@ export default function SuperAdminPage(): React.JSX.Element {
 
         {/* Global telemetry & Admin Profile */}
         <div className="flex items-center gap-3 md:gap-4">
-          <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-950 border border-border text-xs">
+          <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-[#0D1829] border border-slate-200 dark:border-slate-800 text-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span className="text-muted-foreground font-mono font-medium">
               System: Operational
@@ -228,11 +228,14 @@ export default function SuperAdminPage(): React.JSX.Element {
       </header>
 
       {/* Main Workspace Layout */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex">
         {/* Navigation Sidebar */}
-        <aside className="w-64 border-r border-border/80 bg-white/70 dark:bg-zinc-900/60 backdrop-blur-md p-4 flex flex-col justify-between shrink-0 hidden md:flex transition-colors duration-200">
-          <nav className="space-y-1">
-            <div className="px-3 pb-2 text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground/80">
+        <aside
+          aria-label="Super Admin Navigation"
+          className="hidden md:flex flex-col justify-between fixed top-16 bottom-0 left-0 z-40 w-64 border-r border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#081021] p-4 overflow-hidden transition-colors duration-200"
+        >
+          <nav className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-1">
+            <div className="px-3 pb-2 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Platform Governance
             </div>
             {TABS.map((tab) => {
@@ -251,14 +254,17 @@ export default function SuperAdminPage(): React.JSX.Element {
                       handleTabChange(tab.id);
                     }
                   }}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                  className={`group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                     isActive
-                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 shadow-sm"
-                      : "text-muted-foreground hover:text-foreground hover:bg-zinc-100/80 dark:hover:bg-zinc-800/50"
+                      ? "bg-[#EFF6FF] dark:bg-[#0066FF]/15 text-[#0A192F] dark:text-white ring-1 ring-[#BFDBFE]/80 dark:ring-[#3B82F6]/30"
+                      : "text-slate-600 dark:text-slate-400 hover:text-[#0A192F] dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-[#13223D]/70"
                   }`}
                 >
+                  {isActive && (
+                    <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-[#0066FF] dark:bg-[#3B82F6]" />
+                  )}
                   <Icon
-                    className={`w-4 h-4 ${isActive ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}
+                    className={`w-4 h-4 transition-colors ${isActive ? "text-[#0066FF] dark:text-[#60A5FA]" : "text-slate-500 dark:text-slate-400 group-hover:text-[#0A192F] dark:group-hover:text-slate-200"}`}
                   />
                   <span>{tab.label}</span>
                 </Link>
@@ -266,16 +272,16 @@ export default function SuperAdminPage(): React.JSX.Element {
             })}
           </nav>
 
-          <div className="p-3.5 rounded-2xl bg-zinc-100/80 dark:bg-zinc-950 border border-border/80 text-[11px] text-muted-foreground space-y-1.5">
+          <div className="shrink-0 mt-4 p-3.5 rounded-2xl bg-slate-50/90 dark:bg-[#0D1829] border border-slate-200/90 dark:border-slate-800 text-[11px] text-muted-foreground space-y-1.5">
             <div className="flex justify-between">
               <span>Security Level:</span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-mono font-bold">
+              <span className="text-[#0066FF] dark:text-[#60A5FA] font-mono font-bold">
                 Tier-4 Root
               </span>
             </div>
             <div className="flex justify-between">
               <span>API Gateway:</span>
-              <span className="text-foreground font-mono font-medium">
+              <span className="text-[#0A192F] dark:text-slate-100 font-mono font-medium">
                 Render Prod
               </span>
             </div>
@@ -283,7 +289,7 @@ export default function SuperAdminPage(): React.JSX.Element {
         </aside>
 
         {/* Content Area */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 bg-zinc-50/70 dark:bg-zinc-950 transition-colors duration-200">
+        <main className="flex-1 min-w-0 md:ml-64 p-4 md:p-6 lg:p-8 bg-background transition-colors duration-200">
           <div className="max-w-7xl mx-auto space-y-6">
             {/* Mobile Tab Pills */}
             <div className="md:hidden flex gap-2 overflow-x-auto pb-2 scrollbar-none">
@@ -305,11 +311,13 @@ export default function SuperAdminPage(): React.JSX.Element {
                     }}
                     className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs whitespace-nowrap font-semibold transition-all cursor-pointer ${
                       isActive
-                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
-                        : "bg-card text-muted-foreground border border-border"
+                        ? "bg-[#EFF6FF] dark:bg-[#0066FF]/15 text-[#0A192F] dark:text-white border border-[#BFDBFE] dark:border-[#3B82F6]/35"
+                        : "bg-card text-slate-600 dark:text-slate-400 border border-border"
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon
+                      className={`w-3.5 h-3.5 ${isActive ? "text-[#0066FF] dark:text-[#60A5FA]" : ""}`}
+                    />
                     <span>{tab.label}</span>
                   </Link>
                 );
@@ -329,7 +337,7 @@ export default function SuperAdminPage(): React.JSX.Element {
       {showLogoutConfirm && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-150">
           <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+            className="absolute inset-0 bg-[#060B19]/65 backdrop-blur-sm transition-opacity"
             onClick={() => !isLoggingOut && setShowLogoutConfirm(false)}
           />
           <div className="relative w-full max-w-sm rounded-3xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">

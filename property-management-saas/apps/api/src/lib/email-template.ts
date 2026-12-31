@@ -109,7 +109,7 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
                 }
               </p>
               <p style="margin: 0 0 8px 0; font-size: 11px; color: #94a3b8;">
-                To manage your email preferences, visit <a href="https://propertystack.vercel.app/settings/notifications" style="color: #0066FF; text-decoration: underline;">Notification Preferences</a>.
+                To manage your email preferences, visit <a href="https://propertystack.vercel.app/dashboard/settings" style="color: #0066FF; text-decoration: underline;">Notification Preferences</a>.
               </p>
               <p style="margin: 0; font-size: 12px; color: #94a3b8;">
                 &copy; ${currentYear} PropertyStack Inc. All rights reserved.

@@ -34,8 +34,6 @@ import {
   User,
   FileText,
   FlaskConical,
-  Trash2,
-  Globe,
   Upload,
   ExternalLink,
 } from "lucide-react";
@@ -207,7 +205,7 @@ function StatusBadge({ status }: { status: string }) {
     PENDING:
       "bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border-amber-200/50 dark:border-amber-900/30",
     INACTIVE:
-      "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-700/60",
+      "bg-slate-100 dark:bg-[#13223D] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700",
     REJECTED:
       "bg-rose-50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-400 border-rose-200/50 dark:border-rose-900/30",
     PAID: "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200/50 dark:border-emerald-900/30",
@@ -216,11 +214,11 @@ function StatusBadge({ status }: { status: string }) {
     PARTIALLY_PAID:
       "bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border-amber-200/50 dark:border-amber-900/30",
     UNDER_REVIEW:
-      "bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border-blue-200/50 dark:border-blue-900/30",
-    FREE: "bg-zinc-100 dark:bg-zinc-850 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-800",
-    PRO: "bg-indigo-50 dark:bg-indigo-950/20 text-indigo-700 dark:text-indigo-400 border-indigo-200/50 dark:border-indigo-900/30",
+      "bg-[#EFF6FF] dark:bg-[#0066FF]/15 text-[#0052CC] dark:text-[#60A5FA] border-[#BFDBFE] dark:border-[#3B82F6]/30",
+    FREE: "bg-slate-100 dark:bg-[#13223D] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700",
+    PRO: "bg-[#EFF6FF] text-[#0052CC] border-[#BFDBFE] dark:bg-[#0066FF]/20 dark:text-[#60A5FA] dark:border-[#3B82F6]/40",
     ENTERPRISE:
-      "bg-teal-50 dark:bg-teal-950/20 text-teal-700 dark:text-teal-400 border-teal-200/50 dark:border-teal-900/30",
+      "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60",
   };
 
   return (
@@ -228,7 +226,7 @@ function StatusBadge({ status }: { status: string }) {
       className={cn(
         "px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-tight border",
         styles[status] ||
-        "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-700/60",
+        "bg-slate-100 dark:bg-[#13223D] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700",
       )}
     >
       {status.replace(/_/g, " ")}
@@ -381,7 +379,7 @@ export function AdminDashboard({
               <span className="text-[10px] font-bold text-muted-foreground/50">
                 /
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#0066FF] dark:text-[#60A5FA]">
                 {currentHeader.label}
               </span>
             </div>
@@ -492,20 +490,20 @@ function OverviewTab() {
       value: (stats?.totalUsers || 0).toLocaleString(),
       sub: `${stats?.activeUsers || 0} active`,
       icon: Users,
-      color: "text-blue-600 dark:text-blue-400",
-      bg: "bg-blue-50 dark:bg-blue-950/20",
+      color: "text-[#0066FF] dark:text-[#60A5FA]",
+      bg: "bg-[#EFF6FF] dark:bg-[#0066FF]/15",
       sparkline: stats?.trends?.users || [0, 0, 0, 0, 0, 0, 0],
-      sparkColor: "#3b82f6",
+      sparkColor: "#0066FF",
     },
     {
       label: "Workspaces",
       value: (stats?.totalWorkspaces || 0).toLocaleString(),
       sub: `${stats?.activeWorkspaces || 0} active`,
       icon: Building2,
-      color: "text-indigo-600 dark:text-indigo-400",
-      bg: "bg-indigo-50 dark:bg-indigo-950/20",
+      color: "text-[#0A192F] dark:text-[#60A5FA]",
+      bg: "bg-slate-100 dark:bg-[#13223D]",
       sparkline: stats?.trends?.workspaces || [0, 0, 0, 0, 0, 0, 0],
-      sparkColor: "#6366f1",
+      sparkColor: "#0066FF",
     },
     {
       label: "Properties",
@@ -522,10 +520,10 @@ function OverviewTab() {
       value: (stats?.activeLeases || 0).toLocaleString(),
       sub: `of ${stats?.totalLeases || 0} total`,
       icon: UserCheck,
-      color: "text-teal-600 dark:text-teal-400",
-      bg: "bg-teal-50 dark:bg-teal-950/20",
+      color: "text-[#0066FF] dark:text-[#60A5FA]",
+      bg: "bg-[#EFF6FF] dark:bg-[#0066FF]/15",
       sparkline: stats?.trends?.leases || [0, 0, 0, 0, 0, 0, 0],
-      sparkColor: "#14b8a6",
+      sparkColor: "#0066FF",
     },
     {
       label: "Revenue (Paid)",
@@ -703,14 +701,13 @@ function OverviewTab() {
               <span
                 className={cn(
                   "w-1.5 h-1.5 rounded-full animate-pulse",
-                  stat.color.includes("emerald") ||
-                    stat.color.includes("teal") ||
-                    stat.color.includes("blue") ||
-                    stat.color.includes("indigo")
-                    ? "bg-emerald-500"
-                    : stat.color.includes("amber")
-                      ? "bg-amber-500"
-                      : "bg-rose-500",
+                  stat.color.includes("#0066FF") || stat.color.includes("#0A192F")
+                    ? "bg-[#0066FF] dark:bg-[#3B82F6]"
+                    : stat.color.includes("emerald")
+                      ? "bg-emerald-500"
+                      : stat.color.includes("amber")
+                        ? "bg-amber-500"
+                        : "bg-rose-500",
                 )}
               />
               <span className="text-xs text-muted-foreground font-semibold">
@@ -832,13 +829,13 @@ function OverviewTab() {
             {/* Dynamic Interactive Tooltip Widget */}
             {peakCoords && peakCoords.revenue > 0 && (
               <div
-                className="absolute bg-zinc-900 text-white dark:bg-card dark:text-foreground border border-zinc-800 dark:border-border rounded-xl shadow-lg p-2.5 text-center text-[10.5px] w-36 pointer-events-none animate-in fade-in zoom-in-95 duration-300"
+                className="absolute bg-[#0A192F] text-white dark:bg-[#13223D] dark:text-slate-100 border border-slate-700/70 dark:border-slate-700 rounded-xl shadow-lg p-2.5 text-center text-[10.5px] w-36 pointer-events-none animate-in fade-in zoom-in-95 duration-300"
                 style={{
                   left: `calc(${tooltipLeftPct}% - 72px)`,
                   top: `calc(${tooltipTopPct}% - 60px)`,
                 }}
               >
-                <span className="font-bold block text-[10px] text-zinc-400 dark:text-muted-foreground uppercase tracking-wider">
+                <span className="font-bold block text-[10px] text-slate-300 dark:text-slate-300 uppercase tracking-wider">
                   {peakCoords.month} {new Date().getFullYear()}
                 </span>
                 <span className="font-extrabold text-sm block mt-0.5 text-emerald-400 dark:text-emerald-500">
@@ -977,9 +974,9 @@ function OverviewTab() {
             ) => {
               // Create dynamic avatar initials background depending on index
               const avatarColors = [
-                "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
+                "bg-slate-100 text-[#0A192F] dark:bg-[#13223D] dark:text-slate-200",
                 "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300",
-                "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300",
+                "bg-[#EFF6FF] text-[#0052CC] dark:bg-[#0066FF]/20 dark:text-[#60A5FA]",
                 "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
               ];
               const avatarColor = avatarColors[idx % avatarColors.length];
@@ -2750,7 +2747,7 @@ function UpgradeRequestsTab() {
                               req.rejectionReason && (
                                 <div className="group relative">
                                   <Info className="w-4 h-4 text-rose-500 cursor-pointer ml-1" />
-                                  <div className="absolute right-0 bottom-full mb-2.5 hidden group-hover:block w-52 bg-zinc-900 text-white dark:bg-card dark:text-foreground text-xs p-3 rounded-xl shadow-xl border border-zinc-800 dark:border-border z-[100] text-left leading-relaxed font-semibold">
+                                  <div className="absolute right-0 bottom-full mb-2.5 hidden group-hover:block w-52 bg-[#0A192F] text-white dark:bg-[#13223D] dark:text-slate-100 text-xs p-3 rounded-xl shadow-xl border border-slate-700/70 dark:border-slate-700 z-[100] text-left leading-relaxed font-semibold">
                                     Declined reason: {req.rejectionReason}
                                   </div>
                                 </div>
@@ -3130,38 +3127,20 @@ function UsersTab() {
     enabled: !!expandedManagerId,
   });
 
-  const [userType, setUserType] = React.useState<"real" | "test" | "all">("real");
   const [roleFilter, setRoleFilter] = React.useState<string>("ALL");
-  const [showPurgeConfirm, setShowPurgeConfirm] = React.useState(false);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["super-admin-users", page, searchTerm, userType, roleFilter],
+    queryKey: ["super-admin-users", page, searchTerm, roleFilter],
     queryFn: () => {
       const params = new URLSearchParams();
       params.set("page", String(page));
       params.set("limit", "15");
-      params.set("userType", userType);
+      params.set("userType", "all");
       if (roleFilter !== "ALL") params.set("role", roleFilter);
       if (searchTerm) params.set("search", searchTerm);
       return apiFetch(
         `${API_BASE_URL}/api/super-admin/users?${params.toString()}`,
       );
-    },
-  });
-
-  const purgeMutation = useMutation({
-    mutationFn: async () => {
-      return apiFetch(`${API_BASE_URL}/api/super-admin/users/purge-test-users`, {
-        method: "POST",
-      });
-    },
-    onSuccess: (res: any) => {
-      toast.success(res?.message || "Test accounts purged successfully");
-      setShowPurgeConfirm(false);
-      queryClient.invalidateQueries({ queryKey: ["super-admin-users"] });
-    },
-    onError: (err: any) => {
-      toast.error(err?.message || "Failed to purge test accounts");
     },
   });
 
@@ -3189,118 +3168,9 @@ function UsersTab() {
 
   const users: UserAudit[] = data?.users || [];
   const totalPages = data?.totalPages || 1;
-  const counts = data?.counts || { real: 0, test: 0, all: 0 };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      {/* Sub-tabs Segmentation & Actions */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-        {/* Segmented Sub-tabs */}
-        <div className="flex items-center p-1 rounded-2xl bg-muted/60 border border-border self-start">
-          <button
-            onClick={() => {
-              setUserType("real");
-              setPage(1);
-            }}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer",
-              userType === "real"
-                ? "bg-card text-foreground shadow-sm border border-border/80"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Users className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Real Users</span>
-            <span
-              className={cn(
-                "px-2 py-0.5 rounded-full text-[10px] font-mono",
-                userType === "real"
-                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-black"
-                  : "bg-muted text-muted-foreground"
-              )}
-            >
-              {counts.real}
-            </span>
-          </button>
-
-          <button
-            onClick={() => {
-              setUserType("test");
-              setPage(1);
-            }}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer",
-              userType === "test"
-                ? "bg-card text-foreground shadow-sm border border-border/80"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <FlaskConical className="w-3.5 h-3.5 text-amber-500" />
-            <span>Test Accounts</span>
-            <span
-              className={cn(
-                "px-2 py-0.5 rounded-full text-[10px] font-mono",
-                userType === "test"
-                  ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 font-black"
-                  : "bg-muted text-muted-foreground"
-              )}
-            >
-              {counts.test}
-            </span>
-          </button>
-
-          <button
-            onClick={() => {
-              setUserType("all");
-              setPage(1);
-            }}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer",
-              userType === "all"
-                ? "bg-card text-foreground shadow-sm border border-border/80"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Globe className="w-3.5 h-3.5 text-blue-500" />
-            <span>All Users</span>
-            <span
-              className={cn(
-                "px-2 py-0.5 rounded-full text-[10px] font-mono",
-                userType === "all"
-                  ? "bg-blue-500/15 text-blue-600 dark:text-blue-400 font-black"
-                  : "bg-muted text-muted-foreground"
-              )}
-            >
-              {counts.all}
-            </span>
-          </button>
-        </div>
-
-        {/* Purge Test Data Button */}
-        {userType === "test" && counts.test > 0 && (
-          <button
-            onClick={() => setShowPurgeConfirm(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-900/30 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/40 text-xs font-bold transition-all cursor-pointer shadow-sm self-start sm:self-auto"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Purge All Test Accounts</span>
-          </button>
-        )}
-      </div>
-
-      {/* Test Accounts Quarantine Notice */}
-      {userType === "test" && (
-        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-3">
-          <FlaskConical className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
-          <div className="text-xs">
-            <p className="font-bold text-foreground">Isolated Test & Synthetic Accounts</p>
-            <p className="text-muted-foreground mt-0.5 leading-relaxed">
-              These accounts were generated by automated security audits, tier limit tests, and API integration checks. They are quarantined here and kept separate from legitimate customers.
-            </p>
-          </div>
-        </div>
-      )}
-
       {/* Filters (Search & Role) */}
       <div className="flex flex-col md:flex-row gap-4">
         <div className="relative flex-1">
@@ -3371,7 +3241,7 @@ function UsersTab() {
                           <StatusBadge
                             status={user.isActive ? "ACTIVE" : "INACTIVE"}
                           />
-                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-tight border bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-700/60">
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-tight border bg-slate-100 dark:bg-[#13223D] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">
                             {user.role}
                           </span>
                         </div>
@@ -3395,7 +3265,7 @@ function UsersTab() {
                             {displayedWorkspaces.map((w) => (
                               <span
                                 key={w.id}
-                                className="bg-muted dark:bg-zinc-800/80 border border-border/40 text-muted-foreground text-[10px] font-bold px-2 py-0.5 rounded-lg"
+                                className="bg-slate-100 dark:bg-[#13223D] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-bold px-2 py-0.5 rounded-lg"
                               >
                                 {w.workspace.name}{" "}
                                 <span className="text-primary/75 text-[9px]">
@@ -3563,7 +3433,7 @@ function UsersTab() {
                                 className="flex items-center justify-between p-4 rounded-2xl border border-border/75 bg-muted/30 hover:bg-muted/65 active:scale-[0.99] transition-all duration-200 cursor-pointer select-none"
                               >
                                 <div className="flex items-center gap-3">
-                                  <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center font-black text-xs tracking-wider border border-indigo-500/15 shrink-0">
+                                  <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] dark:bg-[#0066FF]/15 text-[#0066FF] dark:text-[#60A5FA] flex items-center justify-center font-black text-xs tracking-wider border border-[#BFDBFE]/80 dark:border-[#3B82F6]/30 shrink-0">
                                     {landlord.name
                                       ? landlord.name.slice(0, 2).toUpperCase()
                                       : "LL"}
@@ -3590,7 +3460,7 @@ function UsersTab() {
                                   >
                                     <Eye className="w-3.5 h-3.5" />
                                   </button>
-                                  <span className="px-2.5 py-0.5 rounded-lg text-[9px] font-black bg-indigo-50 dark:bg-indigo-950/20 text-indigo-700 dark:text-indigo-400 border border-indigo-100/50 dark:border-indigo-900/30 tracking-tight">
+                                  <span className="px-2.5 py-0.5 rounded-lg text-[9px] font-black bg-[#EFF6FF] dark:bg-[#0066FF]/15 text-[#0066FF] dark:text-[#60A5FA] border border-[#BFDBFE]/80 dark:border-[#3B82F6]/30 tracking-tight">
                                     {item.tenants.length} tenants
                                   </span>
                                   {isLandlordExpanded ? (
@@ -3630,7 +3500,7 @@ function UsersTab() {
                                         </div>
 
                                         <div className="flex items-center gap-2 shrink-0">
-                                          <span className="inline-block px-2.5 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 text-[9px] font-black border border-zinc-200/50 dark:border-zinc-700/40">
+                                          <span className="inline-block px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-[#13223D] text-slate-600 dark:text-slate-300 text-[9px] font-black border border-slate-200 dark:border-slate-700">
                                             {t.propertyName}
                                           </span>
                                           <button
@@ -3828,7 +3698,7 @@ function UsersTab() {
                       <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                         Role
                       </p>
-                      <span className="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-700/60 mt-1">
+                      <span className="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-slate-100 dark:bg-[#13223D] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 mt-1">
                         {profileDetails.user.role}
                       </span>
                     </div>
@@ -3933,7 +3803,7 @@ function UsersTab() {
                                 "px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border",
                                 lease.status === "ACTIVE"
                                   ? "bg-emerald-50 text-emerald-700 border-emerald-200/50"
-                                  : "bg-zinc-100 text-zinc-600 border-zinc-200",
+                                  : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#13223D] dark:text-slate-300 dark:border-slate-700",
                               )}
                             >
                               Lease: {lease.status}
@@ -4049,63 +3919,9 @@ function UsersTab() {
             <div className="border-t border-border pt-4 mt-4 flex justify-end">
               <button
                 onClick={() => setSelectedProfileId(null)}
-                className="px-5 py-2 bg-zinc-900 text-zinc-50 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+                className="px-5 py-2 bg-[#0A192F] hover:bg-[#0A192F]/90 text-white dark:bg-[#0066FF] dark:hover:bg-[#0066FF]/90 dark:text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
               >
                 Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Purge Test Accounts Confirmation Modal */}
-      {showPurgeConfirm && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-150">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
-            onClick={() => !purgeMutation.isPending && setShowPurgeConfirm(false)}
-          />
-          <div className="relative w-full max-w-md rounded-3xl bg-card border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex flex-col items-center justify-center pt-8 pb-3 text-center px-6">
-              <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/25 flex items-center justify-center mb-4 text-rose-600 dark:text-rose-400">
-                <Trash2 className="w-8 h-8" />
-              </div>
-              <h3 className="font-extrabold text-foreground text-xl tracking-tight">Purge All Test Accounts?</h3>
-              <span className="mt-1 px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                {counts.test} Accounts Will Be Removed
-              </span>
-            </div>
-
-            <div className="px-6 pb-6 text-center">
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                This will permanently remove all synthetic test accounts from both the database and Supabase Auth. Real customer data, registered landlords, and your admin profile will be completely untouched.
-              </p>
-            </div>
-
-            <div className="p-4 bg-muted/40 border-t border-border flex gap-3">
-              <button
-                disabled={purgeMutation.isPending}
-                onClick={() => setShowPurgeConfirm(false)}
-                className="flex-1 py-2.5 rounded-xl bg-card hover:bg-muted text-foreground border border-border font-bold text-sm shadow-sm transition-all disabled:opacity-50 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                disabled={purgeMutation.isPending}
-                onClick={() => purgeMutation.mutate()}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-              >
-                {purgeMutation.isPending ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Purging...</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="w-4 h-4" />
-                    <span>Purge {counts.test} Accounts</span>
-                  </>
-                )}
               </button>
             </div>
           </div>
@@ -4522,7 +4338,7 @@ function LegalLeaseRequestsTab() {
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center p-12 space-y-4">
-        <div className="w-8 h-8 border-4 border-zinc-200 border-t-zinc-900 rounded-full animate-spin"></div>
+        <div className="w-8 h-8 border-4 border-slate-200 dark:border-slate-800 border-t-[#0066FF] rounded-full animate-spin"></div>
         <p className="text-xs text-muted-foreground">
           Loading request registry...
         </p>
@@ -4754,7 +4570,7 @@ function LegalLeaseRequestsTab() {
                                   : req.status === "DELIVERED"
                                     ? "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-400"
                                     : req.status === "CANCELLED"
-                                      ? "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                                      ? "bg-slate-200 text-slate-700 dark:bg-[#13223D] dark:text-slate-300"
                                       : "bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-400",
                             )}
                           >
@@ -4763,7 +4579,7 @@ function LegalLeaseRequestsTab() {
                           {req.status === "REJECTED" && req.rejectionReason && (
                             <div className="group relative">
                               <Info className="w-3.5 h-3.5 text-rose-500 cursor-pointer" />
-                              <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block w-48 bg-zinc-900 text-white dark:bg-card dark:text-foreground text-[10px] p-2.5 rounded-xl shadow-xl border border-zinc-800 dark:border-border z-[100] text-left leading-relaxed font-semibold">
+                              <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block w-48 bg-[#0A192F] text-white dark:bg-[#13223D] dark:text-slate-100 text-[10px] p-2.5 rounded-xl shadow-xl border border-slate-700/70 dark:border-slate-700 z-[100] text-left leading-relaxed font-semibold">
                                 Reason: {req.rejectionReason}
                               </div>
                             </div>
@@ -5063,7 +4879,7 @@ function LegalLeaseRequestsTab() {
               <button
                 type="button"
                 onClick={() => setDetailsRequest(null)}
-                className="px-4 py-2 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#0A192F] hover:bg-[#0A192F]/90 text-white dark:bg-[#0066FF] dark:hover:bg-[#0066FF]/90 dark:text-white text-xs font-bold cursor-pointer"
               >
                 Close
               </button>

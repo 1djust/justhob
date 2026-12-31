@@ -29,6 +29,9 @@ _$LeaseImpl _$$LeaseImplFromJson(Map<String, dynamic> json) => _$LeaseImpl(
       property: json['property'] == null
           ? null
           : Property.fromJson(json['property'] as Map<String, dynamic>),
+      unit: json['unit'] == null
+          ? null
+          : LeaseUnit.fromJson(json['unit'] as Map<String, dynamic>),
       paymentInfo: json['paymentInfo'] == null
           ? null
           : PaymentInfo.fromJson(json['paymentInfo'] as Map<String, dynamic>),
@@ -55,6 +58,7 @@ Map<String, dynamic> _$$LeaseImplToJson(_$LeaseImpl instance) =>
       'legalDocUrl': instance.legalDocUrl,
       'executedDocUrl': instance.executedDocUrl,
       'property': instance.property,
+      'unit': instance.unit,
       'paymentInfo': instance.paymentInfo,
       'renewalOffers': instance.renewalOffers,
     };

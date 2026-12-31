@@ -113,21 +113,56 @@ interface AuthMeResponse {
   };
 }
 
-function getPrimaryLease(leases: Lease[] | undefined): Lease | null {
-  if (!leases || leases.length === 0) return null;
-  const activeLease = leases.find((l) => l.status === "ACTIVE");
-  if (activeLease) return activeLease;
-  const pendingRenewalLease = leases.find(
-    (l) => l.status === "PENDING_RENEWAL",
+function isHoldoverLease(lease: Lease): boolean {
+  return (
+    lease.status === "EXPIRED" &&
+    !lease.renewedToLeaseId &&
+    lease.unit?.status !== "VACANT"
   );
-  if (pendingRenewalLease) return pendingRenewalLease;
-  const holdoverLease = leases.find(
-    (l) =>
-      l.status === "EXPIRED" &&
-      !l.renewedToLeaseId &&
-      l.unit?.status !== "VACANT",
-  );
-  return holdoverLease || leases[0] || null;
+}
+
+function getLeaseUrgencyRank(lease: Lease): number {
+  const days = lease.endDate ? calendarDaysRemaining(lease.endDate) : null;
+  if (
+    isHoldoverLease(lease) ||
+    ((lease.status === "ACTIVE" || lease.status === "PENDING_RENEWAL") &&
+      days !== null &&
+      days < 0)
+  ) {
+    return 0;
+  }
+  if (lease.status === "ACTIVE" || lease.status === "PENDING_RENEWAL") {
+    return 1;
+  }
+  if (
+    lease.status === "PENDING_SIGNATURE" ||
+    lease.status === "PENDING_LANDLORD_SIGNATURE" ||
+    lease.status === "LANDLORD_SIGNED" ||
+    lease.status === "PENDING_LEGAL_UPLOAD" ||
+    lease.status === "PENDING_LEGAL_VERIFICATION"
+  ) {
+    return 2;
+  }
+  return 3;
+}
+
+function sortLeasesByUrgency(leases: Lease[] | undefined): Lease[] {
+  if (!leases || leases.length === 0) return [];
+  return [...leases].sort((a, b) => {
+    const rankDiff = getLeaseUrgencyRank(a) - getLeaseUrgencyRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    const endA = a.endDate
+      ? new Date(a.endDate).getTime()
+      : Number.POSITIVE_INFINITY;
+    const endB = b.endDate
+      ? new Date(b.endDate).getTime()
+      : Number.POSITIVE_INFINITY;
+    // Historical leases (rank 3): show most recent first; active/holdover: soonest/oldest first
+    if (getLeaseUrgencyRank(a) === 3) {
+      return endB - endA;
+    }
+    return endA - endB;
+  });
 }
 
 function formatUtcDate(dateStr: string): string {
@@ -217,6 +252,9 @@ export default function TenantProfilePage(): React.JSX.Element {
 
   // Pagination limit for payments
   const [paymentsLimit, setPaymentsLimit] = React.useState(10);
+  const [selectedLeaseId, setSelectedLeaseId] = React.useState<string | null>(
+    null,
+  );
 
   const isManager = userRole === "PROPERTY_MANAGER";
 
@@ -293,10 +331,23 @@ export default function TenantProfilePage(): React.JSX.Element {
     void fetchTenant();
   }, [fetchTenant]);
 
-  const primaryLease = React.useMemo(
-    () => getPrimaryLease(tenant?.leases),
+  const sortedLeases = React.useMemo(
+    () => sortLeasesByUrgency(tenant?.leases),
     [tenant?.leases],
   );
+
+  const actionableLeases = React.useMemo(
+    () => sortedLeases.filter((l) => getLeaseUrgencyRank(l) <= 1),
+    [sortedLeases],
+  );
+
+  const primaryLease = React.useMemo(() => {
+    if (selectedLeaseId) {
+      const match = sortedLeases.find((l) => l.id === selectedLeaseId);
+      if (match) return match;
+    }
+    return sortedLeases[0] ?? null;
+  }, [sortedLeases, selectedLeaseId]);
 
   React.useEffect(() => {
     if (primaryLease) {
@@ -460,6 +511,12 @@ export default function TenantProfilePage(): React.JSX.Element {
     toast.success("Public Portal Link copied to clipboard!");
   };
 
+  const copyMobileAppLink = () => {
+    const url = `${window.location.origin}/download`;
+    void navigator.clipboard.writeText(url);
+    toast.success("Mobile App Download Link copied to clipboard!");
+  };
+
   const isHoldoverExpired = Boolean(
     primaryLease &&
       primaryLease.status === "EXPIRED" &&
@@ -572,6 +629,13 @@ export default function TenantProfilePage(): React.JSX.Element {
                   className="text-sm font-medium px-4 py-2 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50 transition-colors border border-blue-200 dark:border-blue-800 cursor-pointer"
                 >
                   Copy Portal Link
+                </button>
+                <button
+                  type="button"
+                  onClick={copyMobileAppLink}
+                  className="text-sm font-medium px-4 py-2 rounded-md border border-border hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  Copy Mobile App Link
                 </button>
                 <button
                   type="button"
@@ -695,11 +759,10 @@ export default function TenantProfilePage(): React.JSX.Element {
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                    Active Leases
+                    Active &amp; Holdover Leases
                   </p>
                   <p className="font-medium text-sm text-zinc-900 dark:text-zinc-100">
-                    {tenant?.leases?.filter((l) => l.status === "ACTIVE")
-                      .length || 0}
+                    {actionableLeases.length}
                   </p>
                 </div>
               </div>
@@ -727,6 +790,55 @@ export default function TenantProfilePage(): React.JSX.Element {
                     : primaryLease.status.replaceAll("_", " ")}
               </span>
             </div>
+            {actionableLeases.length > 1 && (
+              <div className="px-6 py-3 border-b border-border bg-zinc-50/30 dark:bg-zinc-900/20 flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-semibold text-zinc-500 mr-1">
+                  Leases (most urgent first):
+                </span>
+                {actionableLeases.map((leaseOption) => {
+                  const isSelected = leaseOption.id === primaryLease.id;
+                  const optionHoldover = isHoldoverLease(leaseOption);
+                  const optionDays = leaseOption.endDate
+                    ? calendarDaysRemaining(leaseOption.endDate)
+                    : null;
+                  const unitLabel = leaseOption.unit?.unitNumber
+                    ? `Unit ${leaseOption.unit.unitNumber}`
+                    : leaseOption.property?.name || "Lease";
+                  return (
+                    <button
+                      key={leaseOption.id}
+                      type="button"
+                      onClick={() => setSelectedLeaseId(leaseOption.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                        isSelected
+                          ? "border-[#0066FF] bg-blue-50 text-[#0066FF] dark:bg-blue-950/30 dark:text-[#60A5FA]"
+                          : "border-border bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                      }`}
+                    >
+                      <span>{unitLabel}</span>
+                      {optionHoldover ||
+                      (optionDays !== null && optionDays < 0) ? (
+                        <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                          Holdover
+                        </span>
+                      ) : leaseOption.endDate ? (
+                        <span
+                          className={`text-[10px] font-bold ${
+                            optionDays !== null && optionDays <= 30
+                              ? "text-rose-600 dark:text-rose-400"
+                              : optionDays !== null && optionDays <= 90
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-zinc-400"
+                          }`}
+                        >
+                          {formatLeaseCountdown(leaseOption.endDate)}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div className="p-6 grid gap-6 md:grid-cols-4">
               <div>
                 <p className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mb-1">
@@ -1147,13 +1259,13 @@ export default function TenantProfilePage(): React.JSX.Element {
             <h3 className="font-semibold text-lg">Lease History</h3>
           </div>
           <div className="p-6">
-            {tenant?.leases && tenant.leases.length > 0 ? (
+            {sortedLeases.length > 0 ? (
               <div className="space-y-3">
-                {tenant.leases.map((lease) => {
-                  const holdover =
-                    lease.status === "EXPIRED" &&
-                    !lease.renewedToLeaseId &&
-                    lease.unit?.status !== "VACANT";
+                {sortedLeases.map((lease) => {
+                  const holdover = isHoldoverLease(lease);
+                  const leaseDays = lease.endDate
+                    ? calendarDaysRemaining(lease.endDate)
+                    : null;
                   return (
                     <div
                       key={lease.id}
@@ -1197,6 +1309,23 @@ export default function TenantProfilePage(): React.JSX.Element {
                             ? formatUtcDate(lease.endDate)
                             : "Ongoing"}
                         </p>
+                        {lease.endDate &&
+                          (holdover ||
+                            lease.status === "ACTIVE" ||
+                            lease.status === "PENDING_RENEWAL") && (
+                            <p
+                              className={`text-[11px] font-semibold mt-1 ${
+                                leaseDays !== null &&
+                                (leaseDays < 0 || leaseDays <= 30)
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : leaseDays !== null && leaseDays <= 90
+                                    ? "text-amber-600 dark:text-amber-400"
+                                    : "text-zinc-500 dark:text-zinc-400"
+                              }`}
+                            >
+                              {formatLeaseCountdown(lease.endDate)}
+                            </p>
+                          )}
                       </div>
                     </div>
                   );

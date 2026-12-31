@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Eye, EyeOff, CheckCircle2 } from "lucide-react";
+import { Eye, EyeOff, CheckCircle2, Smartphone } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { apiFetch } from "@/lib/api";
 import {
@@ -29,6 +29,7 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = React.useState(false);
   const [error, setError] = React.useState("");
   const [errorDetails, setErrorDetails] = React.useState("");
+  const [isTenantMobileBlock, setIsTenantMobileBlock] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [resending, setResending] = React.useState(false);
   const [isInviteFlow, setIsInviteFlow] = React.useState(false);
@@ -170,6 +171,8 @@ export function LoginForm() {
     isManualLogin.current = true;
     setLoading(true);
     setError("");
+    setErrorDetails("");
+    setIsTenantMobileBlock(false);
 
     try {
       // 1. Centralized Fastify API authentication with lockout shield & audit logging
@@ -256,6 +259,7 @@ export function LoginForm() {
         syncData?.user?.globalRole === "TENANT"
       ) {
         await supabase.auth.signOut();
+        setIsTenantMobileBlock(true);
         throw new Error(
           "Tenant accounts can only access PropertyStack through the mobile app. Please download the app to continue.",
         );
@@ -304,6 +308,8 @@ export function LoginForm() {
 
     setLoading(true);
     setError("");
+    setErrorDetails("");
+    setIsTenantMobileBlock(false);
     try {
       const { error } = await supabase.auth.mfa.challengeAndVerify({
         factorId,
@@ -338,6 +344,7 @@ export function LoginForm() {
         syncData?.user?.globalRole === "TENANT"
       ) {
         await supabase.auth.signOut();
+        setIsTenantMobileBlock(true);
         throw new Error(
           "Tenant accounts can only access PropertyStack through the mobile app. Please download the app to continue.",
         );
@@ -426,6 +433,7 @@ export function LoginForm() {
       setShowTempPassword(false);
       setShowConfirmPassword(false);
       setError("");
+      setIsTenantMobileBlock(false);
     } catch (err) {
       console.error("Logout failed during cancel flow:", err);
     } finally {
@@ -731,7 +739,21 @@ export function LoginForm() {
               {errorDetails}
             </p>
           )}
+          {(isTenantMobileBlock ||
+            error.toLowerCase().includes("mobile app")) && (
+            <div className="pt-3 mt-2 border-t border-red-500/15">
+              <Link
+                href="/download"
+                className="inline-flex items-center justify-center gap-2 w-full rounded-md bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-semibold py-2.5 px-4 transition-colors shadow-sm"
+              >
+                <Smartphone className="w-4 h-4 shrink-0" />
+                Download PropertyStack Mobile App
+              </Link>
+            </div>
+          )}
           {!mfaStep &&
+            !isTenantMobileBlock &&
+            !error.toLowerCase().includes("mobile app") &&
             (error.toLowerCase().includes("email") ||
               error.toLowerCase().includes("credential")) && (
               <div className="pt-3 mt-3 border-t border-red-500/10">

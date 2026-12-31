@@ -255,7 +255,7 @@ function getSourceMeta(source: string): {
     label: source,
     icon: Terminal,
     badgeClass:
-      "bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 border-zinc-500/25",
+      "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/25",
   };
 }
 
@@ -274,12 +274,12 @@ function getMethodBadgeClass(method: string | null): string {
     return "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25";
   }
   if (upper === "CRON") {
-    return "bg-zinc-900 text-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 border-zinc-800 dark:border-zinc-200";
+    return "bg-[#0A192F] text-slate-100 dark:bg-[#0066FF]/20 dark:text-[#60A5FA] border-slate-700 dark:border-[#3B82F6]/30";
   }
   if (upper === "UPSTREAM") {
     return "bg-amber-500/15 text-amber-900 dark:text-amber-300 border-amber-500/35";
   }
-  return "bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 border-zinc-500/25";
+  return "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/25";
 }
 
 export function SystemErrorLogs(): React.JSX.Element {
@@ -590,9 +590,9 @@ export function SystemErrorLogs(): React.JSX.Element {
         </div>
 
         {/* Live Readiness & Uptime Probe Card */}
-        <div className="lg:col-span-3 bg-zinc-950 text-zinc-100 border border-zinc-800 rounded-none sm:rounded-sm p-5 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-3 bg-[#060B19] text-slate-100 border border-slate-800 rounded-none sm:rounded-sm p-5 flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-zinc-400">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-slate-400">
               Readiness Probe
             </span>
             <span
@@ -614,7 +614,7 @@ export function SystemErrorLogs(): React.JSX.Element {
           </div>
 
           <div>
-            <div className="text-xs font-mono text-zinc-400">
+            <div className="text-xs font-mono text-slate-400">
               GET /health/ready
             </div>
             <div className="text-xl font-black font-mono text-white mt-0.5">
@@ -626,7 +626,7 @@ export function SystemErrorLogs(): React.JSX.Element {
             </div>
           </div>
 
-          <div className="text-[11px] font-mono text-zinc-400 flex items-center justify-between pt-2 border-t border-zinc-800">
+          <div className="text-[11px] font-mono text-slate-400 flex items-center justify-between pt-2 border-t border-slate-800">
             <span>API: {healthData?.checks?.api?.toUpperCase() || "UP"}</span>
             <span>
               DB: {healthData?.checks?.database?.toUpperCase() || "CHECKING"}
@@ -776,7 +776,7 @@ export function SystemErrorLogs(): React.JSX.Element {
         {showTelegramGuide ? (
           <div
             aria-label="Telegram Bot Setup Guide"
-            className="bg-zinc-950 text-zinc-100 border border-zinc-800 border-l-4 border-l-[#0066FF] p-4 space-y-3"
+            className="bg-[#060B19] text-slate-100 border border-slate-800 border-l-4 border-l-[#0066FF] p-4 space-y-3"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -791,22 +791,22 @@ export function SystemErrorLogs(): React.JSX.Element {
                 type="button"
                 aria-label="Close Telegram setup guide"
                 onClick={() => setShowTelegramGuide(false)}
-                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <ol className="space-y-1.5 text-xs text-zinc-300 list-decimal list-inside">
+            <ol className="space-y-1.5 text-xs text-slate-300 list-decimal list-inside">
               <li>
                 Open Telegram, message <span className="font-mono text-white">@BotFather</span>, send{" "}
-                <code className="px-1 py-0.5 bg-zinc-800 text-blue-300 font-mono">/newbot</code>, and copy your{" "}
+                <code className="px-1 py-0.5 bg-slate-800 text-blue-300 font-mono">/newbot</code>, and copy your{" "}
                 <span className="font-mono text-white">BOT_TOKEN</span>.
               </li>
               <li>
                 Start a chat with your new bot and send any message (e.g.{" "}
-                <code className="px-1 py-0.5 bg-zinc-800 text-blue-300 font-mono">hello</code>), then open{" "}
-                <span className="font-mono text-zinc-100">https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</span>{" "}
+                <code className="px-1 py-0.5 bg-slate-800 text-blue-300 font-mono">hello</code>), then open{" "}
+                <span className="font-mono text-slate-100">https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</span>{" "}
                 in your browser to copy your numeric <span className="font-mono text-white">chat.id</span>.
               </li>
               <li>
@@ -816,7 +816,7 @@ export function SystemErrorLogs(): React.JSX.Element {
             </ol>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
-              <code className="flex-1 px-3 py-2 bg-zinc-900 border border-zinc-700 text-[11px] font-mono text-emerald-300 break-all">
+              <code className="flex-1 px-3 py-2 bg-[#0D1829] border border-slate-700 text-[11px] font-mono text-emerald-300 break-all">
                 {TELEGRAM_ENV_TEMPLATE}
               </code>
               <button
@@ -828,7 +828,7 @@ export function SystemErrorLogs(): React.JSX.Element {
                     "Telegram env template",
                   )
                 }
-                className="inline-flex items-center justify-center gap-1.5 min-h-9 px-3 bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-[11px] font-bold text-white cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 min-h-9 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-white cursor-pointer shrink-0"
               >
                 {copiedKey === "telegram-env-template" ? (
                   <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -1012,7 +1012,7 @@ export function SystemErrorLogs(): React.JSX.Element {
                     ) : null}
                   </div>
 
-                  <div className="text-[11px] font-mono bg-zinc-950 text-zinc-200 px-2.5 py-1.5 break-words border border-zinc-800">
+                  <div className="text-[11px] font-mono bg-[#060B19] text-slate-200 px-2.5 py-1.5 break-words border border-slate-800">
                     {incident.diagnosticMessage}
                   </div>
 
@@ -1049,7 +1049,7 @@ export function SystemErrorLogs(): React.JSX.Element {
                 className={cn(
                   "min-h-9 px-3 py-1.5 text-xs font-bold border transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isActive
-                    ? "bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-950 dark:border-zinc-100"
+                    ? "bg-[#0A192F] text-white border-[#0A192F] dark:bg-[#0066FF] dark:text-white dark:border-[#0066FF]"
                     : "bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/60",
                 )}
               >
@@ -1159,7 +1159,7 @@ export function SystemErrorLogs(): React.JSX.Element {
                 ? "border-l-rose-600"
                 : err.level === "warn"
                   ? "border-l-amber-500"
-                  : "border-l-zinc-400";
+                  : "border-l-slate-400";
 
             const LevelIcon =
               err.level === "error"
@@ -1187,7 +1187,7 @@ export function SystemErrorLogs(): React.JSX.Element {
                             ? "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30"
                             : err.level === "warn"
                               ? "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30"
-                              : "bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 border-zinc-500/30",
+                              : "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/30",
                         )}
                       >
                         <LevelIcon className="w-3 h-3" />
@@ -1253,7 +1253,7 @@ export function SystemErrorLogs(): React.JSX.Element {
                   </div>
 
                   {/* Row 2: PILLAR 1 (URL) + PILLAR 2 (USER) side-by-side diagnostic grid */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 bg-muted/40 dark:bg-zinc-900/60 border border-border/80 p-3">
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 bg-muted/40 dark:bg-[#0D1829]/60 border border-border/80 p-3">
                     {/* Pillar 1: Request URL */}
                     <div className="lg:col-span-7 flex items-start gap-2 min-w-0">
                       <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground shrink-0 pt-0.5">
@@ -1361,7 +1361,7 @@ export function SystemErrorLogs(): React.JSX.Element {
                         aria-expanded={isExpanded}
                         aria-controls={`stack-panel-${err.id}`}
                         onClick={() => toggleExpand(err.id)}
-                        className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 bg-[#0A192F] hover:bg-[#0A192F]/90 text-white dark:bg-[#0066FF] dark:hover:bg-[#0066FF]/90 dark:text-white text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <Terminal className="w-3.5 h-3.5" />
                         {isExpanded
@@ -1436,9 +1436,9 @@ export function SystemErrorLogs(): React.JSX.Element {
                   {isExpanded && (
                     <div
                       id={`stack-panel-${err.id}`}
-                      className="bg-zinc-950 text-zinc-100 border border-zinc-800 border-l-2 border-l-rose-500 p-4 overflow-x-auto"
+                      className="bg-[#060B19] text-slate-100 border border-slate-800 border-l-2 border-l-rose-500 p-4 overflow-x-auto"
                     >
-                      <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-zinc-800 text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+                      <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-slate-800 text-[10px] font-mono uppercase tracking-widest text-slate-400">
                         <span>Stack Trace · {err.source.toUpperCase()}</span>
                         {err.user && (
                           <span>User ID: {err.user.id}</span>
@@ -1457,7 +1457,7 @@ export function SystemErrorLogs(): React.JSX.Element {
                                 key={`${err.id}-line-${idx}`}
                                 className="flex items-start gap-3"
                               >
-                                <span className="select-none text-[10px] text-zinc-600 w-6 text-right shrink-0 pt-0.5">
+                                <span className="select-none text-[10px] text-slate-600 w-6 text-right shrink-0 pt-0.5">
                                   {idx + 1}
                                 </span>
                                 <span
@@ -1466,8 +1466,8 @@ export function SystemErrorLogs(): React.JSX.Element {
                                     isHeadline
                                       ? "text-rose-300 font-bold"
                                       : isInternalOrVendor
-                                        ? "text-zinc-500"
-                                        : "text-zinc-100",
+                                        ? "text-slate-500"
+                                        : "text-slate-100",
                                   )}
                                 >
                                   {line}
@@ -1477,7 +1477,7 @@ export function SystemErrorLogs(): React.JSX.Element {
                           })}
                         </ol>
                       ) : (
-                        <p className="font-mono text-xs text-zinc-400">
+                        <p className="font-mono text-xs text-slate-400">
                           No stack frames were attached to this log entry.
                         </p>
                       )}
@@ -1486,7 +1486,7 @@ export function SystemErrorLogs(): React.JSX.Element {
 
                   {/* Sanitized Request Context Inspector */}
                   {isContextOpen && err.context && (
-                    <div className="bg-muted/60 dark:bg-zinc-900 border border-border p-3.5 overflow-x-auto">
+                    <div className="bg-muted/60 dark:bg-[#0D1829] border border-border p-3.5 overflow-x-auto">
                       <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
                         Sanitized Request Metadata (Headers, Params, Query, User)
                       </div>

@@ -12,6 +12,8 @@ import 'notifications_notifier.dart';
 import '../../auth/presentation/auth_notifier.dart';
 import '../../payments/presentation/payments_notifier.dart';
 import 'package:intl/intl.dart';
+import '../../../shared/domain/lease.dart';
+import '../../../shared/domain/property.dart';
 import '../../../shared/domain/payment_info.dart';
 import '../../../shared/domain/lease_renewal_offer.dart';
 import '../../../core/utils/nigerian_banks.dart';
@@ -29,6 +31,8 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  String? _selectedLeaseId;
+
   @override
   void initState() {
     super.initState();
@@ -68,60 +72,64 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 p.dueDate.isBefore(today.add(const Duration(days: 14))))
             .toList();
 
-    final pendingRenewals = homeState
-            .valueOrNull
-            ?.leases
-            ?.expand((l) => l.renewalOffers ?? <LeaseRenewalOffer>[])
-            .where((o) => o.status == 'PENDING')
-            .toList() ??
-        [];
-
     final isRestricted = overduePayments.any((p) => p.dueDate.difference(DateTime.now()).inDays <= -14);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dashboard'),
         actions: [
-          IconButton(
-            onPressed: () => context.push('/notifications'),
-            icon: Stack(
-              children: [
-                const Icon(Icons.notifications_outlined),
-                ref.watch(notificationsProvider).maybeWhen(
-                  data: (notifications) {
-                    final unreadCount = notifications.where((n) => !n.isRead).length;
-                    if (unreadCount > 0) {
-                      return Positioned(
-                        right: 0,
-                        top: 0,
+          Builder(
+            builder: (context) {
+              final unreadCount = ref.watch(unreadNotificationsCountProvider);
+              final badgeText = unreadCount > 99 ? '99+' : '$unreadCount';
+              return IconButton(
+                tooltip: unreadCount > 0
+                    ? 'Notifications ($unreadCount unread)'
+                    : 'Notifications',
+                onPressed: () => context.push('/notifications'),
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    const Icon(Icons.notifications_outlined),
+                    if (unreadCount > 0)
+                      Positioned(
+                        right: -5,
+                        top: -4,
                         child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: Colors.red,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
                           constraints: const BoxConstraints(
-                            minWidth: 12,
-                            minHeight: 12,
+                            minWidth: 16,
+                            minHeight: 16,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1.5,
+                          ),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEF4444),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: AppTheme.scaffoldColor(context),
+                              width: 1.5,
+                            ),
                           ),
                           child: Text(
-                            '$unreadCount',
+                            badgeText,
+                            textAlign: TextAlign.center,
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 8,
-                              fontWeight: FontWeight.bold,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              height: 1.0,
+                              fontFeatures: [FontFeature.tabularFigures()],
                             ),
-                            textAlign: TextAlign.center,
                           ),
                         ),
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                  orElse: () => const SizedBox.shrink(),
+                      ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
           IconButton(
             onPressed: () => context.push('/profile'),
@@ -218,8 +226,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             );
           }
           
-          final lease = tenant.leases?.isNotEmpty == true ? tenant.leases!.first : null;
+          final sortedLeases =
+              sortLeasesByUrgency(tenant.leases ?? const <Lease>[]);
+          final alertLeases = sortedLeases
+              .where(
+                (l) => classifyLeaseExpiryStage(l) != LeaseExpiryStage.healthy,
+              )
+              .toList();
+          final lease = sortedLeases.isEmpty
+              ? null
+              : sortedLeases.firstWhere(
+                  (l) => l.id == _selectedLeaseId,
+                  orElse: () => sortedLeases.first,
+                );
           final property = lease?.property;
+          final pendingRenewalEntries = <({Lease lease, LeaseRenewalOffer offer})>[
+            for (final l in sortedLeases)
+              for (final o in l.renewalOffers ?? const <LeaseRenewalOffer>[])
+                if (o.status == 'PENDING') (lease: l, offer: o),
+          ];
 
           return RefreshIndicator(
             onRefresh: () async {
@@ -250,25 +275,51 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // Lease Renewal Banner — only shown when offers exist and is null-safe
-                  if (pendingRenewals.isNotEmpty) ...[
-                    _LeaseRenewalBanner(offers: pendingRenewals),
-                    const SizedBox(height: 24),
+                  // Proactive 3-stage lease expiry / holdover alert banner
+                  if (alertLeases.isNotEmpty) ...[
+                    _LeaseExpiryAlertBanner(
+                      alertLeases: alertLeases,
+                      selectedLeaseId: lease?.id,
+                      hasPendingOfferForLease: (leaseId) =>
+                          pendingRenewalEntries
+                              .any((entry) => entry.lease.id == leaseId),
+                      onSelectLease: (leaseId) =>
+                          setState(() => _selectedLeaseId = leaseId),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // Lease Renewal Banner — supports 1 or multiple pending offers
+                  if (pendingRenewalEntries.isNotEmpty) ...[
+                    _LeaseRenewalBanner(entries: pendingRenewalEntries),
+                    const SizedBox(height: 20),
                   ],
 
                   // Overdue Rent Banner — only shown when data exists and is null-safe
                   if (overduePayments.isNotEmpty) ...[
                     _OverdueBanner(payments: overduePayments),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                   ],
 
                   // Upcoming Payment Banner
                   if (overduePayments.isEmpty && upcomingPayments.isNotEmpty) ...[
                     _UpcomingPaymentBanner(payments: upcomingPayments),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                   ],
 
-                  // Active Lease Card
+                  // Multi-lease selector strip when tenant holds >1 lease
+                  if (sortedLeases.length > 1) ...[
+                    _LeaseSelectorStrip(
+                      leases: sortedLeases,
+                      selectedLeaseId: lease?.id,
+                      alertCount: alertLeases.length,
+                      onSelect: (leaseId) =>
+                          setState(() => _selectedLeaseId = leaseId),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // Selected Lease Card
                   _LeaseCard(property: property, lease: lease),
                   
                   if (lease?.paymentInfo != null) ...[
@@ -447,8 +498,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 }
 
 class _LeaseCard extends StatelessWidget {
-  final dynamic property;
-  final dynamic lease;
+  final Property? property;
+  final Lease? lease;
 
   const _LeaseCard({this.property, this.lease});
 
@@ -551,12 +602,15 @@ class _LeaseCard extends StatelessWidget {
             children: [
               Builder(
                 builder: (_) {
-                  final rawStatus = (lease?.status as String?)?.toUpperCase() ?? 'ACTIVE';
-                  final endDate = lease?.endDate as DateTime?;
+                  final rawStatus = lease!.status.toUpperCase();
+                  final endDate = lease!.endDate;
+                  final daysLeft =
+                      endDate != null ? calendarDaysRemaining(endDate) : null;
                   final isExpired = rawStatus == 'EXPIRED' ||
-                      (rawStatus == 'ACTIVE' &&
-                          endDate != null &&
-                          calendarDaysRemaining(endDate) < 0);
+                      ((rawStatus == 'ACTIVE' ||
+                              rawStatus == 'PENDING_RENEWAL') &&
+                          daysLeft != null &&
+                          daysLeft < 0);
                   final isRenewalPending = rawStatus == 'PENDING_RENEWAL';
                   final isTerminated = rawStatus == 'TERMINATED';
                   final pillLabel = isExpired
@@ -569,7 +623,7 @@ class _LeaseCard extends StatelessWidget {
                                   ? 'ACTIVE LEASE'
                                   : rawStatus.replaceAll('_', ' ');
                   final pillBg = isExpired
-                      ? Colors.redAccent.withAlpha(65)
+                      ? Colors.redAccent.withAlpha(75)
                       : isRenewalPending
                           ? Colors.amber.withAlpha(65)
                           : isTerminated
@@ -595,28 +649,79 @@ class _LeaseCard extends StatelessWidget {
               ),
               Builder(
                 builder: (_) {
-                  final rawStatus = (lease?.status as String?)?.toUpperCase() ?? 'ACTIVE';
-                  final endDate = lease?.endDate as DateTime?;
+                  final rawStatus = lease!.status.toUpperCase();
+                  final endDate = lease!.endDate;
+                  final daysLeft =
+                      endDate != null ? calendarDaysRemaining(endDate) : null;
                   final isExpired = rawStatus == 'EXPIRED' ||
-                      (rawStatus == 'ACTIVE' &&
-                          endDate != null &&
-                          calendarDaysRemaining(endDate) < 0);
+                      ((rawStatus == 'ACTIVE' ||
+                              rawStatus == 'PENDING_RENEWAL') &&
+                          daysLeft != null &&
+                          daysLeft < 0);
                   final isTerminated = rawStatus == 'TERMINATED';
-                  final badgeLabel = isExpired
-                      ? 'Holdover'
-                      : isTerminated
-                          ? 'Closed'
-                          : 'Verified';
-                  final badgeColor = isExpired
-                      ? Colors.redAccent.shade100
-                      : isTerminated
-                          ? Colors.grey.shade300
-                          : Colors.greenAccent;
-                  final badgeBg = isExpired
-                      ? Colors.redAccent.withAlpha(55)
-                      : isTerminated
-                          ? Colors.white.withAlpha(28)
-                          : Colors.greenAccent.withAlpha(51);
+                  final isUrgent30d = !isExpired &&
+                      (rawStatus == 'ACTIVE' ||
+                          rawStatus == 'PENDING_RENEWAL') &&
+                      daysLeft != null &&
+                      daysLeft >= 0 &&
+                      daysLeft <= 30;
+                  final isUpcoming90d = !isExpired &&
+                      !isUrgent30d &&
+                      (rawStatus == 'ACTIVE' ||
+                          rawStatus == 'PENDING_RENEWAL') &&
+                      daysLeft != null &&
+                      daysLeft <= 90;
+
+                  final String badgeLabel;
+                  final IconData badgeIcon;
+                  final double iconSize;
+                  final Color badgeColor;
+                  final Color badgeBg;
+                  final Color textColor;
+
+                  if (isExpired) {
+                    badgeLabel = 'Holdover';
+                    badgeIcon = Icons.warning_amber_rounded;
+                    iconSize = 13;
+                    badgeColor = Colors.redAccent.shade100;
+                    badgeBg = Colors.redAccent.withAlpha(65);
+                    textColor = Colors.white;
+                  } else if (isTerminated) {
+                    badgeLabel = 'Closed';
+                    badgeIcon = Icons.block_rounded;
+                    iconSize = 12;
+                    badgeColor = Colors.grey.shade300;
+                    badgeBg = Colors.white.withAlpha(28);
+                    textColor = Colors.grey.shade200;
+                  } else if (isUrgent30d) {
+                    badgeLabel =
+                        daysLeft == 0 ? 'EXPIRES TODAY' : 'EXPIRING SOON';
+                    badgeIcon = Icons.error_outline_rounded;
+                    iconSize = 13;
+                    final isCritical = daysLeft <= 7;
+                    badgeColor = isCritical
+                        ? Colors.redAccent.shade100
+                        : Colors.amberAccent.shade100;
+                    badgeBg = isCritical
+                        ? Colors.redAccent.withAlpha(70)
+                        : Colors.amber.withAlpha(65);
+                    textColor = Colors.white;
+                  } else if (isUpcoming90d) {
+                    badgeLabel = 'RENEWAL SOON';
+                    badgeIcon = Icons.schedule_rounded;
+                    iconSize = 12;
+                    badgeColor = Colors.amberAccent.shade100;
+                    badgeBg = Colors.amber.withAlpha(50);
+                    textColor = Colors.amberAccent.shade100;
+                  } else {
+                    badgeLabel = 'Verified';
+                    badgeIcon = Icons.circle;
+                    iconSize = 8;
+                    badgeColor = Colors.greenAccent;
+                    badgeBg = Colors.greenAccent.withAlpha(51);
+                    textColor = Colors.greenAccent.shade100;
+                  }
+
                   return Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
@@ -626,26 +731,15 @@ class _LeaseCard extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          isExpired
-                              ? Icons.warning_amber_rounded
-                              : isTerminated
-                                  ? Icons.block_rounded
-                                  : Icons.circle,
-                          size: isExpired || isTerminated ? 12 : 8,
-                          color: badgeColor,
-                        ),
+                        Icon(badgeIcon, size: iconSize, color: badgeColor),
                         const SizedBox(width: 6),
                         Text(
                           badgeLabel,
                           style: TextStyle(
-                            color: isExpired
-                                ? Colors.white
-                                : isTerminated
-                                    ? Colors.grey.shade200
-                                    : Colors.greenAccent.shade100,
-                            fontSize: 12,
+                            color: textColor,
+                            fontSize: 11,
                             fontWeight: FontWeight.bold,
+                            letterSpacing: isUrgent30d || isUpcoming90d ? 0.4 : 0,
                           ),
                         ),
                       ],
@@ -665,6 +759,35 @@ class _LeaseCard extends StatelessWidget {
               letterSpacing: -0.5,
             ),
           ),
+          if ((lease?.unit?.unitNumber ?? '').trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white.withAlpha(28),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.door_front_door_outlined,
+                    size: 13,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    lease!.unit!.unitNumber!.trim(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           Row(
             children: [
@@ -684,7 +807,10 @@ class _LeaseCard extends StatelessWidget {
           
           // Expiry Date Section
           if (lease?.endDate != null) ...[
-            _ExpiryBadge(endDate: lease!.endDate!),
+            _ExpiryBadge(
+              endDate: lease!.endDate!,
+              leaseStatus: lease!.status,
+            ),
             const SizedBox(height: 16),
           ],
 
@@ -706,13 +832,13 @@ class _LeaseCard extends StatelessWidget {
                   ),
                 ],
               ),
-              if ((lease?.executedDocUrl as String?)?.isNotEmpty == true ||
-                  (lease?.legalDocUrl as String?)?.isNotEmpty == true)
+              if ((lease?.executedDocUrl)?.isNotEmpty == true ||
+                  (lease?.legalDocUrl)?.isNotEmpty == true)
                 TextButton.icon(
                   onPressed: () {
-                    final docUrl = (lease?.executedDocUrl as String?)?.isNotEmpty == true
-                        ? lease!.executedDocUrl as String
-                        : lease!.legalDocUrl as String;
+                    final docUrl = (lease?.executedDocUrl)?.isNotEmpty == true
+                        ? lease!.executedDocUrl!
+                        : lease!.legalDocUrl!;
                     _openAgreementInApp(
                       context,
                       docUrl: docUrl,
@@ -850,21 +976,33 @@ class _LeaseCard extends StatelessWidget {
 
 class _ExpiryBadge extends StatelessWidget {
   final DateTime endDate;
+  final String? leaseStatus;
 
-  const _ExpiryBadge({required this.endDate});
+  const _ExpiryBadge({required this.endDate, this.leaseStatus});
 
   @override
   Widget build(BuildContext context) {
     final difference = calendarDaysRemaining(endDate);
     final label = formatLeaseCountdown(endDate);
+    final isExpired =
+        difference < 0 || leaseStatus?.toUpperCase() == 'EXPIRED';
+    final isUrgent = !isExpired && difference <= 30;
+    final isUpcoming = !isExpired && !isUrgent && difference <= 90;
 
-    Color color;
-    if (difference <= 30) {
+    final Color color;
+    final IconData icon;
+    if (isExpired) {
       color = Colors.red.shade400;
-    } else if (difference <= 90) {
+      icon = Icons.warning_amber_rounded;
+    } else if (isUrgent) {
+      color = Colors.red.shade400;
+      icon = Icons.error_outline_rounded;
+    } else if (isUpcoming) {
       color = Colors.orange.shade400;
+      icon = Icons.schedule_rounded;
     } else {
       color = Colors.greenAccent;
+      icon = Icons.event_available;
     }
 
     return Container(
@@ -872,7 +1010,11 @@ class _ExpiryBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white.withAlpha(12),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withAlpha(25)),
+        border: Border.all(
+          color: isExpired
+              ? Colors.redAccent.withAlpha(90)
+              : Colors.white.withAlpha(25),
+        ),
       ),
       child: Wrap(
         spacing: 12,
@@ -885,16 +1027,16 @@ class _ExpiryBadge extends StatelessWidget {
               color: color.withAlpha(25),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(Icons.event_available, color: color, size: 20),
+            child: Icon(icon, color: color, size: 20),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'LEASE EXPIRES',
+                isExpired ? 'LEASE EXPIRED' : 'LEASE EXPIRES',
                 style: TextStyle(
-                  color: Colors.grey.shade400,
+                  color: isExpired ? Colors.red.shade200 : Colors.grey.shade400,
                   fontSize: 9,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.1,
@@ -902,7 +1044,7 @@ class _ExpiryBadge extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                DateFormat('dd MMMM yyyy').format(endDate),
+                DateFormat('dd MMMM yyyy').format(endDate.toUtc()),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 14,
@@ -1466,89 +1608,647 @@ class _UpcomingPaymentBanner extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// _LeaseExpiryAlertBanner
+// Proactive 3-stage tenant expiry & holdover banner rendered BEFORE (and
+// alongside) any renewal offer whenever any lease is in EXPIRED_HOLDOVER,
+// URGENT_30D, or UPCOMING_90D. Supports multi-lease tenants with tappable rows.
+// ─────────────────────────────────────────────────────────────────────────────
+class _LeaseExpiryAlertBanner extends StatelessWidget {
+  final List<Lease> alertLeases;
+  final String? selectedLeaseId;
+  final bool Function(String leaseId) hasPendingOfferForLease;
+  final ValueChanged<String> onSelectLease;
+
+  const _LeaseExpiryAlertBanner({
+    required this.alertLeases,
+    required this.selectedLeaseId,
+    required this.hasPendingOfferForLease,
+    required this.onSelectLease,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = alertLeases.first;
+    final stage = classifyLeaseExpiryStage(primary);
+    final days =
+        primary.endDate != null ? calendarDaysRemaining(primary.endDate!) : null;
+    final primaryLabel = formatLeasePropertyLabel(primary);
+    final hasOffer = hasPendingOfferForLease(primary.id);
+
+    final Color baseColor;
+    final Color inkColor;
+    final IconData icon;
+    final String badgeText;
+    final String title;
+    final String guidance;
+
+    switch (stage) {
+      case LeaseExpiryStage.expiredHoldover:
+        baseColor = const Color(0xFFE11D48); // High-contrast rose/red
+        inkColor = AppTheme.dangerInk(context);
+        icon = Icons.warning_amber_rounded;
+        badgeText = 'HOLDOVER';
+        title = 'Lease Expired — Holdover';
+        final overdueText = days == null
+            ? 'past its end date'
+            : days == -1
+                ? 'expired 1 day ago'
+                : days < -1
+                    ? 'expired ${days.abs()} days ago'
+                    : 'expired';
+        guidance = hasOffer
+            ? '$primaryLabel is in holdover ($overdueText). Review your pending renewal offer below or contact your property manager promptly.'
+            : '$primaryLabel is in holdover ($overdueText). Please contact your property manager or watch for a renewal offer to renew or plan move-out.';
+        break;
+      case LeaseExpiryStage.urgent30d:
+        final isCriticalWeek = days != null && days <= 7;
+        baseColor = isCriticalWeek ? AppTheme.dangerColor : AppTheme.warningColor;
+        inkColor = isCriticalWeek
+            ? AppTheme.dangerInk(context)
+            : AppTheme.warningInk(context);
+        icon = Icons.error_outline_rounded;
+        badgeText = days == 0 ? 'EXPIRES TODAY' : 'URGENT';
+        if (days == 0) {
+          title = 'Lease Expires Today';
+        } else if (days == 1) {
+          title = 'Lease Expires Tomorrow';
+        } else {
+          title = 'Lease Expiring in ${days ?? 0} Days';
+        }
+        guidance = hasOffer
+            ? '$primaryLabel has a renewal offer ready below. Review it before your lease expires.'
+            : '$primaryLabel — reach out to your property manager or watch for a renewal offer so your lease does not slip into holdover.';
+        break;
+      case LeaseExpiryStage.upcoming90d:
+      case LeaseExpiryStage.healthy:
+        baseColor = AppTheme.brandCobalt;
+        inkColor = AppTheme.infoInk(context);
+        icon = Icons.schedule_rounded;
+        badgeText = 'UPCOMING';
+        title = 'Lease Renewal Coming Up — ${days ?? 0} Days Left';
+        final endDateText = primary.endDate != null
+            ? DateFormat('dd MMM yyyy').format(primary.endDate!.toUtc())
+            : 'soon';
+        guidance = hasOffer
+            ? '$primaryLabel has a renewal offer waiting for your review below.'
+            : '$primaryLabel ends on $endDateText. Check with your property manager or watch for renewal terms ahead of time.';
+        break;
+    }
+
+    final borderColor = AppTheme.statusBorder(context, baseColor);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.statusBg(context, baseColor),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor, width: 1.4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: baseColor.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: inkColor, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: baseColor,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            badgeText,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ),
+                        if (alertLeases.length > 1)
+                          Text(
+                            '${alertLeases.length} leases need attention',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: inkColor,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: inkColor,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            guidance,
+            style: TextStyle(
+              color: AppTheme.inkPrimary(context),
+              fontSize: 13,
+              height: 1.4,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          if (alertLeases.length > 1) ...[
+            const SizedBox(height: 12),
+            Divider(color: borderColor, height: 1),
+            const SizedBox(height: 10),
+            ...alertLeases.map((l) {
+              final itemStage = classifyLeaseExpiryStage(l);
+              final isSelected = l.id == selectedLeaseId;
+              final itemColor = itemStage == LeaseExpiryStage.expiredHoldover
+                  ? AppTheme.dangerInk(context)
+                  : itemStage == LeaseExpiryStage.urgent30d
+                      ? AppTheme.warningInk(context)
+                      : AppTheme.infoInk(context);
+              final itemCountdown = l.endDate != null
+                  ? formatLeaseCountdown(l.endDate!)
+                  : 'Expired';
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => onSelectLease(l.id),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppTheme.surfaceColor(context)
+                            : AppTheme.surfaceColor(context)
+                                .withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isSelected
+                              ? itemColor
+                              : AppTheme.hairlineBorder(context),
+                          width: isSelected ? 1.4 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: itemColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              formatLeasePropertyLabel(l),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.inkPrimary(context),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            itemCountdown,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: itemColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _LeaseSelectorStrip
+// Multi-lease switcher rendered when a tenant holds more than one lease.
+// ─────────────────────────────────────────────────────────────────────────────
+class _LeaseSelectorStrip extends StatelessWidget {
+  final List<Lease> leases;
+  final String? selectedLeaseId;
+  final int alertCount;
+  final ValueChanged<String> onSelect;
+
+  const _LeaseSelectorStrip({
+    required this.leases,
+    required this.selectedLeaseId,
+    required this.alertCount,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Your Leases (${leases.length})',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.inkPrimary(context),
+              ),
+            ),
+            if (alertCount > 0)
+              Text(
+                '$alertCount expiring / expired',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.dangerInk(context),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: leases.map((lease) {
+              final isSelected = lease.id == selectedLeaseId;
+              final stage = classifyLeaseExpiryStage(lease);
+              final days = lease.endDate != null
+                  ? calendarDaysRemaining(lease.endDate!)
+                  : null;
+              final shortLabel =
+                  (lease.unit?.unitNumber ?? '').trim().isNotEmpty
+                      ? lease.unit!.unitNumber!.trim()
+                      : (lease.property?.name ?? 'Lease');
+              final Color stageColor;
+              final String stageTag;
+              switch (stage) {
+                case LeaseExpiryStage.expiredHoldover:
+                  stageColor = AppTheme.dangerInk(context);
+                  stageTag = 'Expired';
+                  break;
+                case LeaseExpiryStage.urgent30d:
+                  stageColor = AppTheme.warningInk(context);
+                  stageTag = days == 0 ? 'Today' : '${days ?? 0}d';
+                  break;
+                case LeaseExpiryStage.upcoming90d:
+                  stageColor = AppTheme.cobalt(context);
+                  stageTag = '${days ?? 0}d';
+                  break;
+                case LeaseExpiryStage.healthy:
+                  stageColor = AppTheme.successInk(context);
+                  stageTag = 'Active';
+                  break;
+              }
+
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => onSelect(lease.id),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 40),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppTheme.cobalt(context)
+                            : AppTheme.surfaceColor(context),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppTheme.cobalt(context)
+                              : AppTheme.hairlineBorder(context),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: isSelected ? Colors.white : stageColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            shortLabel,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppTheme.inkPrimary(context),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '· $stageTag',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected
+                                  ? Colors.white.withValues(alpha: 0.9)
+                                  : stageColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // _LeaseRenewalBanner
-// Displays a highlighted card when the tenant has a pending renewal offer.
-// Fully null-safe: only rendered when pendingRenewals.isNotEmpty is confirmed.
+// Displays a highlighted card when the tenant has one or more pending renewal
+// offers, allowing every offer to be reviewed and responded to independently.
 // ─────────────────────────────────────────────────────────────────────────────
 class _LeaseRenewalBanner extends ConsumerWidget {
-  final List<LeaseRenewalOffer> offers;
+  final List<({Lease lease, LeaseRenewalOffer offer})> entries;
 
-  const _LeaseRenewalBanner({required this.offers});
+  const _LeaseRenewalBanner({required this.entries});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final formatter = NumberFormat.currency(symbol: '₦', decimalDigits: 0);
-    final offer = offers.first;
     final isDark = AppTheme.isDark(context);
 
-    return GestureDetector(
-      onTap: () => _showRenewalSheet(context, offer, ref),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [AppTheme.brandCobalt, AppTheme.brandCobaltDark],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+    if (entries.length == 1) {
+      final entry = entries.first;
+      final leaseLabel = formatLeasePropertyLabel(entry.lease);
+      return GestureDetector(
+        onTap: () => _showRenewalSheet(
+          context,
+          entry.offer,
+          leaseLabel: leaseLabel,
+          ref: ref,
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [AppTheme.brandCobalt, AppTheme.brandCobaltDark],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: isDark
+                ? const <BoxShadow>[]
+                : [
+                    BoxShadow(
+                      color: AppTheme.brandCobalt.withValues(alpha: 0.25),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
           ),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: isDark
-              ? const <BoxShadow>[]
-              : [
-                  BoxShadow(
-                    color: AppTheme.brandCobalt.withValues(alpha: 0.25),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                shape: BoxShape.circle,
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.description_outlined,
+                  color: Colors.white,
+                  size: 22,
+                ),
               ),
-              child: const Icon(Icons.description_outlined, color: Colors.white, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Lease Renewal Offer',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Lease Renewal Offer',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$leaseLabel · ${formatter.format(entry.offer.newRent)} / year — Tap to review',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: Colors.white),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppTheme.brandCobalt, AppTheme.brandCobaltDark],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: isDark
+            ? const <BoxShadow>[]
+            : [
+                BoxShadow(
+                  color: AppTheme.brandCobalt.withValues(alpha: 0.25),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.description_outlined,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${entries.length} Lease Renewal Offers',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      'Tap an offer below to review and respond',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...entries.map((entry) {
+            final leaseLabel = formatLeasePropertyLabel(entry.lease);
+            return Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Material(
+                color: Colors.white.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  onTap: () => _showRenewalSheet(
+                    context,
+                    entry.offer,
+                    leaseLabel: leaseLabel,
+                    ref: ref,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                leaseLabel,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'New rent: ${formatter.format(entry.offer.newRent)} / year',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.88),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'New rent: ${formatter.format(offer.newRent)} / year — Tap to review',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-            const Icon(Icons.chevron_right, color: Colors.white),
-          ],
-        ),
+            );
+          }),
+        ],
       ),
     );
   }
 
-  void _showRenewalSheet(BuildContext context, LeaseRenewalOffer offer, WidgetRef ref) {
+  void _showRenewalSheet(
+    BuildContext context,
+    LeaseRenewalOffer offer, {
+    required String leaseLabel,
+    required WidgetRef ref,
+  }) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _RenewalOfferSheet(offer: offer, ref: ref),
+      builder: (_) => _RenewalOfferSheet(
+        offer: offer,
+        leaseLabel: leaseLabel,
+        ref: ref,
+      ),
     );
   }
 }
@@ -1558,9 +2258,14 @@ class _LeaseRenewalBanner extends ConsumerWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 class _RenewalOfferSheet extends StatefulWidget {
   final LeaseRenewalOffer offer;
+  final String? leaseLabel;
   final WidgetRef ref;
 
-  const _RenewalOfferSheet({required this.offer, required this.ref});
+  const _RenewalOfferSheet({
+    required this.offer,
+    this.leaseLabel,
+    required this.ref,
+  });
 
   @override
   State<_RenewalOfferSheet> createState() => _RenewalOfferSheetState();
@@ -1635,12 +2340,24 @@ class _RenewalOfferSheetState extends State<_RenewalOfferSheet> {
                   ),
               textAlign: TextAlign.center,
             ),
+            if ((widget.leaseLabel ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                widget.leaseLabel!,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: inkSecondary,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
             const SizedBox(height: 20),
             _row(context, 'New Rent', '${formatter.format(widget.offer.newRent)} / year'),
             const SizedBox(height: 10),
-            _row(context, 'Start Date', dateFormat.format(widget.offer.newStartDate)),
+            _row(context, 'Start Date', dateFormat.format(widget.offer.newStartDate.toUtc())),
             const SizedBox(height: 10),
-            _row(context, 'End Date', dateFormat.format(widget.offer.newEndDate)),
+            _row(context, 'End Date', dateFormat.format(widget.offer.newEndDate.toUtc())),
             if (widget.offer.terms?.isNotEmpty ?? false) ...[
               const SizedBox(height: 16),
               Divider(color: AppTheme.hairlineBorder(context)),

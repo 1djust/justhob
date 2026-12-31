@@ -1,0 +1,90 @@
+name: Automated Lease Expiry & Milestone Reminders
+
+on:
+  schedule:
+    # Runs daily at 00:15 UTC (01:15 WAT) to transition expired leases and dispatch milestone alerts/emails
+    - cron: '15 0 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run in DRY-RUN mode (simulate without modifying leases or sending alerts/emails)'
+        required: false
+        default: 'false'
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  run-lease-expiry-lifecycle:
+    name: Reconcile Lease Expiries & Milestone Reminders
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Wake Render Backend & Trigger Lease Expiry Reconciliation
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL || 'https://propertystack.onrender.com' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.ADMIN_SECURITY_KEY }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error ::CRON_SECRET (or ADMIN_SECURITY_KEY) repository secret must be configured."
+            exit 1
+          fi
+
+          BASE_URL="${BACKEND_URL%/}"
+          HEALTH_URL="${BASE_URL}/health"
+          CRON_URL="${BASE_URL}/api/cron/lease-expiry"
+
+          if [ "$DRY_RUN" != "true" ] && [ "$DRY_RUN" != "false" ]; then
+            DRY_RUN="false"
+          fi
+
+          echo "Waking backend at $HEALTH_URL ($(date -u))..."
+          HEALTH_OK="false"
+          for ATTEMPT in 1 2 3 4; do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 30 --max-time 90 "$HEALTH_URL") || STATUS="000"
+            echo "Health attempt $ATTEMPT: HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then
+              HEALTH_OK="true"
+              break
+            fi
+            echo "::warning ::Backend not ready (HTTP $STATUS), likely cold-starting. Retrying in 15s..."
+            sleep 15
+          done
+
+          if [ "$HEALTH_OK" != "true" ]; then
+            echo "::error ::Backend health check did not return HTTP 200 after 4 attempts."
+            exit 1
+          fi
+
+          PAYLOAD="{\"dryRun\":${DRY_RUN}}"
+          echo "Triggering POST $CRON_URL (dryRun=${DRY_RUN})..."
+
+          RESPONSE=$(curl -sS -w "\n%{http_code}" --connect-timeout 30 --max-time 180 \
+            -X POST "$CRON_URL" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -d "$PAYLOAD")
+
+          HTTP_BODY=$(echo "$RESPONSE" | sed '$d')
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+
+          echo "HTTP Response Code: $HTTP_CODE"
+          echo "Response Body: $HTTP_BODY"
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "::error ::Lease expiry reconciliation failed with HTTP $HTTP_CODE"
+            exit 1
+          fi
+
+          SUCCESS=$(echo "$HTTP_BODY" | jq -r '.success // false')
+          if [ "$SUCCESS" != "true" ]; then
+            echo "::error ::Lease expiry reconciliation response did not report success=true"
+            exit 1
+          fi
+
+          echo "Lease expiry reconciliation completed successfully."

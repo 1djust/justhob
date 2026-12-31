@@ -64,6 +64,13 @@ String _resolveDeepLinkRoute(Map<String, String> queryParams) {
   switch (action) {
     case 'dashboard':
       return '/landlord';
+    case 'renewals':
+      return '/landlord/renewals';
+    case 'home':
+    case 'tenant':
+      return '/';
+    case 'notifications':
+      return '/notifications';
     case 'onboarding':
       return '/onboarding';
     case 'payments':

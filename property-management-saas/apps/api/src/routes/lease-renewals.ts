@@ -16,10 +16,100 @@ import {
   resolveRestoredLeaseStatus,
 } from "../lib/lease-dates";
 import { sendEmail } from "../lib/mailer";
+import { escapeHtml } from "../lib/email-template";
 import {
   reconcileWorkspaceExpiredLeases,
   type RealtimeEmitter,
 } from "../services/lease-expiry-lifecycle";
+
+function getPublicFrontendUrl(): string {
+  const raw = (
+    process.env.FRONTEND_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    "https://propertystack.vercel.app"
+  )
+    .trim()
+    .replace(/\/$/, "");
+  return raw || "https://propertystack.vercel.app";
+}
+
+function buildManagementRenewalEmail(params: {
+  recipientName: string;
+  bodyLines: string[];
+  ctaLabel: string;
+}): { text: string; html: string } {
+  const renewalsUrl = `${getPublicFrontendUrl()}/link?view=renewals`;
+  const safeName = escapeHtml(params.recipientName);
+  const safeUrl = escapeHtml(renewalsUrl);
+  const safeCta = escapeHtml(params.ctaLabel);
+  const htmlParagraphs = params.bodyLines
+    .map(
+      (line) =>
+        `<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #334155;">${escapeHtml(line)}</p>`,
+    )
+    .join("");
+
+  return {
+    text:
+      `Hello ${params.recipientName},\n\n` +
+      `${params.bodyLines.join("\n\n")}\n\n` +
+      `${params.ctaLabel}: ${renewalsUrl}`,
+    html:
+      `<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #334155;">Hello ${safeName},</p>` +
+      htmlParagraphs +
+      `<p style="margin: 0 0 20px 0; text-align: center;">` +
+      `<a href="${safeUrl}" style="display: inline-block; background-color: #0066FF; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 8px;">${safeCta}</a>` +
+      `</p>` +
+      `<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #64748b;">Or copy this link into your browser: <a href="${safeUrl}" style="color: #0066FF; text-decoration: underline;">${safeUrl}</a></p>`,
+  };
+}
+
+function buildTenantRenewalOfferEmail(params: {
+  tenantName: string;
+  propertyLabel: string;
+  newRent: number;
+}): { text: string; html: string } {
+  const downloadUrl = `${getPublicFrontendUrl()}/download`;
+  const formattedRent = `₦${params.newRent.toLocaleString()}`;
+  const safeName = escapeHtml(params.tenantName);
+  const safeProperty = escapeHtml(params.propertyLabel);
+  const safeRent = escapeHtml(formattedRent);
+  const safeUrl = escapeHtml(downloadUrl);
+
+  return {
+    text:
+      `Hello ${params.tenantName},\n\n` +
+      `You have received a lease renewal offer for ${params.propertyLabel} at ${formattedRent} per year.\n\n` +
+      `Open the PropertyStack mobile app to review the terms and accept or decline this renewal offer.\n` +
+      `Need the mobile app? Download it here: ${downloadUrl}`,
+    html:
+      `<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #334155;">Hello ${safeName},</p>` +
+      `<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #334155;">You have received a lease renewal offer for <strong>${safeProperty}</strong> at <strong>${safeRent}</strong> per year.</p>` +
+      `<p style="margin: 0 0 20px 0; font-size: 15px; line-height: 1.6; color: #334155;">Open the <strong>PropertyStack mobile app</strong> to review the offer details and accept or decline directly from your home screen.</p>` +
+      `<p style="margin: 0 0 20px 0; text-align: center;">` +
+      `<a href="${safeUrl}" style="display: inline-block; background-color: #0066FF; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 8px;">Get the PropertyStack Mobile App</a>` +
+      `</p>` +
+      `<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #64748b;">Need the app? Visit <a href="${safeUrl}" style="color: #0066FF; text-decoration: underline;">${safeUrl}</a> on your phone.</p>`,
+  };
+}
+
+async function findTenantUserAccount(
+  tenantId: string,
+  tenantEmail: string | null | undefined,
+): Promise<{ id: string; email: string; name: string | null } | null> {
+  const normalizedEmail = tenantEmail?.trim() || null;
+  return prisma.user.findFirst({
+    where: {
+      OR: [
+        { id: tenantId },
+        ...(normalizedEmail
+          ? [{ email: { equals: normalizedEmail, mode: "insensitive" as const } }]
+          : []),
+      ],
+    },
+    select: { id: true, email: true, name: true },
+  });
+}
 
 const WorkspaceParams = Type.Object({ workspaceId: Type.String() });
 const RenewalOfferParams = Type.Object({
@@ -100,7 +190,9 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
       const socketServer = (
         fastify as FastifyInstance & { io?: RealtimeEmitter }
       ).io;
-      await reconcileWorkspaceExpiredLeases(workspaceId, socketServer);
+      await reconcileWorkspaceExpiredLeases(workspaceId, socketServer, {
+        force: true,
+      });
       await ensureLeaseExpirySchema();
 
       const [workspace, leases] = await Promise.all([
@@ -160,6 +252,7 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
         endDate: Date;
         yearlyRent: number;
         daysRemaining: number;
+        isExpired: boolean;
         stage: PipelineStage;
         tenant: { id: string; name: string; email: string | null; phone: string | null };
         property: {
@@ -191,6 +284,7 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
       for (const lease of leases) {
         if (!lease.endDate) continue;
         const daysRemaining = calendarDaysRemaining(lease.endDate, now);
+        const isExpired = lease.status === "EXPIRED" || daysRemaining < 0;
         const latestOffer = lease.renewalOffers[0] ?? null;
 
         let stage: PipelineStage;
@@ -206,9 +300,8 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
         ) {
           stage = "DECLINED";
           summary.declined += 1;
-        } else if (daysRemaining < 0 || lease.status === "EXPIRED") {
+        } else if (isExpired) {
           stage = "EXPIRED_HOLDOVER";
-          summary.expiredHoldover += 1;
         } else if (daysRemaining <= 30) {
           stage = "URGENT_30D";
           summary.urgent30Days += 1;
@@ -217,6 +310,10 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
           summary.upcoming90Days += 1;
         } else {
           stage = "HEALTHY";
+        }
+
+        if (isExpired) {
+          summary.expiredHoldover += 1;
         }
 
         if (stage !== "HEALTHY") {
@@ -236,6 +333,7 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
           endDate: lease.endDate,
           yearlyRent: lease.yearlyRent,
           daysRemaining,
+          isExpired,
           stage,
           tenant: lease.tenant,
           property: lease.property,
@@ -259,9 +357,7 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
             userRole === "PROPERTY_MANAGER" &&
             !hasOpenOffer &&
             (lease.status === "ACTIVE" || lease.status === "EXPIRED"),
-          canEndTenancy:
-            userRole === "PROPERTY_MANAGER" &&
-            (lease.status === "EXPIRED" || stage === "DECLINED"),
+          canEndTenancy: userRole === "PROPERTY_MANAGER" && isExpired,
           canLandlordReview:
             stage === "AWAITING_LANDLORD_APPROVAL" &&
             Boolean(lease.property.ownerId) &&
@@ -512,12 +608,19 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
           .emit("LEASE_UPDATED", { leaseId: id });
 
         if (lease.property.owner?.email) {
+          const landlordEmail = buildManagementRenewalEmail({
+            recipientName: lease.property.owner.name || "Landlord",
+            bodyLines: [
+              `Your property manager has proposed a lease renewal for ${lease.tenant.name} at ${propertyLabel} with proposed yearly rent of ₦${offer.newRent.toLocaleString()}.`,
+              "Please review and approve or decline this renewal offer before it is sent to the tenant.",
+            ],
+            ctaLabel: "Review & Approve in Lease Renewals",
+          });
           sendEmail(
             lease.property.owner.email,
             `Renewal Approval Needed - ${propertyLabel}`,
-            `Hello ${lease.property.owner.name || "Landlord"},\n\n` +
-              `Your property manager has proposed a lease renewal for ${lease.tenant.name} at ${propertyLabel} with proposed yearly rent of ₦${offer.newRent.toLocaleString()}.\n\n` +
-              `Please log in to PropertyStack to approve or decline this renewal offer before it is sent to the tenant.`,
+            landlordEmail.text,
+            landlordEmail.html,
           ).catch((err) => {
             fastify.log.warn(
               { err },
@@ -527,9 +630,10 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
         }
       } else {
         // Notify tenant directly (approval bypassed or no assigned landlord)
-        const tenantUser = await prisma.user.findUnique({
-          where: { email: lease.tenant.email || "" },
-        });
+        const tenantUser = await findTenantUserAccount(
+          lease.tenant.id,
+          lease.tenant.email,
+        );
         if (tenantUser) {
           const notification = await prisma.notification.create({
             data: {
@@ -568,12 +672,16 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
         }
 
         if (lease.tenant.email) {
+          const tenantOfferEmail = buildTenantRenewalOfferEmail({
+            tenantName: lease.tenant.name,
+            propertyLabel,
+            newRent: offer.newRent,
+          });
           sendEmail(
             lease.tenant.email,
             `Lease Renewal Offer - ${propertyLabel}`,
-            `Hello ${lease.tenant.name},\n\n` +
-              `You have received a lease renewal offer for ${propertyLabel} at ₦${offer.newRent.toLocaleString()} per year.\n\n` +
-              `Please log in to PropertyStack to review and respond.`,
+            tenantOfferEmail.text,
+            tenantOfferEmail.html,
           ).catch((err) => {
             fastify.log.warn(
               { err },
@@ -699,9 +807,10 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
 
       if (approve) {
         // Now forward offer to tenant
-        const tenantUser = await prisma.user.findUnique({
-          where: { email: offer.lease.tenant.email || "" },
-        });
+        const tenantUser = await findTenantUserAccount(
+          offer.lease.tenant.id,
+          offer.lease.tenant.email,
+        );
         if (tenantUser) {
           const tenantNotif = await prisma.notification.create({
             data: {
@@ -732,12 +841,16 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
         }
 
         if (offer.lease.tenant.email) {
+          const tenantOfferEmail = buildTenantRenewalOfferEmail({
+            tenantName: offer.lease.tenant.name,
+            propertyLabel,
+            newRent: txResult.newRent,
+          });
           sendEmail(
             offer.lease.tenant.email,
             `Lease Renewal Offer - ${propertyLabel}`,
-            `Hello ${offer.lease.tenant.name},\n\n` +
-              `You have received a lease renewal offer for ${propertyLabel} at ₦${txResult.newRent.toLocaleString()} per year.\n\n` +
-              `Please log in to PropertyStack to review and respond.`,
+            tenantOfferEmail.text,
+            tenantOfferEmail.html,
           ).catch((err) => {
             fastify.log.warn(
               { err },
@@ -780,12 +893,20 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
             .to(`user:${m.userId}`)
             .emit("NOTIFICATION_CREATED", notif);
           if (m.user.email) {
+            const managerEmail = buildManagementRenewalEmail({
+              recipientName: m.user.name || "Manager",
+              bodyLines: [
+                `The landlord declined the proposed lease renewal for ${offer.lease.tenant.name} at ${propertyLabel}.`,
+                `Reason: ${trimmedReason}`,
+                "You can revise the terms and submit a new proposal in Lease Renewals.",
+              ],
+              ctaLabel: "Open Lease Renewals",
+            });
             sendEmail(
               m.user.email,
               `Renewal Declined by Landlord - ${propertyLabel}`,
-              `Hello ${m.user.name || "Manager"},\n\n` +
-                `The landlord declined the proposed lease renewal for ${offer.lease.tenant.name} at ${propertyLabel}.\n\nReason: ${trimmedReason}\n\n` +
-                `You can revise and submit a new proposal in PropertyStack.`,
+              managerEmail.text,
+              managerEmail.html,
             ).catch((err) => {
               fastify.log.warn(
                 { err },
@@ -862,7 +983,12 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
 
       const isAssignedTenant =
         offer.lease.tenantId === userId ||
-        Boolean(user?.email && offer.lease.tenant.email === user.email);
+        Boolean(
+          user?.email &&
+            offer.lease.tenant.email &&
+            offer.lease.tenant.email.trim().toLowerCase() ===
+              user.email.trim().toLowerCase(),
+        );
 
       if (!isAssignedTenant) {
         return reply.status(403).send({
@@ -1038,7 +1164,12 @@ export default async function leaseRenewalRoutes(fastify: FastifyInstance) {
         });
         const isAssignedTenant =
           lease.tenantId === userId ||
-          Boolean(user?.email && lease.tenant.email === user.email);
+          Boolean(
+            user?.email &&
+              lease.tenant.email &&
+              lease.tenant.email.trim().toLowerCase() ===
+                user.email.trim().toLowerCase(),
+          );
         if (!isAssignedTenant) {
           return reply.status(403).send({ error: "Forbidden" });
         }

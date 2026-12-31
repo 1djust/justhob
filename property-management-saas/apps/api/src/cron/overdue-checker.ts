@@ -9,8 +9,10 @@ import {
 } from "../services/lease-expiry-lifecycle";
 
 export function setupOverdueChecker(fastify: FastifyInstance) {
-  // Run every day at 00:01
-  cron.schedule("1 0 * * *", async () => {
+  // Run every day at 00:01 UTC
+  cron.schedule(
+    "1 0 * * *",
+    async () => {
     console.log("[CRON] Running overdue checker...");
 
     try {
@@ -240,5 +242,6 @@ export function setupOverdueChecker(fastify: FastifyInstance) {
       console.error("[CRON] Overdue checker failed:", error);
       await reportCronFailure("overdue-checker", error);
     }
-  });
+  },
+  { timezone: "UTC" });
 }

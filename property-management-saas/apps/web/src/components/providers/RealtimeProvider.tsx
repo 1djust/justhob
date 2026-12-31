@@ -34,13 +34,17 @@ interface RealtimeContextType {
   isConnected: boolean;
   joinWorkspace: (workspaceId: string) => void;
   leaveWorkspace: (workspaceId: string) => void;
+  scheduleInvalidation: (keys: ReadonlyArray<string>) => void;
 }
+
+const INVALIDATION_COALESCE_MS = 250;
 
 const RealtimeContext = createContext<RealtimeContextType>({
   socket: null,
   isConnected: false,
   joinWorkspace: () => {},
   leaveWorkspace: () => {},
+  scheduleInvalidation: () => {},
 });
 
 export const useRealtime = (): RealtimeContextType =>
@@ -159,7 +163,15 @@ const EVENT_QUERY_KEY_MAP: Record<string, ReadonlyArray<string>> = {
     "dashboard-stats",
     "workspace-stats",
   ],
-  LEASE_RENEWAL_OFFER: ["tenants", "tenant", "renewals", "expiry-pipeline"],
+  LEASE_RENEWAL_OFFER: [
+    "tenants",
+    "tenant",
+    "renewals",
+    "expiry-pipeline",
+    "workspace-stats",
+    "dashboard-stats",
+    "notifications",
+  ],
   LEASE_RENEWAL_REJECTED: [
     "tenants",
     "tenant",
@@ -304,19 +316,38 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
   const workspaceRef = useRef<string | null>(null);
   const hasConnectedOnceRef = useRef(false);
   const lastHiddenAtRef = useRef<number>(0);
+  const pendingInvalidationKeysRef = useRef<Set<string>>(new Set());
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queryClient = useQueryClient();
 
-  const invalidateKeys = useCallback(
+  const flushPendingInvalidations = useCallback(() => {
+    flushTimerRef.current = null;
+    if (pendingInvalidationKeysRef.current.size === 0) return;
+    const keysToFlush = Array.from(pendingInvalidationKeysRef.current);
+    pendingInvalidationKeysRef.current.clear();
+    for (const key of keysToFlush) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  }, [queryClient]);
+
+  const scheduleInvalidation = useCallback(
     (keys: ReadonlyArray<string>) => {
       for (const key of keys) {
-        void queryClient.invalidateQueries({ queryKey: [key] });
+        pendingInvalidationKeysRef.current.add(key);
+      }
+      if (flushTimerRef.current === null) {
+        flushTimerRef.current = setTimeout(
+          flushPendingInvalidations,
+          INVALIDATION_COALESCE_MS,
+        );
       }
     },
-    [queryClient],
+    [flushPendingInvalidations],
   );
 
   useEffect(() => {
     let isDisposed = false;
+    const pendingInvalidationKeys = pendingInvalidationKeysRef.current;
 
     const teardownSocket = () => {
       if (socketRef.current) {
@@ -385,7 +416,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
         EVENT_QUERY_KEY_MAP,
       )) {
         s.on(eventName, (payload?: RealtimeEventData) => {
-          invalidateKeys(keysToInvalidate);
+          scheduleInvalidation(keysToInvalidate);
           dispatchDomRealtimeEvent(eventName, payload);
 
           if (eventName === "NOTIFICATION_CREATED" && payload) {
@@ -394,7 +425,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
               notifType.startsWith("UPGRADE_") ||
               notifType.startsWith("SUBSCRIPTION_")
             ) {
-              invalidateKeys([
+              scheduleInvalidation([
                 "workspaces",
                 "upgrade-requests",
                 "properties",
@@ -476,11 +507,16 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
 
     return () => {
       isDisposed = true;
+      if (flushTimerRef.current !== null) {
+        clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+      pendingInvalidationKeys.clear();
       subscription.unsubscribe();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       teardownSocket();
     };
-  }, [invalidateKeys, queryClient]);
+  }, [scheduleInvalidation, queryClient]);
 
   const joinWorkspace = useCallback((workspaceId: string) => {
     workspaceRef.current = workspaceId;
@@ -500,7 +536,13 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
 
   return (
     <RealtimeContext.Provider
-      value={{ socket, isConnected, joinWorkspace, leaveWorkspace }}
+      value={{
+        socket,
+        isConnected,
+        joinWorkspace,
+        leaveWorkspace,
+        scheduleInvalidation,
+      }}
     >
       {children}
     </RealtimeContext.Provider>

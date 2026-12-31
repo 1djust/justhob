@@ -5,6 +5,8 @@ import { Type, Static } from "@sinclair/typebox";
 import { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { authenticate } from "../lib/middleware";
 import { isSafeAssetUri } from "../lib/url-security";
+import { ensureLeaseExpirySchema } from "../lib/lease-expiry-schema";
+import { sortLeasesByUrgency } from "../lib/lease-dates";
 import {
   reconcileWorkspaceIfPastDue,
   type RealtimeEmitter,
@@ -30,11 +32,22 @@ export default async function publicRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const { tenantId } = request.params;
 
+      await ensureLeaseExpirySchema();
+
       const tenant = await prisma.tenant.findUnique({
         where: { id: tenantId, deletedAt: null },
         include: {
           leases: {
-            where: { status: "ACTIVE" },
+            where: {
+              OR: [
+                { status: { in: ["ACTIVE", "PENDING_RENEWAL"] } },
+                {
+                  status: "EXPIRED",
+                  renewedToLeaseId: null,
+                  OR: [{ unitId: null }, { unit: { status: { not: "VACANT" } } }],
+                },
+              ],
+            },
             include: {
               property: {
                 select: {
@@ -43,6 +56,18 @@ export default async function publicRoutes(fastify: FastifyInstance) {
                   address: true,
                   owner: { select: { id: true, name: true, email: true } },
                 },
+              },
+              unit: {
+                select: {
+                  id: true,
+                  unitNumber: true,
+                  type: true,
+                  status: true,
+                },
+              },
+              renewalOffers: {
+                where: { status: "PENDING" },
+                orderBy: { sentAt: "desc" },
               },
             },
           },
@@ -71,14 +96,19 @@ export default async function publicRoutes(fastify: FastifyInstance) {
           .send({ error: "Tenant not found or has been deactivated" });
       }
 
-      // Security Check: User must either be the tenant themselves (by email) OR a member of the workspace OR a super admin
+      // Security Check: User must either be the tenant themselves (by ID or email) OR a member of the workspace OR a super admin
       const requestUser = await prisma.user.findUnique({
         where: { id: request.userId! },
         select: { email: true },
       });
-      const isSelf = Boolean(
-        requestUser?.email && tenant.email && requestUser.email === tenant.email,
-      );
+      const isSelf =
+        tenant.id === request.userId ||
+        Boolean(
+          requestUser?.email &&
+            tenant.email &&
+            requestUser.email.trim().toLowerCase() ===
+              tenant.email.trim().toLowerCase(),
+        );
       const isWorkspaceMember =
         tenant.workspace?.members && tenant.workspace.members.length > 0;
 
@@ -93,7 +123,8 @@ export default async function publicRoutes(fastify: FastifyInstance) {
       }
 
       // Security: Strip sensitive data from public response — no PII, no bank details
-      const sanitizedLeases = (tenant.leases || []).map((lease) => ({
+      const sortedLeases = sortLeasesByUrgency(tenant.leases || []);
+      const sanitizedLeases = sortedLeases.map((lease) => ({
         id: lease.id,
         status: lease.status,
         startDate: lease.startDate,
@@ -105,6 +136,24 @@ export default async function publicRoutes(fastify: FastifyInstance) {
               address: lease.property.address,
             }
           : null,
+        unit: lease.unit
+          ? {
+              id: lease.unit.id,
+              unitNumber: lease.unit.unitNumber,
+              type: lease.unit.type,
+              status: lease.unit.status,
+            }
+          : null,
+        renewalOffers: (lease.renewalOffers || []).map((offer) => ({
+          id: offer.id,
+          leaseId: offer.leaseId,
+          newRent: offer.newRent,
+          newStartDate: offer.newStartDate,
+          newEndDate: offer.newEndDate,
+          terms: offer.terms,
+          status: offer.status,
+          sentAt: offer.sentAt,
+        })),
         // Bank details intentionally excluded from public endpoint
       }));
 
@@ -169,7 +218,12 @@ export default async function publicRoutes(fastify: FastifyInstance) {
       });
       const isSelf =
         tenant.id === request.userId ||
-        Boolean(requestUser?.email && tenant.email && requestUser.email === tenant.email);
+        Boolean(
+          requestUser?.email &&
+            tenant.email &&
+            requestUser.email.trim().toLowerCase() ===
+              tenant.email.trim().toLowerCase(),
+        );
       const isWorkspaceManagement = await prisma.workspaceMember.findFirst({
         where: {
           userId: request.userId!,

@@ -150,7 +150,7 @@ export function SecurityLogs() {
       <span
         className={cn(
           "px-2 py-0.5 rounded text-[10px] font-extrabold uppercase border tracking-wider",
-          classes[m] || "bg-zinc-500/10 text-zinc-600 border-zinc-500/20",
+          classes[m] || "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20",
         )}
       >
         {m}
@@ -166,13 +166,13 @@ export function SecurityLogs() {
       ua.includes("Mobile")
     ) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 text-[11px] font-medium">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EFF6FF] dark:bg-[#0066FF]/15 text-[#0052CC] dark:text-[#60A5FA] border border-[#BFDBFE] dark:border-[#3B82F6]/30 text-[11px] font-medium">
           <Smartphone className="w-3 h-3" /> Mobile Client
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 border border-zinc-500/20 text-[11px] font-medium">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-500/20 text-[11px] font-medium">
         <Laptop className="w-3 h-3" /> Web Browser
       </span>
     );
@@ -405,7 +405,7 @@ export function SecurityLogs() {
 
                 {/* Collapsible Raw JSON Inspector */}
                 {isExpanded && details && (
-                  <div className="mt-1 p-3 bg-muted/60 dark:bg-zinc-950/70 rounded-lg border border-border/60 text-xs font-mono overflow-x-auto text-foreground">
+                  <div className="mt-1 p-3 bg-muted/60 dark:bg-[#0D1829] rounded-lg border border-border/60 text-xs font-mono overflow-x-auto text-foreground">
                     <div className="text-[10px] uppercase font-bold text-muted-foreground mb-1 tracking-wider">
                       Raw Telemetry Attributes:
                     </div>

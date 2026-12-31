@@ -127,7 +127,6 @@ export function Sidebar({
       } as unknown as RequestInit);
       return (data.notifications || []) as Notification[];
     },
-    refetchOnWindowFocus: true,
   });
   const notifications = notificationsData || [];
 
@@ -141,7 +140,6 @@ export function Sidebar({
       return data;
     },
     enabled: !!workspaceId,
-    refetchOnWindowFocus: true,
   });
   const stats = statsData?.stats || null;
 
@@ -149,65 +147,24 @@ export function Sidebar({
 
   const { socket } = useRealtime();
 
+  // Query invalidations are coalesced centrally in RealtimeProvider.
+  // Keep only the subscription callback hook here to avoid duplicate refetches.
   React.useEffect(() => {
-    if (socket) {
-      const handleRealtimeNotif = () => {
-        queryClient.invalidateQueries({ queryKey: ["notifications"] });
-        queryClient.invalidateQueries({
-          queryKey: ["workspace-stats", workspaceId],
-        });
-      };
-
-      const handleNotificationCreated = (payload?: { type?: string }) => {
-        handleRealtimeNotif();
-        const notifType = payload?.type ?? "";
-        if (
-          notifType.startsWith("UPGRADE_") ||
-          notifType.startsWith("SUBSCRIPTION_")
-        ) {
-          onSubscriptionEvent?.();
-        }
-      };
-
-      socket.on("PAYMENT_SUBMITTED", handleRealtimeNotif);
-      socket.on("PAYMENT_UPDATED", handleRealtimeNotif);
-      socket.on("MAINTENANCE_CREATED", handleRealtimeNotif);
-      socket.on("PROPERTY_CREATED", handleRealtimeNotif);
-      socket.on("PROPERTY_DELETED", handleRealtimeNotif);
-      socket.on("TENANT_CREATED", handleRealtimeNotif);
-      socket.on("TENANT_DELETED", handleRealtimeNotif);
-      socket.on("LEASE_UPDATED", handleRealtimeNotif);
-      socket.on("LEASE_RENEWED", handleRealtimeNotif);
-      socket.on("LEASE_RENEWAL_REJECTED", handleRealtimeNotif);
-      socket.on("LEASE_RENEWAL_APPROVAL_NEEDED", handleRealtimeNotif);
-      socket.on("LEASE_RENEWAL_LANDLORD_APPROVED", handleRealtimeNotif);
-      socket.on("LEASE_RENEWAL_LANDLORD_REJECTED", handleRealtimeNotif);
-      socket.on("NOTIFICATION_CREATED", handleNotificationCreated);
-      socket.on("TENANT_OVERDUE", handleRealtimeNotif);
-      socket.on("BANK_CHANGE_REQUESTED", handleRealtimeNotif);
-      socket.on("BANK_CHANGE_RESOLVED", handleRealtimeNotif);
-
-      return () => {
-        socket.off("PAYMENT_SUBMITTED", handleRealtimeNotif);
-        socket.off("PAYMENT_UPDATED", handleRealtimeNotif);
-        socket.off("MAINTENANCE_CREATED", handleRealtimeNotif);
-        socket.off("PROPERTY_CREATED", handleRealtimeNotif);
-        socket.off("PROPERTY_DELETED", handleRealtimeNotif);
-        socket.off("TENANT_CREATED", handleRealtimeNotif);
-        socket.off("TENANT_DELETED", handleRealtimeNotif);
-        socket.off("LEASE_UPDATED", handleRealtimeNotif);
-        socket.off("LEASE_RENEWED", handleRealtimeNotif);
-        socket.off("LEASE_RENEWAL_REJECTED", handleRealtimeNotif);
-        socket.off("LEASE_RENEWAL_APPROVAL_NEEDED", handleRealtimeNotif);
-        socket.off("LEASE_RENEWAL_LANDLORD_APPROVED", handleRealtimeNotif);
-        socket.off("LEASE_RENEWAL_LANDLORD_REJECTED", handleRealtimeNotif);
-        socket.off("NOTIFICATION_CREATED", handleNotificationCreated);
-        socket.off("TENANT_OVERDUE", handleRealtimeNotif);
-        socket.off("BANK_CHANGE_REQUESTED", handleRealtimeNotif);
-        socket.off("BANK_CHANGE_RESOLVED", handleRealtimeNotif);
-      };
-    }
-  }, [socket, queryClient, workspaceId, onSubscriptionEvent]);
+    if (!socket || !onSubscriptionEvent) return;
+    const handleNotificationCreated = (payload?: { type?: string }) => {
+      const notifType = payload?.type ?? "";
+      if (
+        notifType.startsWith("UPGRADE_") ||
+        notifType.startsWith("SUBSCRIPTION_")
+      ) {
+        onSubscriptionEvent();
+      }
+    };
+    socket.on("NOTIFICATION_CREATED", handleNotificationCreated);
+    return () => {
+      socket.off("NOTIFICATION_CREATED", handleNotificationCreated);
+    };
+  }, [socket, onSubscriptionEvent]);
 
   React.useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -270,6 +227,13 @@ export function Sidebar({
   const markAsRead = (id: string) => markAsReadMutation.mutate(id);
   const markAllRead = () => markAllReadMutation.mutate();
 
+  const isLeaseRenewalNotification = (type: string): boolean =>
+    type === "LEASE_EXPIRING" ||
+    type === "LEASE_EXPIRED" ||
+    type === "TENANT_LEASE_EXPIRING" ||
+    type === "LEASE_RENEWED" ||
+    type.startsWith("LEASE_RENEWAL_");
+
   const getNotifIcon = (type: string) => {
     switch (type) {
       case "PAYMENT_SUBMITTED":
@@ -283,16 +247,22 @@ export function Sidebar({
       case "TENANT_LEASE_EXPIRING":
       case "LEASE_EXPIRING":
       case "LEASE_RENEWAL_APPROVAL_NEEDED":
+        return <CalendarClock className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
+      case "LEASE_RENEWAL_OFFER":
+        return <CalendarClock className="w-4 h-4 text-[#0066FF] dark:text-[#60A5FA]" />;
+      case "LEASE_RENEWED":
+      case "LEASE_RENEWAL_LANDLORD_APPROVED":
+        return <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
+      case "LEASE_RENEWAL_REJECTED":
+      case "LEASE_RENEWAL_LANDLORD_REJECTED":
+        return <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
       case "SUBSCRIPTION_EXPIRING_7D":
       case "SUBSCRIPTION_EXPIRING_1D":
         return <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "PAYMENT_OVERDUE":
       case "LEASE_EXPIRED":
-      case "LEASE_RENEWAL_LANDLORD_REJECTED":
       case "SUBSCRIPTION_EXPIRED":
         return <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
-      case "LEASE_RENEWAL_LANDLORD_APPROVED":
-        return <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case "BANK_CHANGE_REQUEST":
         return <FileCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "BANK_CHANGE_APPROVED":
@@ -560,12 +530,7 @@ export function Sidebar({
                           onViewChange("payments");
                         } else if (n.type === "MAINTENANCE_CREATED") {
                           onViewChange("maintenance");
-                        } else if (
-                          n.type === "LEASE_EXPIRING" ||
-                          n.type === "LEASE_EXPIRED" ||
-                          n.type === "TENANT_LEASE_EXPIRING" ||
-                          n.type.startsWith("LEASE_RENEWAL_")
-                        ) {
+                        } else if (isLeaseRenewalNotification(n.type)) {
                           onViewChange("renewals");
                         }
                         setSelectedNotification(n);
@@ -776,10 +741,7 @@ export function Sidebar({
                   View Maintenance
                 </button>
               )}
-              {(selectedNotification.type === "LEASE_EXPIRING" ||
-                selectedNotification.type === "LEASE_EXPIRED" ||
-                selectedNotification.type === "TENANT_LEASE_EXPIRING" ||
-                selectedNotification.type.startsWith("LEASE_RENEWAL_")) && (
+              {isLeaseRenewalNotification(selectedNotification.type) && (
                 <button
                   type="button"
                   onClick={() => {

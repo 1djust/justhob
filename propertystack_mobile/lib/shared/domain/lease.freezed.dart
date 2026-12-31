@@ -36,6 +36,7 @@ mixin _$Lease {
   String? get legalDocUrl => throw _privateConstructorUsedError;
   String? get executedDocUrl => throw _privateConstructorUsedError;
   Property? get property => throw _privateConstructorUsedError;
+  LeaseUnit? get unit => throw _privateConstructorUsedError;
   PaymentInfo? get paymentInfo => throw _privateConstructorUsedError;
   List<LeaseRenewalOffer>? get renewalOffers =>
       throw _privateConstructorUsedError;
@@ -71,10 +72,12 @@ abstract class $LeaseCopyWith<$Res> {
       String? legalDocUrl,
       String? executedDocUrl,
       Property? property,
+      LeaseUnit? unit,
       PaymentInfo? paymentInfo,
       List<LeaseRenewalOffer>? renewalOffers});
 
   $PropertyCopyWith<$Res>? get property;
+  $LeaseUnitCopyWith<$Res>? get unit;
   $PaymentInfoCopyWith<$Res>? get paymentInfo;
 }
 
@@ -109,6 +112,7 @@ class _$LeaseCopyWithImpl<$Res, $Val extends Lease>
     Object? legalDocUrl = freezed,
     Object? executedDocUrl = freezed,
     Object? property = freezed,
+    Object? unit = freezed,
     Object? paymentInfo = freezed,
     Object? renewalOffers = freezed,
   }) {
@@ -177,6 +181,10 @@ class _$LeaseCopyWithImpl<$Res, $Val extends Lease>
           ? _value.property
           : property // ignore: cast_nullable_to_non_nullable
               as Property?,
+      unit: freezed == unit
+          ? _value.unit
+          : unit // ignore: cast_nullable_to_non_nullable
+              as LeaseUnit?,
       paymentInfo: freezed == paymentInfo
           ? _value.paymentInfo
           : paymentInfo // ignore: cast_nullable_to_non_nullable
@@ -199,6 +207,20 @@ class _$LeaseCopyWithImpl<$Res, $Val extends Lease>
 
     return $PropertyCopyWith<$Res>(_value.property!, (value) {
       return _then(_value.copyWith(property: value) as $Val);
+    });
+  }
+
+  /// Create a copy of Lease
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $LeaseUnitCopyWith<$Res>? get unit {
+    if (_value.unit == null) {
+      return null;
+    }
+
+    return $LeaseUnitCopyWith<$Res>(_value.unit!, (value) {
+      return _then(_value.copyWith(unit: value) as $Val);
     });
   }
 
@@ -241,11 +263,14 @@ abstract class _$$LeaseImplCopyWith<$Res> implements $LeaseCopyWith<$Res> {
       String? legalDocUrl,
       String? executedDocUrl,
       Property? property,
+      LeaseUnit? unit,
       PaymentInfo? paymentInfo,
       List<LeaseRenewalOffer>? renewalOffers});
 
   @override
   $PropertyCopyWith<$Res>? get property;
+  @override
+  $LeaseUnitCopyWith<$Res>? get unit;
   @override
   $PaymentInfoCopyWith<$Res>? get paymentInfo;
 }
@@ -279,6 +304,7 @@ class __$$LeaseImplCopyWithImpl<$Res>
     Object? legalDocUrl = freezed,
     Object? executedDocUrl = freezed,
     Object? property = freezed,
+    Object? unit = freezed,
     Object? paymentInfo = freezed,
     Object? renewalOffers = freezed,
   }) {
@@ -347,6 +373,10 @@ class __$$LeaseImplCopyWithImpl<$Res>
           ? _value.property
           : property // ignore: cast_nullable_to_non_nullable
               as Property?,
+      unit: freezed == unit
+          ? _value.unit
+          : unit // ignore: cast_nullable_to_non_nullable
+              as LeaseUnit?,
       paymentInfo: freezed == paymentInfo
           ? _value.paymentInfo
           : paymentInfo // ignore: cast_nullable_to_non_nullable
@@ -379,6 +409,7 @@ class _$LeaseImpl implements _Lease {
       this.legalDocUrl,
       this.executedDocUrl,
       this.property,
+      this.unit,
       this.paymentInfo,
       final List<LeaseRenewalOffer>? renewalOffers})
       : _renewalOffers = renewalOffers;
@@ -419,6 +450,8 @@ class _$LeaseImpl implements _Lease {
   @override
   final Property? property;
   @override
+  final LeaseUnit? unit;
+  @override
   final PaymentInfo? paymentInfo;
   final List<LeaseRenewalOffer>? _renewalOffers;
   @override
@@ -432,7 +465,7 @@ class _$LeaseImpl implements _Lease {
 
   @override
   String toString() {
-    return 'Lease(id: $id, tenantId: $tenantId, propertyId: $propertyId, startDate: $startDate, endDate: $endDate, yearlyRent: $yearlyRent, status: $status, agreementText: $agreementText, rejectionReason: $rejectionReason, signatureUrl: $signatureUrl, managerSignature: $managerSignature, landlordSignature: $landlordSignature, landlordSignedAt: $landlordSignedAt, legalDocUrl: $legalDocUrl, executedDocUrl: $executedDocUrl, property: $property, paymentInfo: $paymentInfo, renewalOffers: $renewalOffers)';
+    return 'Lease(id: $id, tenantId: $tenantId, propertyId: $propertyId, startDate: $startDate, endDate: $endDate, yearlyRent: $yearlyRent, status: $status, agreementText: $agreementText, rejectionReason: $rejectionReason, signatureUrl: $signatureUrl, managerSignature: $managerSignature, landlordSignature: $landlordSignature, landlordSignedAt: $landlordSignedAt, legalDocUrl: $legalDocUrl, executedDocUrl: $executedDocUrl, property: $property, unit: $unit, paymentInfo: $paymentInfo, renewalOffers: $renewalOffers)';
   }
 
   @override
@@ -469,6 +502,7 @@ class _$LeaseImpl implements _Lease {
                 other.executedDocUrl == executedDocUrl) &&
             (identical(other.property, property) ||
                 other.property == property) &&
+            (identical(other.unit, unit) || other.unit == unit) &&
             (identical(other.paymentInfo, paymentInfo) ||
                 other.paymentInfo == paymentInfo) &&
             const DeepCollectionEquality()
@@ -477,26 +511,28 @@ class _$LeaseImpl implements _Lease {
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
-  int get hashCode => Object.hash(
-      runtimeType,
-      id,
-      tenantId,
-      propertyId,
-      startDate,
-      endDate,
-      yearlyRent,
-      status,
-      agreementText,
-      rejectionReason,
-      signatureUrl,
-      managerSignature,
-      landlordSignature,
-      landlordSignedAt,
-      legalDocUrl,
-      executedDocUrl,
-      property,
-      paymentInfo,
-      const DeepCollectionEquality().hash(_renewalOffers));
+  int get hashCode => Object.hashAll([
+        runtimeType,
+        id,
+        tenantId,
+        propertyId,
+        startDate,
+        endDate,
+        yearlyRent,
+        status,
+        agreementText,
+        rejectionReason,
+        signatureUrl,
+        managerSignature,
+        landlordSignature,
+        landlordSignedAt,
+        legalDocUrl,
+        executedDocUrl,
+        property,
+        unit,
+        paymentInfo,
+        const DeepCollectionEquality().hash(_renewalOffers)
+      ]);
 
   /// Create a copy of Lease
   /// with the given fields replaced by the non-null parameter values.
@@ -532,6 +568,7 @@ abstract class _Lease implements Lease {
       final String? legalDocUrl,
       final String? executedDocUrl,
       final Property? property,
+      final LeaseUnit? unit,
       final PaymentInfo? paymentInfo,
       final List<LeaseRenewalOffer>? renewalOffers}) = _$LeaseImpl;
 
@@ -569,6 +606,8 @@ abstract class _Lease implements Lease {
   String? get executedDocUrl;
   @override
   Property? get property;
+  @override
+  LeaseUnit? get unit;
   @override
   PaymentInfo? get paymentInfo;
   @override
