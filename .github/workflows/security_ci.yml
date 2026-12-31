@@ -27,6 +27,39 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
 
+      - name: Enforce Production SQL Migration Pairing
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          ZERO_SHA="0000000000000000000000000000000000000000"
+          SCHEMA_PATH="property-management-saas/packages/database/prisma/schema.prisma"
+          MIGRATION_REGEX='^property-management-saas/packages/database/prisma/migrations/.*\.sql$'
+
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ] && git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
+            CHANGED_FILES="$(git diff --name-only "${PR_BASE_SHA}..HEAD")"
+          elif [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "$ZERO_SHA" ] && git cat-file -e "${PUSH_BEFORE_SHA}^{commit}" 2>/dev/null; then
+            CHANGED_FILES="$(git diff --name-only "${PUSH_BEFORE_SHA}..HEAD")"
+          else
+            CHANGED_FILES="$(git diff-tree --no-commit-id --name-only -r HEAD)"
+          fi
+
+          if ! printf '%s\n' "$CHANGED_FILES" | grep -Fxq -- "$SCHEMA_PATH"; then
+            echo "No schema.prisma change detected; migration pairing check passed."
+            exit 0
+          fi
+
+          SQL_FILES="$(printf '%s\n' "$CHANGED_FILES" | grep -E -- "$MIGRATION_REGEX" || true)"
+          if [ -z "$SQL_FILES" ]; then
+            echo "::error::schema.prisma changed without a matching .sql migration file in property-management-saas/packages/database/prisma/migrations/. Add an idempotent SQL migration, back up production, and apply it in Production Supabase before merging/deploying."
+            exit 1
+          fi
+
+          echo "Schema change paired with SQL migration file(s):"
+          printf '%s\n' "$SQL_FILES"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:

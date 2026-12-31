@@ -118,6 +118,7 @@ pnpm --filter web lint         # Lint (Next.js lint)
 - `apps/api/src/lib/supabase.ts` enforces the same fail-closed test safety guard (`NODE_ENV === "test"`) via a guarded `fetch` wrapper on `supabaseAdmin` and `createSupabaseAuthClient()`: remote/hosted Supabase Auth, Storage, and PostgREST calls are blocked unless `ALLOW_LIVE_DB_TESTS=true`.
 - CI backend tests in `.github/workflows/security_ci.yml` run strictly against an ephemeral `postgres:17-alpine` service container with zero production credentials.
 - Automated encrypted daily + on-demand backups are defined in `.github/workflows/db-backup.yml` (see [docs/DATABASE_BACKUP_AND_ENVIRONMENTS.md](file:///c:/Projects/justhub/docs/DATABASE_BACKUP_AND_ENVIRONMENTS.md) for activation, decryption, restore, and dev/prod separation steps).
+- **Mandatory Production DB Migration Gate:** Whenever `schema.prisma` changes, follow `.agent/rules/prod-db-migration-gate.md` and `.agent/skills/prod-db-migration-gate/SKILL.md` (enforced locally by `scripts/pre-push-migration-gate.sh` at `.git/hooks/pre-push` and server-side in `.github/workflows/security_ci.yml`). Never push with `--no-verify` or set `PROD_MIGRATION_CONFIRMED=yes` without explicit user confirmation.
 - **Recommended:** Keep a separate Dev/Staging Supabase project (free 2nd project) in local `.env` files, and store the production Supabase credentials strictly in Render, Vercel, and GitHub backup secrets.
 
 - **Always run `typecheck` and `lint` before finishing any task**

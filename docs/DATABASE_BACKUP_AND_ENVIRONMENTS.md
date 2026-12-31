@@ -145,3 +145,18 @@ To store encrypted backups independently of both Supabase and GitHub, create a p
 | `BACKUP_S3_SECRET_ACCESS_KEY` | R2 API token Secret Access Key |
 
 Tip: Set an R2 **Object Lifecycle Rule** to expire objects older than 90 or 180 days automatically.
+
+---
+
+## 5. Compulsory Production DB Migration Gate (4 Layers)
+
+To prevent pushing a `schema.prisma` change to `main` before backing up and migrating Production Supabase, PropertyStack enforces a **schema-only** 4-layer gate (normal UI, API, and Mobile pushes skip it silently):
+
+1. **Always-On AI Rule:** [`.agent/rules/prod-db-migration-gate.md`](../.agent/rules/prod-db-migration-gate.md) — automatically loaded in every Antigravity session.
+2. **Dedicated Skill:** [`.agent/skills/prod-db-migration-gate/SKILL.md`](../.agent/skills/prod-db-migration-gate/SKILL.md) — defines the exact 4-step procedure (test in Dev → 1-click backup → run `.sql` in Production Supabase → push to `main`).
+3. **Local Git `pre-push` Hook:** [`scripts/pre-push-migration-gate.sh`](../scripts/pre-push-migration-gate.sh) — blocks `git push` to `main`/`master` if `schema.prisma` changed without a `.sql` migration file or without confirming both backup & SQL execution.
+   - Re-install on a new computer anytime with:
+     ```bash
+     cp scripts/pre-push-migration-gate.sh .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+     ```
+4. **Server-Side CI Check:** `Enforce Production SQL Migration Pairing` inside [`.github/workflows/security_ci.yml`](../.github/workflows/security_ci.yml) — verifies every push/PR touching `schema.prisma` also includes a `.sql` migration file under `property-management-saas/packages/database/prisma/migrations/`.
